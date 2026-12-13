@@ -179,7 +179,7 @@ OpenAPI docs are generated automatically at `/docs`.
 
 ## 7. Tech stack
 
-**DECISION — recommended option A:**
+**Decided (13 Dec 2026): option A.**
 
 | Layer | Option A (recommended) | Option B |
 |---|---|---|
@@ -262,7 +262,7 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 
 ## 12. Open decisions (to resolve before M0/M1)
 1. ~~Repo name and visibility~~ **Resolved 13 Dec 2026:** `EddChi/fx-event-lens`, public, MIT licence.
-2. Stack: Option A (Python/FastAPI) vs Option B (Spring Boot)
+2. ~~Stack~~ **Resolved 13 Dec 2026:** Option A (Python/FastAPI).
 3. Database: PostgreSQL from day one vs SQLite first
 4. ~~Confirm the "live event" example meant FOMC~~ **Resolved 13 Dec 2026:** yes, FOMC (Federal Open Market Committee).
-5. Pairs beyond GBP/USD in v1? (Recommendation: no)
+5. ~~Pairs beyond GBP/USD in v1?~~ **Resolved 13 Dec 2026:** no, GBP/USD only.
