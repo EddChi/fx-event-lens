@@ -261,8 +261,8 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 ---
 
 ## 12. Open decisions (to resolve before M0/M1)
-1. Repo name and visibility (public for CV vs private while the data licensing is checked)
+1. ~~Repo name and visibility~~ **Resolved 13 Dec 2026:** `EddChi/fx-event-lens`, public, MIT licence.
 2. Stack: Option A (Python/FastAPI) vs Option B (Spring Boot)
 3. Database: PostgreSQL from day one vs SQLite first
-4. Confirm the "live event" example meant **FOMC** (Federal Open Market Committee)
+4. ~~Confirm the "live event" example meant FOMC~~ **Resolved 13 Dec 2026:** yes, FOMC (Federal Open Market Committee).
 5. Pairs beyond GBP/USD in v1? (Recommendation: no)
