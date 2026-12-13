@@ -1,0 +1,268 @@
+# FX Event Lens — Project Specification
+
+> Working name. Status: **Draft v0.2** (13 Dec 2026; v0.2 fixes the off-by-one-minute in §6.2). Owner: Eddy Chi.
+> Sections marked **DECISION** still need a choice before the related work can start.
+
+---
+
+## 1. Purpose
+
+A tool that helps a discretionary GBP/USD trader to:
+
+1. **See what's coming up**: scheduled economic events (CPI, NFP, FOMC, BoE decisions and so on) and relevant headlines that could move the market.
+2. **See what happened last time**: for any past release, an interactive price chart of the minutes before and after it, with the release time marked and the reaction measured.
+
+The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the first 5, 15 and 60 minutes after the last 8 FOMC decisions?"*
+
+### Non-goals (v1)
+- **No order placement or automated trading.** The tool only reads and analyses data. Execution can be considered after v1, and only on a demo account.
+- No predictions or trade signals. It shows descriptive statistics, not advice.
+- No multi-user accounts or auth. It's a single-user local app.
+- No real-time tick streaming. Polling at minute level is enough.
+
+---
+
+## 2. Scope
+
+### v1 in scope
+| Area | Included |
+|---|---|
+| Instruments | **GBP/USD** only. The schema stays pair-agnostic so EUR/USD and USD/JPY can be added later. |
+| Currencies' events | **USD** and **GBP** high-impact events (catalogue in §5) |
+| Upcoming calendar | The current week's events, with forecast and previous values where available |
+| News | Latest forex headlines, filterable by currency |
+| Historical reactions | Per-event window chart plus reaction metrics; comparison across past releases of the same event |
+
+### Later (v2+ backlog)
+- More pairs, plus a "surprise vs consensus" analysis once enough forecast history exists (§4.3)
+- Headline sentiment scoring (reuse the IMDb/DistilBERT work)
+- Alerts (for example Telegram/email 15 min before a high-impact event)
+- Overlay of the user's own trades from an exported Coinbase CSV
+
+---
+
+## 3. User stories and acceptance criteria
+
+| ID | Story | Acceptance criteria |
+|---|---|---|
+| US-1 | As a trader, I want to see this week's high-impact USD/GBP events in **UK time** | List shows title, currency, impact, UK-local time, forecast, previous. Times are correct across BST/GMT changes. |
+| US-2 | I want the latest forex headlines | At least the last 24h of headlines, each with source, timestamp (UK) and link. Duplicates removed. |
+| US-3 | I want to click a past event and see the price chart around it | Chart shows T−30 min to T+120 min of GBP/USD M1 candles, a vertical marker at release time T, zoom and pan, and a crosshair tooltip. |
+| US-4 | I want the reaction quantified | For each event: pip change at T+1, +5, +15 and +60 min; max up/down excursion within 60 min; range. Values must match the candle data shown. |
+| US-5 | I want to compare the last N releases of the same event | Table plus small-multiple charts for the last N (default 8) releases, with mean and median absolute move at each horizon. |
+| US-6 | I want to know the data is trustworthy | Every event and price row stores its source and fetch time. The UI flags events whose exact release time is unverified. |
+
+---
+
+## 4. Data sources (checked 12 Dec 2026, re-verify before building)
+
+### 4.1 Source matrix
+
+| Need | Primary | Fallback | Cost | Key limits and caveats |
+|---|---|---|---|---|
+| **Historical intraday prices** | **OANDA v20 REST API** (demo account) | Dukascopy tick data | Free | OANDA: free unlimited-time demo account, FCA-regulated in the UK. Candles back to 2005, M1 and S5 granularities. Demo prices can differ slightly from live. Dukascopy: the official route is now an S3 *Requester Pays* bucket (needs AWS credentials, small cost). Community libraries use the older public feed, which is unofficial. |
+| **Upcoming calendar (forecast/previous)** | Forex Factory weekly JSON feed (`nfs.faireconomy.media/ff_calendar_thisweek.json`) | Finance Calendar API (paid, from ~US$10/yr) or FMP Premium | Free | **Unofficial**, no SLA, current week only. **No actuals** in the free feed. Rate-limited: exceeding it returns an HTML "Request Denied" page for ~5 min, so fetch at most a few times a day and cache. |
+| **Historical release dates and actuals (US)** | **FRED / ALFRED API** (St. Louis Fed) | — | Free (API key) | Gives release **dates**, not times of day, so a release-time table is needed (§4.2). ALFRED vintages give the *first-print* value, not the revised one. |
+| **Historical release dates and actuals (UK)** | ONS release calendar plus ONS data | Manual seed CSV | Free | ONS API status and stability to be verified in M1. |
+| **Central bank decisions** | Official calendars (federalreserve.gov FOMC calendar, BoE MPC dates) | — | Free | About 8 meetings a year each. Seeded manually into a CSV committed to the repo. |
+| **News headlines** | **Finnhub** `/news?category=forex` | Official RSS (BoE, Fed press releases) | Free (API key) | Free tier allows 60 calls/min, personal non-commercial use only. Alpha Vantage NEWS_SENTIMENT was rejected because its free tier is 25 requests/day. |
+| **Chart library** | TradingView **Lightweight Charts** | Plotly | Free | Apache-2.0. **Must display TradingView attribution** (`attributionLogo` option). Supports series markers for event lines. |
+
+### 4.2 Known data problems (handle these deliberately)
+
+1. **Release *time* is not in FRED/ALFRED.** You must keep `event_definitions.release_time_local` + `release_tz`, for example:
+   - US CPI / NFP / Retail Sales: 08:30 `America/New_York`
+   - FOMC statement: 14:00 `America/New_York` (press conference 14:30)
+   - BoE Bank Rate decision: 12:00 `Europe/London`
+   - UK CPI / GDP / labour market: 07:00 `Europe/London`
+
+   These are typical times, not guaranteed. Verify each against the official calendar and set `time_verified = false` until checked.
+2. **DST mismatch.** The US and UK change clocks on different dates (about 2–3 weeks apart in March and about 1 week in Oct/Nov). Store everything in **UTC**, convert using IANA zones (`zoneinfo`), and never hard-code offsets. Write tests for the mismatch weeks.
+3. **Historical consensus forecasts are not freely available.** Free official sources give actuals; consensus is a commercial dataset. Mitigation for v1:
+   - Measure "actual vs previous" plus the *price reaction*, not "actual vs consensus".
+   - **Snapshot the Forex Factory weekly feed** (stored raw, append-only) so that a forecast history builds up from now on. After a few months this enables the v2 surprise analysis.
+4. **Bid/ask/mid.** Choose one price series and state it. Default: **mid** candles for charts and **bid/ask** stored for spread analysis. Spreads widen sharply at release time, and that is a real cost to the trader.
+5. **Candle gaps.** No M1 candle is returned for minutes with no price change, and markets close at weekends. Charts must not interpolate silently, and metrics must use the last available close at or before each horizon.
+6. **Your trading venue ≠ interbank cable.** Converting GBP↔USDC on Coinbase is not the same price as OANDA GBP/USD (stablecoin spread plus venue fees). Treat OANDA as the *reference market* and keep in mind that fills on Coinbase will differ.
+7. **Licensing.** Finnhub free is personal-use only. The Forex Factory feed is unofficial. Keep the repo free of redistributed raw data: commit seed CSVs you wrote yourself, never bulk vendor data.
+
+### 4.3 Accounts and keys needed before M1
+- [ ] OANDA **demo** account plus personal access token (practice endpoint `api-fxpractice.oanda.com`)
+- [ ] FRED API key
+- [ ] Finnhub API key
+
+All stored in `.env` (git-ignored), with a committed `.env.example`.
+
+---
+
+## 5. Event catalogue (v1)
+
+| Code | Event | Ccy | Source of dates/actuals | Typical time (local) |
+|---|---|---|---|---|
+| `US_NFP` | Non-Farm Payrolls | USD | FRED (Employment Situation) | 08:30 ET |
+| `US_CPI` | CPI (headline and core) | USD | FRED (CPI release) | 08:30 ET |
+| `US_FOMC` | FOMC rate decision | USD | Seed CSV (Fed calendar) | 14:00 ET |
+| `US_PCE` | Core PCE | USD | FRED (Personal Income and Outlays) | 08:30 ET |
+| `US_GDP` | GDP (advance) | USD | FRED | 08:30 ET |
+| `US_RETAIL` | Retail Sales | USD | FRED | 08:30 ET |
+| `UK_BOE` | BoE Bank Rate decision | GBP | Seed CSV (BoE MPC dates) | 12:00 UK |
+| `UK_CPI` | UK CPI | GBP | ONS / seed CSV | 07:00 UK |
+| `UK_GDP` | UK GDP (monthly) | GBP | ONS / seed CSV | 07:00 UK |
+| `UK_LABOUR` | UK labour market (unemployment/wages) | GBP | ONS / seed CSV | 07:00 UK |
+
+FRED `release_id`s are looked up via `fred/releases` and pinned in `event_definitions`. Never hard-code a guessed ID.
+
+---
+
+## 6. Architecture
+
+```
+            ┌───────────────── explicit CLI commands (Typer) ─────────────────┐
+            │  fxlens ingest calendar | ingest history | ingest prices | ...   │
+            └──────────────┬──────────────────────────────────────────────────┘
+                           │  (idempotent upserts, raw payload archived)
+   OANDA ─┐                ▼
+   FRED  ─┼──► source clients ──► normalisers ──► PostgreSQL ◄── FastAPI (read-only REST)
+   FF    ─┤    (one per vendor)   (UTC, units)                        │
+   Finnhub┘                                                           ▼
+                                                        React + Lightweight Charts UI
+```
+
+### Design principles
+- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load.
+- **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
+- **Provenance:** every row has `source` and `fetched_at`. Raw vendor responses are archived (`raw_payloads` table or `data/raw/` on disk, git-ignored).
+- **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA → Dukascopy) without touching analysis code.
+- **Pure analysis functions** (`reaction_metrics(candles, t0)`) with no I/O, so they're easy to unit-test.
+
+### 6.1 Data model (initial)
+
+| Table | Key columns |
+|---|---|
+| `event_definitions` | `code` PK, `name`, `currency`, `impact`, `release_time_local`, `release_tz`, `time_verified`, `fred_release_id` (nullable) |
+| `event_occurrences` | `id` PK, `event_code` FK, `release_at_utc`, `actual`, `forecast`, `previous`, `unit`, `source`, `fetched_at`. Unique key: (`event_code`, `release_at_utc`). |
+| `calendar_snapshots` | `id`, `fetched_at`, `raw_json`. Append-only Forex Factory archive. |
+| `candles` | (`instrument`, `granularity`, `ts_utc`) PK, `o/h/l/c` mid, `bid_c`, `ask_c`, `volume` (tick count, not traded size), `complete`, `source` |
+| `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at` |
+| `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `computed_at` |
+
+**DECISION:** start on **PostgreSQL** in Docker (matches existing skills) or **SQLite** for M1, then migrate. Recommendation: PostgreSQL from day one with Alembic migrations. It's barely more effort with Docker Compose.
+
+### 6.2 Reaction metric definitions
+- OANDA stamps each candle with its **start** time (`time` = "the start time of the candlestick", see the v20 Instrument Definitions docs). An M1 candle stamped `s` covers `[s, s+1 min)`, and its close is the last price before `s+1 min`.
+- `P(t)` = mid close of the last complete M1 candle with `ts ≤ t − 1 min`, i.e. the last known price at instant `t`.
+- Baseline `B = P(T)` = close of the candle stamped `T−1 min`: the last price before the release. Nothing inside the release minute leaks into it.
+- `pips_tN = (P(T+N min) − B) / 0.0001` for GBP/USD.
+- `max_up_60` / `max_down_60` = highest high / lowest low of the candles stamped in `[T, T+60 min)` (which together cover `(T, T+60]`), relative to `B`, in pips.
+- Worked example, release at 13:30 UTC: `B` = close of the 13:29 candle; `pips_t1` uses the close of the 13:30 candle; `pips_t5` uses the close of the 13:34 candle.
+- If no candle exists for a minute (no ticks), use the last earlier close, subject to the gap rule below.
+- If the data has a gap ≥ 5 minutes inside the window, the metric is stored as NULL with a reason. It's never filled in.
+
+### 6.3 REST API (FastAPI, read-only)
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
+| GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
+| GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
+| GET | `/api/news?ccy=GBP&hours=24` | Headlines |
+| GET | `/api/health` | DB status plus last successful run per ingest command |
+
+OpenAPI docs are generated automatically at `/docs`.
+
+### 6.4 Frontend pages
+1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
+2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5).
+3. **Event History**: last N releases as small multiples plus a summary statistics table.
+
+---
+
+## 7. Tech stack
+
+**DECISION — recommended option A:**
+
+| Layer | Option A (recommended) | Option B |
+|---|---|---|
+| Backend | **Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Typer CLI, pandas** | Java 21 / Spring Boot 3 |
+| DB | PostgreSQL 16 (Docker) | same |
+| Frontend | React + Vite + TypeScript + Lightweight Charts | same |
+| Tests | pytest (+ `responses`/`respx` for HTTP mocking) | JUnit 5 |
+| Quality | ruff, mypy (optional), pre-commit | Checkstyle/Spotless |
+| CI | GitHub Actions: lint and tests on every push | same |
+
+Why A: the core of this project is time-series wrangling (pandas), and the vendor SDKs and examples are Python-first. Spring Boot is already shown twice on your CV (network monitoring, Taskboard), so Python/FastAPI adds range. Trade-off: less Java practice, and FastAPI conventions are new to learn.
+
+---
+
+## 8. Repository layout (target)
+
+```
+fx-event-lens/
+├── README.md
+├── docs/
+│   ├── SPEC.md                ← this file
+│   └── adr/                   ← short architecture decision records
+├── backend/
+│   ├── pyproject.toml
+│   ├── src/fxlens/
+│   │   ├── cli.py             ← Typer entry point: `fxlens ...`
+│   │   ├── config.py          ← reads .env
+│   │   ├── sources/           ← oanda.py, fred.py, forexfactory.py, finnhub.py
+│   │   ├── domain/            ← models, time handling, reaction metrics (pure)
+│   │   ├── db/                ← SQLAlchemy models, repositories
+│   │   └── api/               ← FastAPI routers
+│   ├── migrations/            ← Alembic
+│   └── tests/
+├── frontend/
+├── seeds/
+│   ├── event_definitions.csv
+│   ├── fomc_dates.csv
+│   └── boe_mpc_dates.csv
+├── notebooks/                 ← exploration only; nothing the app depends on
+├── docker-compose.yml
+├── .env.example
+└── .github/workflows/ci.yml
+```
+
+---
+
+## 9. Milestones
+
+Each milestone becomes a GitHub milestone and each bullet becomes an issue.
+
+| # | Milestone | Deliverables | Done when |
+|---|---|---|---|
+| **M0** | Foundations | Repo, README, SPEC, `.gitignore`, `.env.example`, Docker Compose with Postgres, CI running an empty test suite | `docker compose up` works. CI is green. |
+| **M1** | Prove the data (notebook) | Get OANDA M1 candles for one known event (for example the latest US CPI). Plot T−30 to T+120 and compute the metrics by hand. Confirm the release time and timezone handling. | Chart and numbers match a manual check on a public chart. Data caveats are written into `docs/`. |
+| **M2** | Ingestion CLI | `fxlens seed`, `fxlens ingest prices`, `fxlens ingest history --event US_CPI`, `fxlens ingest calendar`, `fxlens ingest news`. Idempotent upserts, raw payload archive. | Re-running any command twice gives the same row counts. Unit tests for the time/DST and parsing code. |
+| **M3** | Analysis + API | `reaction_metrics` (pure function plus tests), `fxlens compute reactions`, FastAPI endpoints in §6.3 | Endpoint responses validated by tests. Metrics for 8 past CPI and 8 past FOMC releases. |
+| **M4** | Frontend | This Week, Event Detail, Event History pages, with TradingView attribution | Click-through from an upcoming event to its history works. |
+| **M5** | Polish + CV | Scheduled ingest (GitHub Actions cron or local cron), README with screenshots, ADRs, a short "what I found" write-up | Fresh clone → running app in 10 minutes or less by following the README. |
+
+---
+
+## 10. Testing strategy
+- **Unit:** time conversion (including US/UK DST-mismatch weeks), the metric maths on hand-built candle fixtures, vendor payload parsers (using saved real responses as fixtures).
+- **Integration:** ingest commands against a throwaway Postgres (Docker) with HTTP mocked. No live API calls in CI.
+- **Manual verification:** for a sample of events, compare the computed pip move against a public chart. Record results in `docs/verification.md`.
+
+---
+
+## 11. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Forex Factory feed changes or blocks | No upcoming forecasts | Source interface. Paid fallback (§4.1). Keep snapshots. |
+| Wrong release times | Wrong charts and metrics | `time_verified` flag. Official calendars. Verification log. |
+| OANDA demo data differs from live | Small metric bias | Document it. Optionally cross-check one event against Dukascopy. |
+| API key leakage | Account misuse | `.env` git-ignored, pre-commit secret scan, keys never in notebooks. |
+| Scope creep (bots, ML) | Never finishes | Non-goals in §1. v2 backlog only after M5. |
+
+---
+
+## 12. Open decisions (to resolve before M0/M1)
+1. Repo name and visibility (public for CV vs private while the data licensing is checked)
+2. Stack: Option A (Python/FastAPI) vs Option B (Spring Boot)
+3. Database: PostgreSQL from day one vs SQLite first
+4. Confirm the "live event" example meant **FOMC** (Federal Open Market Committee)
+5. Pairs beyond GBP/USD in v1? (Recommendation: no)
