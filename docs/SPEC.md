@@ -1,7 +1,7 @@
 # FX Event Lens: Project Specification
 
 > Working name. Status: **Draft v0.2** (13 Dec 2026). Owner: Eddy Chi.
-> Sections marked **DECISION** still need a choice before the related work can start.
+> Decisions are recorded in section 12. Update this file whenever a decision or plan changes.
 
 ---
 
@@ -122,7 +122,7 @@ FRED `release_id`s are looked up via `fred/releases` and pinned in `event_defini
             └──────────────┬──────────────────────────────────────────────────┘
                            │  (idempotent upserts, raw payload archived)
    OANDA ─┐                ▼
-   FRED  ─┼──► source clients ──► normalisers ──► PostgreSQL ◄── FastAPI (read-only REST)
+   FRED  ─┼──► source clients ──► normalisers ──► SQLite/Postgres ◄── FastAPI (read-only REST)
    FF    ─┤    (one per vendor)   (UTC, units)                        │
    Finnhub┘                                                           ▼
                                                         React + Lightweight Charts UI
@@ -146,7 +146,7 @@ FRED `release_id`s are looked up via `fred/releases` and pinned in `event_defini
 | `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at` |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `computed_at` |
 
-**DECISION:** start on **PostgreSQL** in Docker (matches existing skills) or **SQLite** for M1, then migrate. Recommendation: PostgreSQL from day one with Alembic migrations. It's barely more effort with Docker Compose.
+**Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
 
 ### 6.2 Reaction metric definitions
 - OANDA stamps each candle with its **start** time (`time` = "the start time of the candlestick", see the v20 Instrument Definitions docs). An M1 candle stamped `s` covers `[s, s+1 min)`, and its close is the last price before `s+1 min`.
@@ -184,7 +184,7 @@ OpenAPI docs are generated automatically at `/docs`.
 | Layer | Option A (recommended) | Option B |
 |---|---|---|
 | Backend | **Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Typer CLI, pandas** | Java 21 / Spring Boot 3 |
-| DB | PostgreSQL 16 (Docker) | same |
+| DB | SQLite for M0 and M1, PostgreSQL 16 (Docker) from M2 | same |
 | Frontend | React + Vite + TypeScript + Lightweight Charts | same |
 | Tests | pytest (+ `responses`/`respx` for HTTP mocking) | JUnit 5 |
 | Quality | ruff, mypy (optional), pre-commit | Checkstyle/Spotless |
@@ -219,7 +219,7 @@ fx-event-lens/
 │   ├── fomc_dates.csv
 │   └── boe_mpc_dates.csv
 ├── notebooks/                 ← exploration only; nothing the app depends on
-├── docker-compose.yml
+├── docker-compose.yml         ← added in M2 (PostgreSQL)
 ├── .env.example
 └── .github/workflows/ci.yml
 ```
@@ -232,9 +232,9 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 
 | # | Milestone | Deliverables | Done when |
 |---|---|---|---|
-| **M0** | Foundations | Repo, README, SPEC, `.gitignore`, `.env.example`, Docker Compose with Postgres, CI running an empty test suite | `docker compose up` works. CI is green. |
+| **M0** | Foundations | Repo, README, SPEC, `.gitignore`, `.env.example`, Python package skeleton, CI running lint and a smoke test | `pip install -e "backend[dev]"` and `pytest` work locally. CI is green. |
 | **M1** | Prove the data (notebook) | Get OANDA M1 candles for one known event (for example the latest US CPI). Plot T−30 to T+120 and compute the metrics by hand. Confirm the release time and timezone handling. | Chart and numbers match a manual check on a public chart. Data caveats are written into `docs/`. |
-| **M2** | Ingestion CLI | `fxlens seed`, `fxlens ingest prices`, `fxlens ingest history --event US_CPI`, `fxlens ingest calendar`, `fxlens ingest news`. Idempotent upserts, raw payload archive. | Re-running any command twice gives the same row counts. Unit tests for the time/DST and parsing code. |
+| **M2** | Ingestion CLI | Docker Compose with PostgreSQL 16 and Alembic migrations, then `fxlens seed`, `fxlens ingest prices`, `fxlens ingest history --event US_CPI`, `fxlens ingest calendar`, `fxlens ingest news`. Idempotent upserts, raw payload archive. | `docker compose up` starts the database. Re-running any command twice gives the same row counts. Unit tests for the time/DST and parsing code. |
 | **M3** | Analysis + API | `reaction_metrics` (pure function plus tests), `fxlens compute reactions`, FastAPI endpoints in section 6.3 | Endpoint responses validated by tests. Metrics for 8 past CPI and 8 past FOMC releases. |
 | **M4** | Frontend | This Week, Event Detail, Event History pages, with TradingView attribution | Click-through from an upcoming event to its history works. |
 | **M5** | Polish + CV | Scheduled ingest (GitHub Actions cron or local cron), README with screenshots, ADRs, a short "what I found" write-up | Fresh clone to running app in 10 minutes or less by following the README. |
@@ -243,7 +243,7 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 
 ## 10. Testing strategy
 - **Unit:** time conversion (including US/UK DST-mismatch weeks), the metric maths on hand-built candle fixtures, vendor payload parsers (using saved real responses as fixtures).
-- **Integration:** ingest commands against a throwaway Postgres (Docker) with HTTP mocked. No live API calls in CI.
+- **Integration:** ingest commands against a throwaway database (temporary SQLite before M2, Postgres in Docker from M2) with HTTP mocked. No live API calls in CI.
 - **Manual verification:** for a sample of events, compare the computed pip move against a public chart. Record results in `docs/verification.md`.
 
 ---
@@ -263,6 +263,6 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 ## 12. Decisions
 1. Repo name and visibility: `EddChi/fx-event-lens`, public, MIT licence (decided 13 Dec 2026).
 2. Stack: option A, Python/FastAPI (decided 13 Dec 2026).
-3. Database: PostgreSQL from day one or SQLite first (open).
+3. Database: SQLite for M0 and M1, PostgreSQL from M2 (decided 13 Dec 2026).
 4. Live event example: FOMC, the Federal Open Market Committee (decided 13 Dec 2026).
 5. Pairs in v1: GBP/USD only (decided 13 Dec 2026).
