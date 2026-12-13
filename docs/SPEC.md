@@ -154,6 +154,7 @@ FRED `release_id`s are looked up via `fred/releases` and pinned in `event_defini
 - Baseline `B = P(T)` = close of the candle stamped `T−1 min`: the last price before the release. Nothing inside the release minute leaks into it.
 - `pips_tN = (P(T+N min) − B) / 0.0001` for GBP/USD.
 - `max_up_60` / `max_down_60` = highest high / lowest low of the candles stamped in `[T, T+60 min)` (which together cover `(T, T+60]`), relative to `B`, in pips.
+- `max_up_60` and `max_down_60` are extremes of the quoted price, often a single wick inside the release minute. Treat them as what the market touched, not as prices a trader could have been filled at (see `docs/m1-findings.md`).
 - Worked example, release at 13:30 UTC: `B` = close of the 13:29 candle; `pips_t1` uses the close of the 13:30 candle; `pips_t5` uses the close of the 13:34 candle.
 - If no candle exists for a minute (no ticks), use the last earlier close, subject to the gap rule below.
 - If the data has a gap ≥ 5 minutes inside the window, the metric is stored as NULL with a reason. It's never filled in.
