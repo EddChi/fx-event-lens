@@ -15,6 +15,14 @@ dev = [
     "pytest>=9",
     "ruff>=0.17",
 ]
+notebook = [
+    "jupyter",
+    "matplotlib",
+    "pandas",
+    "python-dotenv",
+    "requests",
+    "tzdata",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
