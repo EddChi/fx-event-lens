@@ -8,7 +8,7 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Status
 
-M0 (foundations). Next: M1, a notebook that checks the data against one US CPI release.
+M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). Next: M2, the ingestion CLI.
 
 ## Setup
 
