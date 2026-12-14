@@ -76,7 +76,7 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
    - BoE Bank Rate decision: 12:00 `Europe/London`
    - UK CPI / GDP / labour market: 07:00 `Europe/London`
 
-   These are typical times, not guaranteed. Verify each against the official calendar and set `time_verified = false` until checked.
+   These are typical times, not guaranteed. Verify each against the official calendar and set `time_verified = false` until checked. Each definition stores `time_source`, the page that confirms its time. All ten were checked on 14 Dec 2026 (see `seeds/README.md`). A release that happened at an unusual time gets an explicit time in the seed date file, for example the BoE decision at 12:02 on 8 May 2025.
 2. **DST mismatch.** The US and UK change clocks on different dates (about 2–3 weeks apart in March and about 1 week in Oct/Nov). Store everything in **UTC**, convert using IANA zones (`zoneinfo`), and never hard-code offsets. Write tests for the mismatch weeks.
 3. **Historical consensus forecasts are not freely available.** Free official sources give actuals; consensus is a commercial dataset. Mitigation for v1:
    - Measure "actual vs previous" plus the *price reaction*, not "actual vs consensus".
@@ -139,12 +139,12 @@ FRED `release_id`s are looked up via `fred/releases` and pinned in `event_defini
 
 | Table | Key columns |
 |---|---|
-| `event_definitions` | `code` PK, `name`, `currency`, `impact`, `release_time_local`, `release_tz`, `time_verified`, `fred_release_id` (nullable) |
+| `event_definitions` | `code` PK, `name`, `currency`, `impact`, `release_time_local`, `release_tz`, `time_verified`, `time_source` (URL that confirms the time), `fred_release_id` (nullable) |
 | `event_occurrences` | `id` PK, `event_code` FK, `release_at_utc`, `actual`, `forecast`, `previous`, `unit`, `source`, `fetched_at`. Unique key: (`event_code`, `release_at_utc`). |
 | `calendar_snapshots` | `id`, `fetched_at`, `raw_json`. Append-only Forex Factory archive. |
 | `candles` | (`instrument`, `granularity`, `ts_utc`) PK, `o/h/l/c` mid, `bid_c`, `ask_c`, `volume` (tick count, not traded size), `complete`, `source` |
 | `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at` |
-| `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `computed_at` |
+| `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
 
@@ -236,6 +236,8 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 | **M0** | Foundations | Repo, README, SPEC, `.gitignore`, `.env.example`, Python package skeleton, CI running lint and a smoke test | `pip install -e "backend[dev]"` and `pytest` work locally. CI is green. |
 | **M1** | Prove the data (notebook) | Get OANDA M1 candles for one known event (for example the latest US CPI). Plot T−30 to T+120 and compute the metrics by hand. Confirm the release time and timezone handling. | Chart and numbers match a manual check on a public chart. Data caveats are written into `docs/`. |
 | **M2** | Ingestion CLI | Docker Compose with PostgreSQL 16 and Alembic migrations, then `fxlens seed`, `fxlens ingest prices`, `fxlens ingest history --event US_CPI`, `fxlens ingest calendar`, `fxlens ingest news`. Idempotent upserts, raw payload archive. | `docker compose up` starts the database. Re-running any command twice gives the same row counts. Unit tests for the time/DST and parsing code. |
+
+M2 is delivered as four PRs: (1) database, migrations and `fxlens seed`; (2) `ingest prices`; (3) `ingest history`; (4) `ingest calendar` and `ingest news`.
 | **M3** | Analysis + API | `reaction_metrics` (pure function plus tests), `fxlens compute reactions`, FastAPI endpoints in section 6.3 | Endpoint responses validated by tests. Metrics for 8 past CPI and 8 past FOMC releases. |
 | **M4** | Frontend | This Week, Event Detail, Event History pages, with TradingView attribution | Click-through from an upcoming event to its history works. |
 | **M5** | Polish + CV | Scheduled ingest (GitHub Actions cron or local cron), README with screenshots, ADRs, a short "what I found" write-up | Fresh clone to running app in 10 minutes or less by following the README. |
@@ -244,7 +246,7 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 
 ## 10. Testing strategy
 - **Unit:** time conversion (including US/UK DST-mismatch weeks), the metric maths on hand-built candle fixtures, vendor payload parsers (using saved real responses as fixtures).
-- **Integration:** ingest commands against a throwaway database (temporary SQLite before M2, Postgres in Docker from M2) with HTTP mocked. No live API calls in CI.
+- **Integration:** tests run against a temporary SQLite database by default, and against Postgres when `TEST_DATABASE_URL` is set. CI runs both, using a Postgres 16 service, and also runs the Alembic migrations, `alembic check` (models and migrations must match) and `fxlens seed` twice. HTTP is mocked. No live API calls in CI.
 - **Manual verification:** for a sample of events, compare the computed pip move against a public chart. Record results in `docs/verification.md`.
 
 ---
