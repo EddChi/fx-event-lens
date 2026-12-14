@@ -48,3 +48,13 @@ The table prints UK time. These rows show the US/UK DST handling is right:
 Taken from FRED: September 2025 CPI came out on Fri 24 Oct 2025, October 2025 CPI was
 never published, and November 2025 CPI came out on Thu 18 Dec 2025. No release is
 missing or duplicated around those dates.
+
+### First-print actuals compared with BLS
+
+`fxlens ingest history` computes the CPI change from the index to 2 dp. Rounded to 1 dp
+it matches the BLS news releases checked on 14 Dec 2026:
+
+| Release | Our actual / previous | BLS (seasonally adjusted, m/m) |
+|---|---|---|
+| 14 Jul 2026 (June data) | -0.42 / 0.47 | -0.4 / +0.5 ([release](https://www.bls.gov/news.release/archives/cpi_07142026.htm)) |
+| 10 Dec 2026 (November data) | -0.08 / 0.35 | -0.1 / +0.4 ([release](https://www.bls.gov/news.release/archives/cpi_12102026.htm)) |

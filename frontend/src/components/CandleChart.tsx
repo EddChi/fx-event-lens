@@ -40,6 +40,10 @@ export default function CandleChart({
         priceFormatter: (p: number) => p.toFixed(5),
       },
       timeScale: {
+        // Keep the whole window in view, also after the page is resized.
+        fixLeftEdge: true,
+        fixRightEdge: true,
+        lockVisibleTimeRangeOnResize: true,
         timeVisible: true,
         secondsVisible: showSeconds,
         tickMarkFormatter: (t: number) => ukClockFromUnix(t, showSeconds),
@@ -62,7 +66,7 @@ export default function CandleChart({
           position: "aboveBar",
           shape: "arrowDown",
           color: "#0969da",
-          text: "Release",
+          text: height >= 300 ? "Release" : "",
         },
       ]);
     }
