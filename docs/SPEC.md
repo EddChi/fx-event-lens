@@ -61,11 +61,11 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
 | Need | Primary | Fallback | Cost | Key limits and caveats |
 |---|---|---|---|---|
 | **Historical intraday prices** | **OANDA v20 REST API** (demo account) | Dukascopy tick data | Free | OANDA: free unlimited-time demo account, FCA-regulated in the UK. Candles back to 2005, M1 and S5 granularities. Demo prices can differ slightly from live. Dukascopy: the official route is now an S3 *Requester Pays* bucket (needs AWS credentials, small cost). Community libraries use the older public feed, which is unofficial. |
-| **Upcoming calendar (forecast/previous)** | Forex Factory weekly JSON feed (`nfs.faireconomy.media/ff_calendar_thisweek.json`) | Finance Calendar API (paid, from ~US$10/yr) or FMP Premium | Free | **Unofficial**, no SLA, current week only. **No actuals** in the free feed. Rate-limited: exceeding it returns an HTML "Request Denied" page for ~5 min, so fetch at most a few times a day and cache. |
+| **Upcoming calendar (forecast/previous)** | Forex Factory weekly JSON feed (`nfs.faireconomy.media/ff_calendar_thisweek.json`) | Finance Calendar API (paid, from ~US$10/yr) or FMP Premium | Free | **Unofficial**, no SLA, current week only. **No actuals** in the free feed. Rate-limited: exceeding it returns an HTML "Request Denied" page for ~5 min, so fetch at most a few times a day and cache. `fxlens ingest calendar` refuses to fetch again within 5 minutes of the last fetch unless `--force` is given. |
 | **Historical release dates and actuals (US)** | **FRED / ALFRED API** (St. Louis Fed) | None | Free (API key) | Gives release **dates**, not times of day, so a release-time table is needed (section 4.2). ALFRED vintages give the *first-print* value, not the revised one. |
 | **Historical release dates and actuals (UK)** | ONS release calendar plus ONS data | Manual seed CSV | Free | ONS API status and stability to be verified in M1. |
 | **Central bank decisions** | Official calendars (federalreserve.gov FOMC calendar, BoE MPC dates) | None | Free | About 8 meetings a year each. Seeded manually into a CSV committed to the repo. |
-| **News headlines** | **Finnhub** `/news?category=forex` | Official RSS (BoE, Fed press releases) | Free (API key) | Free tier allows 60 calls/min, personal non-commercial use only. Alpha Vantage NEWS_SENTIMENT was rejected because its free tier is 25 requests/day. |
+| **News headlines** | **Finnhub** `/news?category=forex` | Official RSS (BoE, Fed press releases) | Free (API key) | Free tier allows 60 calls/min, personal non-commercial use only. Alpha Vantage NEWS_SENTIMENT was rejected because its free tier is 25 requests/day. The key is sent in the `X-Finnhub-Token` header, not the URL. Whether the free plan includes `category=forex` is checked on the first real run; if it is refused, `--category general` is the stopgap and the RSS fallback gets built. |
 | **Chart library** | TradingView **Lightweight Charts** | Plotly | Free | Apache-2.0. **Must display TradingView attribution** (`attributionLogo` option). Supports series markers for event lines. |
 
 ### 4.2 Known data problems (handle these deliberately)
@@ -147,7 +147,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 ### Design principles
 - **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load.
 - **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
-- **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file.
+- **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file. Calendar and news fetches are not ranges, so each fetch gets its own file named by the UTC fetch time (for example `data/raw/forexfactory/thisweek/20261214T090000Z.json`). A Forex Factory block page is archived too, as `.txt`, so it counts as a fetch for the 5 minute guard.
 - **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA to Dukascopy) without touching analysis code.
 - **Pure analysis functions** (`reaction_metrics(candles, t0)`) with no I/O, so they're easy to unit-test.
 
@@ -157,9 +157,9 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 |---|---|
 | `event_definitions` | `code` PK, `name`, `currency`, `impact`, `release_time_local`, `release_tz`, `time_verified`, `time_source` (URL that confirms the time), `fred_release_id`, `fred_series_id`, `value_transform` (all nullable, US events only) |
 | `event_occurrences` | `id` PK, `event_code` FK, `release_at_utc`, `actual`, `forecast`, `previous`, `unit`, `source`, `fetched_at`. Unique key: (`event_code`, `release_at_utc`). |
-| `calendar_snapshots` | `id`, `fetched_at`, `raw_json`. Append-only Forex Factory archive. |
+| `calendar_snapshots` | `id`, `fetched_at`, `raw_json`. Append-only Forex Factory archive. A fetch is stored only when it differs from the latest snapshot, so re-running gives the same row count until the feed changes. |
 | `candles` | (`instrument`, `granularity`, `ts_utc`) PK, `o/h/l/c` mid, `bid_c`, `ask_c`, `volume` (tick count, not traded size), `complete`, `source` |
-| `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at` |
+| `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at`. Inserted once per id; a later fetch of the same item changes nothing, so `fetched_at` is the first time it was seen. |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
