@@ -30,6 +30,19 @@ pytest
 
 `fxlens seed` loads the event catalogue and the FOMC and BoE decision dates from `seeds/`. Running it again changes nothing.
 
+## Commands
+
+All commands are safe to re-run: they upsert, so repeating one leaves the same rows.
+
+```bash
+fxlens seed                                   # event catalogue and FOMC/BoE dates
+fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision
+fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
+fxlens --help                                 # everything else
+```
+
+Raw API responses are saved under `data/raw/` (git-ignored).
+
 ## Data sources
 
 OANDA (prices), FRED (US release dates and actuals), Forex Factory weekly feed (forecasts), Finnhub (news). See section 4 of the spec for limits and caveats. No vendor data is committed to this repo.

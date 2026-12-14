@@ -77,14 +77,15 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
    - UK CPI / GDP / labour market: 07:00 `Europe/London`
 
    These are typical times, not guaranteed. Verify each against the official calendar and set `time_verified = false` until checked. Each definition stores `time_source`, the page that confirms its time. All ten were checked on 14 Dec 2026 (see `seeds/README.md`). A release that happened at an unusual time gets an explicit time in the seed date file, for example the BoE decision at 12:02 on 8 May 2025.
-2. **DST mismatch.** The US and UK change clocks on different dates (about 2–3 weeks apart in March and about 1 week in Oct/Nov). Store everything in **UTC**, convert using IANA zones (`zoneinfo`), and never hard-code offsets. Write tests for the mismatch weeks.
+2. **DST mismatch.** The US and UK change clocks on different dates (about 2 to 3 weeks apart in March and about 1 week in Oct/Nov). Store everything in **UTC**, convert using IANA zones (`zoneinfo`), and never hard-code offsets. Write tests for the mismatch weeks.
 3. **Historical consensus forecasts are not freely available.** Free official sources give actuals; consensus is a commercial dataset. Mitigation for v1:
    - Measure "actual vs previous" plus the *price reaction*, not "actual vs consensus".
    - **Snapshot the Forex Factory weekly feed** (stored raw, append-only) so that a forecast history builds up from now on. After a few months this enables the v2 surprise analysis.
 4. **Bid/ask/mid.** Choose one price series and state it. Default: **mid** candles for charts and **bid/ask** stored for spread analysis. Spreads widen sharply at release time, and that is a real cost to the trader.
-5. **Candle gaps.** No M1 candle is returned for minutes with no price change, and markets close at weekends. Charts must not interpolate silently, and metrics must use the last available close at or before each horizon.
-6. **Your trading venue ≠ interbank cable.** Converting GBP↔USDC on Coinbase is not the same price as OANDA GBP/USD (stablecoin spread plus venue fees). Treat OANDA as the *reference market* and keep in mind that fills on Coinbase will differ.
-7. **Licensing.** Finnhub free is personal-use only. The Forex Factory feed is unofficial. Keep the repo free of redistributed raw data: commit seed CSVs you wrote yourself, never bulk vendor data.
+5. **Candle requests.** OANDA returns at most 5000 candles per request, so long ranges are split into chunks of 4000. The `to` time is exclusive: in M1, a request for 12:59 to 15:31 returned the candles stamped 12:59 to 15:30.
+6. **Candle gaps.** No M1 candle is returned for minutes with no price change, and markets close at weekends. Charts must not interpolate silently, and metrics must use the last available close at or before each horizon.
+7. **Your trading venue is not interbank cable.** Converting GBP to USDC on Coinbase is not the same price as OANDA GBP/USD (stablecoin spread plus venue fees). Treat OANDA as the *reference market* and keep in mind that fills on Coinbase will differ.
+8. **Licensing.** Finnhub free is personal-use only. The Forex Factory feed is unofficial. Keep the repo free of redistributed raw data: commit seed CSVs you wrote yourself, never bulk vendor data.
 
 ### 4.3 Accounts and keys needed before M1
 - [ ] OANDA **demo** account plus personal access token (practice endpoint `api-fxpractice.oanda.com`)
@@ -131,7 +132,7 @@ FRED `release_id`s are looked up via `fred/releases` and pinned in `event_defini
 ### Design principles
 - **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load.
 - **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
-- **Provenance:** every row has `source` and `fetched_at`. Raw vendor responses are archived (`raw_payloads` table or `data/raw/` on disk, git-ignored).
+- **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file.
 - **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA to Dukascopy) without touching analysis code.
 - **Pure analysis functions** (`reaction_metrics(candles, t0)`) with no I/O, so they're easy to unit-test.
 
