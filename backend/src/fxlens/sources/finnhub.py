@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 
 import requests
 
+from fxlens.sources.http import retrying_session
+
 SOURCE = "finnhub"
 BASE_URL = "https://finnhub.io/api/v1"
 CATEGORIES = ("forex", "general", "crypto", "merger")
@@ -74,7 +76,7 @@ class FinnhubClient:
         if not api_key:
             raise ValueError("FINNHUB_API_KEY is empty")
         self.api_key = api_key
-        self.session = session or requests.Session()
+        self.session = session or retrying_session()
         self.base_url = base_url.rstrip("/")
 
     def news(self, category: str = "forex", min_id: int = 0) -> list[dict]:

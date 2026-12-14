@@ -27,6 +27,7 @@ from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
+from fxlens.update import run_update
 
 UK = ZoneInfo("Europe/London")
 
@@ -286,3 +287,40 @@ def serve(
     import uvicorn
 
     uvicorn.run("fxlens.api.app:app", host=host, port=port, reload=reload)
+
+
+def _optional(make):
+    """Build a vendor client, or None if its key is missing from .env."""
+    try:
+        return make()
+    except (RuntimeError, ValueError):
+        return None
+
+
+@app.command()
+def update() -> None:
+    """Bring everything up to date: calendar, news, FRED history, prices, reactions.
+
+    Steps that fail are reported and the rest still run. Exits with code 1 if any failed.
+    """
+    engine = make_engine(load_settings().database_url)
+
+    def oanda_client():
+        s = load_oanda_settings()
+        return OandaClient(s.api_url, s.api_token)
+
+    now = datetime.now(UTC)
+    typer.echo(f"Update started {now.astimezone(UK):%Y-%m-%d %H:%M} UK time")
+    results = run_update(
+        engine,
+        raw_data_dir(),
+        now=now,
+        fetch_calendar=fetch_this_week,
+        finnhub=_optional(lambda: FinnhubClient(load_finnhub_api_key())),
+        fred=_optional(lambda: FredClient(load_fred_api_key())),
+        oanda=_optional(oanda_client),
+    )
+    for r in results:
+        typer.echo(f"  {r.step:<10} {'ok    ' if r.ok else 'FAILED'}  {r.message}")
+    if not all(r.ok for r in results):
+        raise typer.Exit(1)

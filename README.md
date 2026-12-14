@@ -55,11 +55,22 @@ fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
 fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
+fxlens update                                 # everything above that is due, in order
 fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
 fxlens --help                                 # everything else
 ```
 
 Raw API responses are saved under `data/raw/` (git-ignored).
+
+## Keeping the data up to date
+
+`fxlens update` fetches the calendar, news, new FRED releases and the prices around any release that has none yet, then recomputes the reactions. To run it automatically on Windows, register a Task Scheduler task once (PowerShell):
+
+```powershell
+.\scripts\schedule-update.ps1   # from the repo root
+```
+
+It runs daily at 09:30, 16:00 and 21:30 while you are logged in, and Docker Desktop needs to be running. Each run is logged in `data\logs\`. Remove the task with the same command plus `-Remove`, or pick other times with `-Times 08:00,18:00`.
 
 ## Data sources
 

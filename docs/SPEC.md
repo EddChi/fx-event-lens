@@ -278,6 +278,10 @@ M3 is delivered as two PRs: (1) `reaction_metrics` and `fxlens compute reactions
 
 M4 is delivered as three PRs, one per page: (1) This Week, with the frontend set-up and CI job; (2) Event Detail; (3) Event History. M4 was finished on 14 Dec 2026.
 
+M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts; (2) README screenshots and ADRs; (3) the "what I found" write-up.
+
+`fxlens update` runs, in order: calendar, news, FRED history (from 40 days before the newest stored release of each US event, or from 1 Jan 2025 for an event with none), M1 prices for past release windows that have no candles or still have incomplete ones, then reactions for every event. A failing step is reported and the rest still run; the command exits with code 1 if any step failed. A price window that fails is skipped and retried on the next run, and a calendar fetch refused by the 5 minute guard counts as skipped, not failed. All vendor clients retry a 429, a 5xx or a dropped connection up to 3 times with backoff (added 14 Dec 2026 after OANDA returned a 504 Gateway Timeout on a real run). The default schedule is 09:30, 16:00 and 21:30 UK time, just after the usual price windows of UK data (07:00), US data (13:30) and FOMC decisions (19:00) have finished. Output is appended to `data/logs/update-YYYY-MM.log`.
+
 ---
 
 ## 10. Testing strategy
@@ -305,3 +309,4 @@ M4 is delivered as three PRs, one per page: (1) This Week, with the frontend set
 3. Database: SQLite for M0 and M1, PostgreSQL from M2 (decided 13 Dec 2026).
 4. Live event example: FOMC, the Federal Open Market Committee (decided 13 Dec 2026).
 5. Pairs in v1: GBP/USD only (decided 13 Dec 2026).
+6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it.

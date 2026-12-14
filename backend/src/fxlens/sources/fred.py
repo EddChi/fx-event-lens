@@ -11,6 +11,8 @@ from decimal import Decimal
 
 import requests
 
+from fxlens.sources.http import retrying_session
+
 SOURCE = "fred"
 BASE_URL = "https://api.stlouisfed.org/fred"
 
@@ -43,7 +45,7 @@ class FredClient:
         if not api_key:
             raise ValueError("FRED_API_KEY is empty")
         self.api_key = api_key
-        self.session = session or requests.Session()
+        self.session = session or retrying_session()
         self.base_url = base_url.rstrip("/")
         self.min_interval = MIN_SECONDS_BETWEEN_REQUESTS if min_interval is None else min_interval
         self._last_request = 0.0

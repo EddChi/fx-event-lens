@@ -10,6 +10,8 @@ from decimal import Decimal
 
 import requests
 
+from fxlens.sources.http import retrying_session
+
 SOURCE = "oanda"
 
 # Seconds per candle for the granularities we use.
@@ -87,7 +89,7 @@ class OandaClient:
         if not token:
             raise ValueError("OANDA_API_TOKEN is empty")
         self.base_url = base_url.rstrip("/")
-        self.session = session or requests.Session()
+        self.session = session or retrying_session()
         self.session.headers["Authorization"] = f"Bearer {token}"
 
     def fetch(self, req: CandleRequest) -> dict:
