@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from "react-router";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
+import EventHistory from "./pages/EventHistory";
 import ThisWeek from "./pages/ThisWeek";
 
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<ThisWeek />} />
           <Route path="/occurrences/:id" element={<EventDetail />} />
+          <Route path="/events/:code" element={<EventHistory />} />
           <Route path="/events/:code/latest" element={<LatestRelease />} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>

@@ -218,3 +218,45 @@ dl.values dd {
 .site-footer a {
   color: inherit;
 }
+
+.history {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.history h2 {
+  margin-top: 1.25rem;
+}
+
+.multiples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+}
+
+.multiple {
+  display: block;
+  border: 1px solid #eaeef2;
+  border-radius: 6px;
+  padding: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.multiple:hover {
+  border-color: #0969da;
+}
+
+.multiple-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+.multiple .chart {
+  margin: 0.25rem 0 0;
+}
+
+a.code {
+  color: #0969da;
+}

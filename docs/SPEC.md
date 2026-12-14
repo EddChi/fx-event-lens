@@ -206,7 +206,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
-3. **Event History**: last N releases as small multiples plus a summary statistics table.
+3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 
 ---
 
@@ -276,7 +276,7 @@ M2 is delivered as four PRs: (1) database, migrations and `fxlens seed`; (2) `in
 
 M3 is delivered as two PRs: (1) `reaction_metrics` and `fxlens compute reactions`; (2) the FastAPI endpoints. M3 was finished on 14 Dec 2026.
 
-M4 is delivered as three PRs, one per page: (1) This Week, with the frontend set-up and CI job; (2) Event Detail; (3) Event History.
+M4 is delivered as three PRs, one per page: (1) This Week, with the frontend set-up and CI job; (2) Event Detail; (3) Event History. M4 was finished on 14 Dec 2026.
 
 ---
 

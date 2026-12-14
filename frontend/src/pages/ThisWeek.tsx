@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { Health, NewsItem, UpcomingEvent } from "../api";
 import ImpactBadge from "../components/ImpactBadge";
 import { countdown, ukDay, ukTime } from "../time";
@@ -67,7 +68,11 @@ function EventTable({ events, now }: { events: UpcomingEvent[]; now: Date }) {
             </td>
             <td>
               {e.title}
-              {e.event_code && <span className="code">{e.event_code}</span>}
+              {e.event_code && (
+                <Link to={`/events/${e.event_code}`} className="code">
+                  history
+                </Link>
+              )}
             </td>
             <td className="num">{e.forecast ?? "-"}</td>
             <td className="num">{e.previous ?? "-"}</td>

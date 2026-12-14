@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import type { EventHistory, Metrics, PastRelease, Window } from "../api";
 import CandleChart from "../components/CandleChart";
 import { baseline, formatPips, toBars } from "../chartData";
@@ -43,6 +43,9 @@ export default function EventDetail() {
     <div className="detail">
       <section className="panel">
         <h1>{history.state === "ready" ? history.data.name : w.event_code}</h1>
+        <p className="small">
+          <Link to={`/events/${w.event_code}`}>All releases of this event</Link>
+        </p>
         <p className="muted">
           {ukDateTime(w.release_at_utc)} UK time, {w.instrument.replace("_", "/")} mid prices
         </p>
