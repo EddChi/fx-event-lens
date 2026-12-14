@@ -8,11 +8,11 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Status
 
-M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is in progress.
+M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is in progress.
 
 ## Setup
 
-Requires Python 3.12 or newer and Docker.
+Requires Python 3.12 or newer, Docker, and Node.js 22.12 or newer for the frontend.
 
 1. Copy `.env.example` to `.env` in the repo root and fill in your API keys. `.env` is git-ignored.
 2. Start the database and install the backend:
@@ -29,6 +29,19 @@ pytest
 ```
 
 `fxlens seed` loads the event catalogue and the FOMC and BoE decision dates from `seeds/`. Running it again changes nothing.
+
+3. Run the app. The API and the frontend run in two terminals:
+
+```bash
+# terminal 1, in backend/
+fxlens serve
+
+# terminal 2, in frontend/
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. The frontend forwards `/api` requests to the API on port 8000. Frontend checks: `npm test`, `npm run build` and `npm run format:check`.
 
 ## Commands
 

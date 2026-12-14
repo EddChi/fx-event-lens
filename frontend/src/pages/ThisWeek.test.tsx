@@ -1,0 +1,93 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Health, NewsItem, UpcomingEvent } from "../api";
+import ThisWeek from "./ThisWeek";
+
+const events: UpcomingEvent[] = [
+  {
+    release_at_utc: "2026-12-17T12:00:00Z",
+    currency: "GBP",
+    title: "Official Bank Rate",
+    impact: "high",
+    forecast: "4.25%",
+    previous: "4.00%",
+    event_code: "UK_BOE",
+    occurrence_id: 40,
+    source: "forexfactory",
+  },
+];
+const news: NewsItem[] = [
+  {
+    id: "1",
+    published_at_utc: "2026-12-14T09:15:00Z",
+    headline: "Sterling slips before Bank of England",
+    summary: null,
+    source: "Wire",
+    url: "https://example.com/a",
+    category: "forex",
+  },
+];
+const health: Health = {
+  database: "ok",
+  last_runs: [{ command: "ingest calendar", finished_at: "2026-12-14T13:14:00Z", summary: "" }],
+};
+
+function mockApi(responses: Record<string, unknown>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      const key = Object.keys(responses).find((k) => path.startsWith(k));
+      if (!key) return new Response("not found", { status: 404 });
+      return new Response(JSON.stringify(responses[key]), { status: 200 });
+    }),
+  );
+}
+
+function renderPage() {
+  render(
+    <MemoryRouter>
+      <ThisWeek />
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("This Week", () => {
+  it("lists events in UK time and headlines", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    expect(await screen.findByText("Official Bank Rate")).toBeTruthy();
+    expect(screen.getByText("Thu 17 Dec")).toBeTruthy();
+    expect(screen.getByText("12:00")).toBeTruthy();
+    expect(screen.getByText("4.25%")).toBeTruthy();
+    expect(screen.getByText("UK_BOE")).toBeTruthy();
+    const link = await screen.findByRole("link", { name: "Sterling slips before Bank of England" });
+    expect(link.getAttribute("href")).toBe("https://example.com/a");
+    expect(await screen.findByText("Calendar fetched Mon 14 Dec 13:14.")).toBeTruthy();
+  });
+
+  it("asks for the calendar command when there are no events", async () => {
+    mockApi({ "/api/events/upcoming": [], "/api/news": [], "/api/health": health });
+    renderPage();
+    expect(await screen.findByText("fxlens ingest calendar")).toBeTruthy();
+  });
+
+  it("says when the API is down", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    renderPage();
+    const errors = await screen.findAllByText(
+      "Could not reach the API. Is `fxlens serve` running?",
+    );
+    expect(errors.length).toBe(2);
+  });
+});
