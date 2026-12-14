@@ -6,6 +6,20 @@ It reads and analyses data only. It does not place trades or give signals.
 
 The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
+## Screenshots
+
+This Week: the coming high-impact events, in UK time, with recent headlines.
+
+![This Week page](docs/images/this-week.png)
+
+Event Detail: GBP/USD candles around the 10 Dec 2026 US CPI release, with the reaction in pips.
+
+![Event Detail page](docs/images/event-detail.png)
+
+Event History: summary stats and a small chart for each of the last eight US CPI releases.
+
+![Event History page](docs/images/event-history.png)
+
 ## Status
 
 M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is done: This Week, Event Detail and Event History pages. Next: M5, polish.
