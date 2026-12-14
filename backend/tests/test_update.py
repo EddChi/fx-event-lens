@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import requests
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from typer.testing import CliRunner
 
 from fxlens.db.models import Candle, IngestRun, ReactionMetric
@@ -134,6 +134,25 @@ def test_needs_fetch(engine, tmp_path, seeds_dir):
     assert not needs_fetch(engine, req)
     with engine.begin() as conn:
         conn.execute(update(Candle).where(Candle.ts_utc == t).values(complete=False))
+    assert needs_fetch(engine, req)
+
+
+def test_needs_fetch_partly_covered_window(engine, tmp_path, seeds_dir):
+    """A window that holds only another release's candles is still fetched."""
+    run_seed(engine, seeds_dir)
+    t = datetime(2026, 12, 9, 19, 0, tzinfo=UTC)
+    req = CandleRequest("GBP_USD", "M1", t - timedelta(minutes=31), t + timedelta(minutes=121))
+    run(engine, tmp_path, fred=None)
+    assert not needs_fetch(engine, req)
+    # Drop the last hour, as if only an earlier, overlapping window had been fetched.
+    with engine.begin() as conn:
+        conn.execute(delete(Candle).where(Candle.ts_utc >= t + timedelta(minutes=60)))
+    assert needs_fetch(engine, req)
+    run(engine, tmp_path, fred=None)
+    assert not needs_fetch(engine, req)
+    # And the same for a missing start.
+    with engine.begin() as conn:
+        conn.execute(delete(Candle).where(Candle.ts_utc < t))
     assert needs_fetch(engine, req)
 
 

@@ -38,6 +38,7 @@ GRANULARITY = "M1"
 HISTORY_START = date(2025, 1, 1)  # first fetch of an event goes back to here
 HISTORY_OVERLAP = timedelta(days=40)  # later fetches start this long before the newest release
 BEFORE, AFTER = timedelta(minutes=30), timedelta(minutes=120)  # same as `ingest prices`
+EDGE_GAP = timedelta(minutes=5)  # same limit as the stale price rule in the metrics
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,14 @@ class StepResult:
 
 
 def needs_fetch(engine: Engine, req: CandleRequest) -> bool:
-    """True if the window has no candles, or still has incomplete ones."""
+    """True if the window is not fully stored yet.
+
+    That means no candles, incomplete candles, or candles that stop more than
+    EDGE_GAP short of either end of the window. The edge check matters when two
+    releases fall on the same day: an earlier window can hold some of the later
+    one's candles, and a plain "any candles?" test would then skip the later window.
+    A real gap at an edge just means one extra request on each run, which is cheap.
+    """
     in_range = and_(
         Candle.instrument == req.instrument,
         Candle.granularity == req.granularity,
@@ -56,11 +64,19 @@ def needs_fetch(engine: Engine, req: CandleRequest) -> bool:
         Candle.ts_utc < req.end,
     )
     with engine.connect() as conn:
-        total = conn.scalar(select(func.count()).select_from(Candle).where(in_range))
+        total, first, last = conn.execute(
+            select(func.count(), func.min(Candle.ts_utc), func.max(Candle.ts_utc)).where(in_range)
+        ).one()
         incomplete = conn.scalar(
             select(func.count()).select_from(Candle).where(in_range, Candle.complete.is_(False))
         )
-    return total == 0 or incomplete > 0
+    if total == 0 or incomplete > 0:
+        return True
+    first = (
+        first if first.tzinfo else first.replace(tzinfo=req.start.tzinfo)
+    )  # SQLite drops the zone
+    last = last if last.tzinfo else last.replace(tzinfo=req.end.tzinfo)
+    return first - req.start > EDGE_GAP or req.end - timedelta(minutes=1) - last > EDGE_GAP
 
 
 def _event_codes(engine: Engine, fred_only: bool = False) -> list[str]:
