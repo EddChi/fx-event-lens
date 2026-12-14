@@ -111,7 +111,22 @@ All stored in `.env` (git-ignored), with a committed `.env.example`.
 | `UK_GDP` | UK GDP (monthly) | GBP | ONS / seed CSV | 07:00 UK |
 | `UK_LABOUR` | UK labour market (unemployment/wages) | GBP | ONS / seed CSV | 07:00 UK |
 
-FRED `release_id`s are looked up via `fred/releases` and pinned in `event_definitions`. Never hard-code a guessed ID.
+FRED `release_id`s are pinned in `seeds/event_definitions.csv`, each checked on its FRED release page (14 Dec 2026). Never hard-code a guessed ID.
+
+| Code | FRED release | Series | Headline (`value_transform`) |
+|---|---|---|---|
+| `US_NFP` | 50 Employment Situation | `PAYEMS` | change in thousands of jobs (`diff`) |
+| `US_CPI` | 10 Consumer Price Index | `CPIAUCSL` | % m/m (`pct_change`) |
+| `US_PCE` | 54 Personal Income and Outlays | `PCEPILFE` | % m/m (`pct_change`) |
+| `US_GDP` | 53 Gross Domestic Product | `GDPC1` | % q/q annualised (`annualised_pct_change`) |
+| `US_RETAIL` | 9 Advance Monthly Sales for Retail and Food Services | `RSAFS` | % m/m (`pct_change`) |
+
+How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
+- Both use the data **as published on the release day** (ALFRED vintage), so later revisions do not leak in.
+- A FRED release date is kept only if it added a new observation period. This keeps the GDP advance estimate and drops the second and third estimates.
+- A change is only computed between consecutive periods. If a period was never published (for example October 2025 CPI, cancelled during the US government shutdown), `actual` stays NULL.
+- Values are computed from index levels and rounded to 2 dp, so they can differ by 0.01 from the 1 dp figure in the official release.
+- `forecast` stays NULL (section 4.2, item 3).
 
 ---
 
@@ -140,7 +155,7 @@ FRED `release_id`s are looked up via `fred/releases` and pinned in `event_defini
 
 | Table | Key columns |
 |---|---|
-| `event_definitions` | `code` PK, `name`, `currency`, `impact`, `release_time_local`, `release_tz`, `time_verified`, `time_source` (URL that confirms the time), `fred_release_id` (nullable) |
+| `event_definitions` | `code` PK, `name`, `currency`, `impact`, `release_time_local`, `release_tz`, `time_verified`, `time_source` (URL that confirms the time), `fred_release_id`, `fred_series_id`, `value_transform` (all nullable, US events only) |
 | `event_occurrences` | `id` PK, `event_code` FK, `release_at_utc`, `actual`, `forecast`, `previous`, `unit`, `source`, `fetched_at`. Unique key: (`event_code`, `release_at_utc`). |
 | `calendar_snapshots` | `id`, `fetched_at`, `raw_json`. Append-only Forex Factory archive. |
 | `candles` | (`instrument`, `granularity`, `ts_utc`) PK, `o/h/l/c` mid, `bid_c`, `ask_c`, `volume` (tick count, not traded size), `complete`, `source` |
