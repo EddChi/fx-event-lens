@@ -65,6 +65,10 @@ Raw API responses are saved under `data/raw/` (git-ignored).
 
 OANDA (prices), FRED (US release dates and actuals), Forex Factory weekly feed (forecasts), Finnhub (news). See section 4 of the spec for limits and caveats. No vendor data is committed to this repo.
 
+## Design notes
+
+The spec is [docs/SPEC.md](docs/SPEC.md). The main decisions and their trade-offs are in [docs/adr/](docs/adr/README.md), and the checks of computed numbers against outside sources are in [docs/verification.md](docs/verification.md).
+
 ## Licence
 
 MIT
