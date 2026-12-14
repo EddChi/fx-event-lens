@@ -1,0 +1,187 @@
+"""API tests against a seeded test database. No network."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import insert, select
+
+from fxlens.api.app import create_app, get_now
+from fxlens.compute_reactions import compute_reactions
+from fxlens.db.models import CalendarSnapshot, Candle, EventOccurrence, NewsItem
+from fxlens.db.runs import record_run
+from fxlens.seed import run_seed
+
+FIXTURES = Path(__file__).parent / "fixtures"
+NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+CPI_T = datetime(2026, 12, 10, 13, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def client(engine, seeds_dir):
+    run_seed(engine, seeds_dir)
+    feed = json.loads((FIXTURES / "ff_calendar_thisweek.json").read_text())
+    with engine.begin() as conn:
+        conn.execute(insert(CalendarSnapshot).values(fetched_at=NOW, raw_json=feed))
+        conn.execute(
+            insert(EventOccurrence).values(
+                event_code="US_CPI",
+                release_at_utc=CPI_T,
+                actual=D("0.30"),
+                previous=D("0.20"),
+                unit="% m/m",
+                source="fred",
+                fetched_at=NOW,
+            )
+        )
+        rows = []
+        for i in range(-31, 121):
+            ts = CPI_T + timedelta(minutes=i)
+            c = D("1.30000") - D("0.00010") * max(i, 0)
+            rows.append(
+                dict(
+                    instrument="GBP_USD", granularity="M1", ts_utc=ts, o=c, h=c, l=c, c=c,
+                    bid_c=c, ask_c=c + D("0.00010"), volume=5, complete=True, source="oanda",
+                )
+            )  # fmt: skip
+        conn.execute(insert(Candle), rows)
+        conn.execute(
+            insert(NewsItem),
+            [
+                dict(id="1", published_at_utc=NOW - timedelta(hours=1),
+                     headline="Sterling slips before Bank of England", summary=None,
+                     source="Wire", url=None, category="forex", fetched_at=NOW),
+                dict(id="2", published_at_utc=NOW - timedelta(hours=2),
+                     headline="Dollar firm as Fed speakers line up", summary="",
+                     source="Wire", url=None, category="general", fetched_at=NOW),
+                dict(id="3", published_at_utc=NOW - timedelta(hours=3),
+                     headline="Oil steady", summary="Brent near 70 for us all",
+                     source="Wire", url=None, category="general", fetched_at=NOW),
+                dict(id="4", published_at_utc=NOW - timedelta(hours=30),
+                     headline="Pound rallies", summary=None,
+                     source="Wire", url=None, category="forex", fetched_at=NOW),
+            ],
+        )  # fmt: skip
+    compute_reactions(engine, "US_CPI", "GBP_USD", now=NOW)
+    record_run(engine, "ingest news", "first", NOW - timedelta(hours=2))
+    record_run(engine, "ingest news", "second", NOW - timedelta(hours=1))
+    record_run(engine, "seed", "10 definitions", NOW - timedelta(hours=3))
+
+    app = create_app(engine)
+    app.dependency_overrides[get_now] = lambda: NOW
+    with TestClient(app) as c:
+        yield c
+
+
+def occurrence_id(engine, code, t):
+    with engine.connect() as conn:
+        return conn.scalar(
+            select(EventOccurrence.id).where(
+                EventOccurrence.event_code == code, EventOccurrence.release_at_utc == t
+            )
+        )
+
+
+def test_upcoming_this_week(client, engine):
+    r = client.get("/api/events/upcoming")
+    assert r.status_code == 200
+    rows = r.json()
+    titles = [(x["currency"], x["title"]) for x in rows]
+    assert titles == [
+        ("GBP", "Claimant Count Change"),
+        ("GBP", "CPI m/m"),
+        ("USD", "Federal Funds Rate"),
+        ("GBP", "Official Bank Rate"),
+    ]  # medium impact and EUR rows left out, sorted by time
+    claimant, ukcpi, fed, boe = rows
+    assert claimant["release_at_utc"] == "2026-12-15T07:00:00Z"
+    assert claimant["event_code"] == "UK_LABOUR" and claimant["occurrence_id"] is None
+    assert ukcpi["event_code"] is None  # title not tracked
+    assert fed["forecast"] == "3.50%" and fed["event_code"] == "US_FOMC"
+    boe_t = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+    assert boe["occurrence_id"] == occurrence_id(engine, "UK_BOE", boe_t)
+    assert all(x["source"] == "forexfactory" for x in rows)  # seeded BoE row not repeated
+
+
+def test_upcoming_adds_seeded_dates_beyond_the_snapshot(client):
+    rows = client.get("/api/events/upcoming", params={"days": 60, "ccy": "USD"}).json()
+    seeded = [x for x in rows if x["source"] == "seed"]
+    assert [(x["event_code"], x["release_at_utc"]) for x in seeded] == [
+        ("US_FOMC", "2027-01-27T19:00:00Z")
+    ]
+    assert all(x["currency"] == "USD" for x in rows)
+
+
+def test_upcoming_filters(client):
+    rows = client.get("/api/events/upcoming", params={"impact": "medium"}).json()
+    assert [x["title"] for x in rows] == ["Unemployment Claims"]
+    assert client.get("/api/events/upcoming", params={"days": 0}).status_code == 422
+
+
+def test_history_with_metrics(client):
+    r = client.get("/api/events/US_CPI/history", params={"limit": 3})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["code"] == "US_CPI" and body["release_tz"] == "America/New_York"
+    assert len(body["releases"]) == 1
+    rel = body["releases"][0]
+    assert rel["release_at_utc"] == "2026-12-10T13:30:00Z"
+    assert (rel["actual"], rel["previous"], rel["unit"]) == (0.3, 0.2, "% m/m")
+    m = rel["metrics"]
+    assert (m["pips_t1"], m["pips_t5"], m["pips_t60"]) == (0.0, -4.0, -59.0)
+    assert (m["max_up_60"], m["max_down_60"], m["range_60"]) == (0.0, -59.0, 59.0)
+
+
+def test_history_without_metrics_and_unknown_code(client):
+    body = client.get("/api/events/US_FOMC/history").json()
+    assert len(body["releases"]) == 8
+    assert body["releases"][0]["release_at_utc"] == "2026-12-09T19:00:00Z"  # newest first
+    assert all(r["metrics"] is None for r in body["releases"])
+    assert client.get("/api/events/NOPE/history").status_code == 404
+
+
+def test_window(client, engine):
+    occ = occurrence_id(engine, "US_CPI", CPI_T)
+    body = client.get(f"/api/occurrences/{occ}/window").json()
+    assert body["release_at_utc"] == "2026-12-10T13:30:00Z"
+    candles = body["candles"]
+    assert len(candles) == 150  # 13:00 to 15:29
+    assert candles[0]["ts_utc"] == "2026-12-10T13:00:00Z"
+    assert candles[-1]["ts_utc"] == "2026-12-10T15:29:00Z"
+    assert candles[31]["c"] == pytest.approx(1.2999)
+    short = client.get(f"/api/occurrences/{occ}/window", params={"before": 1, "after": 2})
+    assert [c["ts_utc"][11:16] for c in short.json()["candles"]] == ["13:29", "13:30", "13:31"]
+    assert client.get(f"/api/occurrences/{occ}/window", params={"gran": "H1"}).status_code == 422
+    assert client.get("/api/occurrences/999999/window").status_code == 404
+
+
+def test_news(client):
+    all_news = client.get("/api/news").json()
+    assert [n["id"] for n in all_news] == ["1", "2", "3"]  # last 24 hours, newest first
+    assert [n["id"] for n in client.get("/api/news", params={"ccy": "GBP"}).json()] == ["1"]
+    assert [n["id"] for n in client.get("/api/news", params={"ccy": "USD"}).json()] == ["2"]
+    week = client.get("/api/news", params={"ccy": "GBP", "hours": 48}).json()
+    assert [n["id"] for n in week] == ["1", "4"]
+
+
+def test_health(client):
+    body = client.get("/api/health").json()
+    assert body["database"] == "ok"
+    runs = {r["command"]: r for r in body["last_runs"]}
+    assert set(runs) == {"ingest news", "seed"}
+    assert runs["ingest news"]["summary"] == "second"
+    assert runs["ingest news"]["finished_at"] == "2026-12-14T11:00:00Z"
+
+
+def test_openapi_docs(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    assert set(paths) == {
+        "/api/events/upcoming",
+        "/api/events/{code}/history",
+        "/api/occurrences/{occurrence_id}/window",
+        "/api/news",
+        "/api/health",
+    }

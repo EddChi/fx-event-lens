@@ -42,6 +42,7 @@ fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
 fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
+fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
 fxlens --help                                 # everything else
 ```
 

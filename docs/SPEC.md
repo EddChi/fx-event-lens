@@ -160,6 +160,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | `calendar_snapshots` | `id`, `fetched_at`, `raw_json`. Append-only Forex Factory archive. A fetch is stored only when it differs from the latest snapshot, so re-running gives the same row count until the feed changes. |
 | `candles` | (`instrument`, `granularity`, `ts_utc`) PK, `o/h/l/c` mid, `bid_c`, `ask_c`, `volume` (tick count, not traded size), `complete`, `source` |
 | `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at`. Inserted once per id; a later fetch of the same item changes nothing, so `fetched_at` is the first time it was seen. |
+| `ingest_runs` | `id`, `command`, `finished_at`, `summary`. One row per successful CLI run, so `/api/health` can show when each command last worked (added 14 Dec 2026). |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
@@ -189,7 +190,15 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
 
-OpenAPI docs are generated automatically at `/docs`.
+OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens serve` (http://127.0.0.1:8000).
+
+How the endpoints behave (decided 14 Dec 2026):
+- The API only reads the database. It never calls a vendor, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
+- `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded central bank dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
+- `/api/events/{code}/history` returns past releases newest first, with `metrics` set once `fxlens compute reactions` has run.
+- `/api/news?ccy=GBP` keeps headlines whose headline or summary mentions the currency, by keyword (`domain/news_filter.py`). Finnhub's own tags are too loose for this.
+- `/api/health` reads `ingest_runs`, and answers HTTP 503 if the database is down.
+- Prices, values and pips are JSON numbers, and times are UTC ISO strings ending in `Z`.
 
 ### 6.4 Frontend pages
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.

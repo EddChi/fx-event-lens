@@ -78,7 +78,13 @@ def test_ingest_news_fetches_each_category(monkeypatch, tmp_path):
         calls.append(category)
         return NewsResult(1, 1, len(calls))
 
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 't.db'}")
+    from sqlalchemy import create_engine
+
+    from fxlens.db.models import Base
+
+    url = f"sqlite:///{tmp_path / 't.db'}"
+    Base.metadata.create_all(create_engine(url))
+    monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("FINNHUB_API_KEY", "test-key")
     monkeypatch.setattr("fxlens.cli.ingest_news", fake_ingest)
     result = runner.invoke(app, ["ingest", "news"])
