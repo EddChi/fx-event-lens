@@ -1,4 +1,7 @@
-"""Settings read from the environment, with .env in the repo root loaded first."""
+"""Settings read from the environment, with .env in the repo root loaded first.
+
+Variables already set in the environment win over values in .env.
+"""
 
 import os
 from dataclasses import dataclass
@@ -12,23 +15,49 @@ class Settings:
     database_url: str
 
 
-def load_settings() -> Settings:
-    """Load .env (searching upwards from the current directory) and read settings.
+@dataclass(frozen=True)
+class OandaSettings:
+    api_url: str
+    api_token: str
 
-    Variables already set in the environment win over values in .env.
-    """
+
+def _load_env() -> None:
     load_dotenv(find_dotenv(usecwd=True))
-    database_url = os.environ.get("DATABASE_URL", "")
-    if not database_url:
-        raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env in the repo root.")
-    return Settings(database_url=database_url)
+
+
+def _require(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        raise RuntimeError(f"{name} is not set. Copy .env.example to .env in the repo root.")
+    return value
+
+
+def load_settings() -> Settings:
+    _load_env()
+    return Settings(database_url=_require("DATABASE_URL"))
+
+
+def load_oanda_settings() -> OandaSettings:
+    _load_env()
+    return OandaSettings(
+        api_url=os.environ.get("OANDA_API_URL") or "https://api-fxpractice.oanda.com",
+        api_token=_require("OANDA_API_TOKEN"),
+    )
+
+
+def find_repo_root(start: Path | None = None) -> Path:
+    """Return the repo root (the folder holding seeds/) by walking up from `start` or cwd."""
+    here = (start or Path.cwd()).resolve()
+    for folder in (here, *here.parents):
+        if (folder / "seeds").is_dir():
+            return folder
+    raise FileNotFoundError(f"No seeds/ directory found in {here} or any parent directory.")
 
 
 def find_seeds_dir(start: Path | None = None) -> Path:
-    """Return the repo's seeds/ directory by walking up from `start` (default: cwd)."""
-    here = (start or Path.cwd()).resolve()
-    for folder in (here, *here.parents):
-        candidate = folder / "seeds"
-        if candidate.is_dir():
-            return candidate
-    raise FileNotFoundError(f"No seeds/ directory found in {here} or any parent directory.")
+    return find_repo_root(start) / "seeds"
+
+
+def raw_data_dir(start: Path | None = None) -> Path:
+    """Where raw vendor responses are archived. Git-ignored (data/)."""
+    return find_repo_root(start) / "data" / "raw"
