@@ -26,7 +26,7 @@ M1 (prove the data): the notebook checks one US CPI release, and the results are
 
 ## Setup
 
-Requires Python 3.12 or newer, Docker, and Node.js 22.12 or newer for the frontend.
+Requires Git, Python 3.12 or newer, Docker (Docker Desktop on Windows or macOS, and it must be running), and Node.js 22.12 or newer for the frontend.
 
 1. Copy `.env.example` to `.env` in the repo root and fill in your API keys. `.env` is git-ignored.
 2. Start the database and install the backend:
@@ -34,7 +34,7 @@ Requires Python 3.12 or newer, Docker, and Node.js 22.12 or newer for the fronte
 ```bash
 docker compose up -d --wait
 cd backend
-python -m venv .venv
+python3.12 -m venv .venv         # Windows: python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 alembic upgrade head
@@ -44,7 +44,15 @@ pytest
 
 `fxlens seed` loads the event catalogue and the FOMC and BoE decision dates from `seeds/`. Running it again changes nothing.
 
-3. Run the app. The API and the frontend run in two terminals:
+3. Load the data. A new database is empty, so the pages have nothing to show until this has run once:
+
+```bash
+fxlens update
+```
+
+The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes a few minutes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
+
+4. Run the app. The API and the frontend run in two terminals:
 
 ```bash
 # terminal 1, in backend/
