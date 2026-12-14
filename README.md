@@ -8,7 +8,7 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Status
 
-M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is in progress.
+M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is in progress.
 
 ## Setup
 
@@ -41,6 +41,7 @@ fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
 fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
 fxlens ingest news                            # latest Finnhub forex and general headlines
+fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
 fxlens --help                                 # everything else
 ```
 
