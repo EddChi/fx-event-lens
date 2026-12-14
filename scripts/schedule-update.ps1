@@ -1,7 +1,11 @@
 # Registers a Windows Task Scheduler task that runs scripts\run-update.ps1 every day.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\schedule-update.ps1   # from the repo root
-#   powershell -ExecutionPolicy Bypass -File scripts\schedule-update.ps1 -Remove
+#   .\scripts\schedule-update.ps1   # from the repo root
+#   .\scripts\schedule-update.ps1 -Remove
+#
+# No execution policy bypass is used: the scripts run under your normal policy, the same
+# one that lets you run backend\.venv\Scripts\Activate.ps1. If that is blocked, run once:
+#   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 #
 # Default times (UK time on this PC) are just after each usual price window has finished:
 # UK data at 07:00 (window ends 09:01), US data at 13:30 (ends 15:31) and FOMC at 19:00
@@ -23,7 +27,7 @@ if ($Remove) {
 }
 
 $script = Join-Path $PSScriptRoot "run-update.ps1"
-$arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
+$arguments = "-NoProfile -WindowStyle Hidden -File `"$script`""
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments
 $triggers = @($Times | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ })
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
