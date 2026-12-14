@@ -1,0 +1,163 @@
+"""`fxlens update` with fake vendor clients (no network)."""
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import requests
+from sqlalchemy import func, select, update
+from typer.testing import CliRunner
+
+from fxlens.db.models import Candle, IngestRun, ReactionMetric
+from fxlens.seed import run_seed
+from fxlens.sources.forexfactory import FeedBlocked
+from fxlens.sources.oanda import CandleRequest, format_oanda_time
+from fxlens.update import history_start, needs_fetch, run_update
+
+NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+FEED = (Path(__file__).parent / "fixtures" / "ff_calendar_thisweek.json").read_text()
+
+
+class FakeOanda:
+    def __init__(self):
+        self.requests = 0
+
+    def fetch_range(self, req: CandleRequest):
+        self.requests += 1
+        candles, t = [], req.start
+        while t < req.end:
+            px = {"o": "1.30000", "h": "1.30010", "l": "1.29990", "c": "1.30000"}
+            candles.append(
+                {"complete": True, "volume": 3, "time": format_oanda_time(t),
+                 "mid": px, "bid": px, "ask": px}
+            )  # fmt: skip
+            t += timedelta(minutes=1)
+        yield (
+            req,
+            {"instrument": req.instrument, "granularity": req.granularity, "candles": candles},
+        )
+
+
+class FakeFinnhub:
+    def news(self, category="forex", min_id=0):
+        return [{"id": 1, "datetime": 1797232566, "headline": f"{category} headline"}]
+
+
+class FakeFred:
+    """CPI only: three releases, each adding a month."""
+
+    def release_dates(self, release_id, start, end):
+        dates = ["2026-10-15", "2026-11-10", "2026-12-10"] if release_id == 10 else []
+        return {"release_dates": [{"release_id": release_id, "date": d} for d in dates]}
+
+    def vintage(self, series_id, as_of, observation_start):
+        if series_id != "CPIAUCSL":
+            return {"observations": []}
+        levels = [
+            ("2026-08-01", "2026-09-11", "321.0"),
+            ("2026-09-01", "2026-10-15", "322.0"),
+            ("2026-10-01", "2026-11-10", "322.966"),
+            ("2026-11-01", "2026-12-10", "323.9"),
+        ]
+        rows = [{"date": m, "value": v} for m, pub, v in levels if pub <= as_of.isoformat()]
+        return {"observations": rows}
+
+
+def count(engine, model):
+    with engine.connect() as conn:
+        return conn.scalar(select(func.count()).select_from(model))
+
+
+def run(engine, tmp_path, now=NOW, **clients):
+    args = dict(
+        fetch_calendar=lambda: FEED, finnhub=FakeFinnhub(), fred=FakeFred(), oanda=FakeOanda()
+    )
+    args.update(clients)
+    return run_update(engine, tmp_path, now=now, **args)
+
+
+def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    oanda = FakeOanda()
+    results = run(engine, tmp_path, oanda=oanda)
+    assert [(r.step, r.ok) for r in results] == [
+        ("calendar", True), ("news", True), ("history", True), ("prices", True), ("reactions", True)
+    ]  # fmt: skip
+    first_fetches = oanda.requests
+    assert first_fetches > 30  # past FOMC and BoE decisions from the seeds, plus 3 CPI
+    assert results[3].message == f"{first_fetches} release window(s) fetched"
+    assert "US_CPI 3" in results[2].message
+    assert count(engine, ReactionMetric) == first_fetches
+
+    later = FakeOanda()
+    again = run(engine, tmp_path, oanda=later, now=NOW + timedelta(hours=6))
+    assert all(r.ok for r in again[1:])  # calendar may be refused by the 5 minute guard: it is not
+    assert later.requests == 0
+    assert again[3].message == "0 release window(s) fetched"
+    assert count(engine, ReactionMetric) == first_fetches
+
+    with engine.connect() as conn:
+        commands = set(conn.scalars(select(IngestRun.command)))
+    assert commands == {
+        "ingest calendar", "ingest news", "ingest history", "ingest prices",
+        "compute reactions", "update",
+    }  # fmt: skip
+
+
+def test_failed_steps_do_not_stop_the_rest(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+
+    def blocked():
+        raise FeedBlocked("Forex Factory did not return JSON")
+
+    class DownFred(FakeFred):
+        def release_dates(self, *args):
+            raise requests.ConnectionError("FRED unreachable")
+
+    results = run(engine, tmp_path, fetch_calendar=blocked, finnhub=None, fred=DownFred())
+    status = {r.step: (r.ok, r.message) for r in results}
+    assert status["calendar"] == (False, "Forex Factory did not return JSON")
+    assert status["news"] == (False, "skipped: FINNHUB_API_KEY is not set")
+    assert status["history"] == (False, "FRED unreachable")
+    assert status["prices"][0] and status["reactions"][0]
+    with engine.connect() as conn:
+        summary = conn.scalar(select(IngestRun.summary).where(IngestRun.command == "update"))
+    assert summary == "calendar FAILED; news FAILED; history FAILED; prices ok; reactions ok"
+
+
+def test_needs_fetch(engine, tmp_path, seeds_dir):
+    run_seed(engine, seeds_dir)
+    t = datetime(2026, 12, 9, 19, 0, tzinfo=UTC)
+    req = CandleRequest("GBP_USD", "M1", t - timedelta(minutes=31), t + timedelta(minutes=121))
+    assert needs_fetch(engine, req)
+    run(engine, tmp_path, fred=None)
+    assert not needs_fetch(engine, req)
+    with engine.begin() as conn:
+        conn.execute(update(Candle).where(Candle.ts_utc == t).values(complete=False))
+    assert needs_fetch(engine, req)
+
+
+def test_history_start(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    assert history_start(engine, "US_CPI") == date(2025, 1, 1)
+    run(engine, tmp_path)
+    assert history_start(engine, "US_CPI") == date(2026, 10, 31)  # 10 Dec minus 40 days
+
+
+def test_cli_exit_code(monkeypatch, tmp_path):
+    from sqlalchemy import create_engine
+
+    from fxlens.cli import app
+    from fxlens.db.models import Base
+
+    url = f"sqlite:///{tmp_path / 't.db'}"
+    Base.metadata.create_all(create_engine(url))
+    monkeypatch.setenv("DATABASE_URL", url)
+    for key in ("FINNHUB_API_KEY", "FRED_API_KEY", "OANDA_API_TOKEN"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setattr("fxlens.cli.fetch_this_week", lambda: json.dumps([]))
+    monkeypatch.setattr("fxlens.cli.raw_data_dir", lambda: tmp_path / "raw")
+    result = CliRunner(env={"COLUMNS": "200"}).invoke(app, ["update"])
+    assert result.exit_code == 1
+    assert "calendar   ok" in result.output
+    assert "news       FAILED  skipped: FINNHUB_API_KEY is not set" in result.output

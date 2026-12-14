@@ -1,0 +1,166 @@
+"""`fxlens update`: one command that brings everything up to date, in order.
+
+1. calendar: snapshot this week's Forex Factory feed
+2. news: latest Finnhub forex and general headlines
+3. history: FRED releases for every US event that has a FRED series, from 40 days
+   before the newest stored release (or from 2025 for an event with none yet)
+4. prices: M1 candles around past releases that have none stored yet
+5. reactions: recompute metrics for every event with releases
+
+A step that fails (no key, vendor down, rate limited) is reported and the next step
+still runs. Each step that works is logged in ingest_runs under its own command name,
+so /api/health shows it. Meant to be run by Windows Task Scheduler (scripts/), but it
+is the same explicit command you can run by hand.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import requests
+from sqlalchemy import Engine, and_, func, select
+
+from fxlens.compute_reactions import compute_reactions
+from fxlens.db.models import Candle, EventDefinition, EventOccurrence
+from fxlens.db.runs import record_run
+from fxlens.ingest_calendar import TooSoon, ingest_calendar
+from fxlens.ingest_history import ingest_history
+from fxlens.ingest_news import ingest_news
+from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.sources.finnhub import FinnhubClient, FinnhubError
+from fxlens.sources.forexfactory import FeedBlocked
+from fxlens.sources.fred import FredClient
+from fxlens.sources.oanda import CandleRequest, OandaClient
+
+INSTRUMENT = "GBP_USD"
+GRANULARITY = "M1"
+HISTORY_START = date(2025, 1, 1)  # first fetch of an event goes back to here
+HISTORY_OVERLAP = timedelta(days=40)  # later fetches start this long before the newest release
+BEFORE, AFTER = timedelta(minutes=30), timedelta(minutes=120)  # same as `ingest prices`
+
+
+@dataclass(frozen=True)
+class StepResult:
+    step: str
+    ok: bool
+    message: str
+
+
+def needs_fetch(engine: Engine, req: CandleRequest) -> bool:
+    """True if the window has no candles, or still has incomplete ones."""
+    in_range = and_(
+        Candle.instrument == req.instrument,
+        Candle.granularity == req.granularity,
+        Candle.ts_utc >= req.start,
+        Candle.ts_utc < req.end,
+    )
+    with engine.connect() as conn:
+        total = conn.scalar(select(func.count()).select_from(Candle).where(in_range))
+        incomplete = conn.scalar(
+            select(func.count()).select_from(Candle).where(in_range, Candle.complete.is_(False))
+        )
+    return total == 0 or incomplete > 0
+
+
+def _event_codes(engine: Engine, fred_only: bool = False) -> list[str]:
+    with engine.connect() as conn:
+        if fred_only:
+            stmt = select(EventDefinition.code).where(EventDefinition.fred_series_id.is_not(None))
+        else:
+            stmt = select(EventOccurrence.event_code).distinct()
+        return sorted(conn.scalars(stmt))
+
+
+def history_start(engine: Engine, code: str) -> date:
+    with engine.connect() as conn:
+        newest = conn.scalar(
+            select(func.max(EventOccurrence.release_at_utc)).where(
+                EventOccurrence.event_code == code
+            )
+        )
+    return (newest - HISTORY_OVERLAP).date() if newest else HISTORY_START
+
+
+def run_update(
+    engine: Engine,
+    raw_dir: Path,
+    now: datetime,
+    fetch_calendar: Callable[[], str] | None,
+    finnhub: FinnhubClient | None,
+    fred: FredClient | None,
+    oanda: OandaClient | None,
+) -> list[StepResult]:
+    results: list[StepResult] = []
+
+    def done(step: str, command: str, message: str) -> None:
+        results.append(StepResult(step, True, message))
+        record_run(engine, command, message, finished_at=now)
+
+    def failed(step: str, message: str) -> None:
+        results.append(StepResult(step, False, message))
+
+    # 1. calendar
+    if fetch_calendar is None:
+        failed("calendar", "skipped")
+    else:
+        try:
+            r = ingest_calendar(engine, fetch_calendar, raw_dir, now=now)
+            status = "new snapshot stored" if r.stored else "unchanged"
+            done("calendar", "ingest calendar", f"{len(r.events)} events, {status}")
+        except (TooSoon, FeedBlocked, requests.RequestException) as err:
+            failed("calendar", str(err))
+
+    # 2. news
+    if finnhub is None:
+        failed("news", "skipped: FINNHUB_API_KEY is not set")
+    else:
+        try:
+            parts = []
+            for category in ("forex", "general"):
+                r = ingest_news(engine, finnhub, category, raw_dir, now=now)
+                parts.append(f"{category} {r.new_rows} new")
+            done("news", "ingest news", ", ".join(parts))
+        except (FinnhubError, requests.RequestException) as err:
+            failed("news", str(err))
+
+    # 3. history
+    if fred is None:
+        failed("history", "skipped: FRED_API_KEY is not set")
+    else:
+        try:
+            parts = []
+            for code in _event_codes(engine, fred_only=True):
+                since = history_start(engine, code)
+                r = ingest_history(engine, fred, code, since, now.date(), raw_dir)
+                parts.append(f"{code} {r.rows_for_event}")
+            done("history", "ingest history", "releases stored: " + ", ".join(parts))
+        except (ValueError, requests.RequestException) as err:
+            failed("history", str(err))
+
+    # 4. prices
+    if oanda is None:
+        failed("prices", "skipped: OANDA_API_TOKEN is not set")
+    else:
+        try:
+            fetched = 0
+            for code in _event_codes(engine):
+                for req in event_windows(engine, code, INSTRUMENT, GRANULARITY, BEFORE, AFTER, now):
+                    if needs_fetch(engine, req):
+                        ingest_range(engine, oanda, req, raw_dir)
+                        fetched += 1
+            done("prices", "ingest prices", f"{fetched} release window(s) fetched")
+        except requests.RequestException as err:
+            failed("prices", str(err))
+
+    # 5. reactions
+    parts = []
+    for code in _event_codes(engine):
+        computed = [r for r in compute_reactions(engine, code, INSTRUMENT, now) if r.reaction]
+        if computed:
+            parts.append(f"{code} {len(computed)}")
+    done("reactions", "compute reactions", ", ".join(parts) or "nothing to compute")
+
+    summary = "; ".join(f"{r.step} {'ok' if r.ok else 'FAILED'}" for r in results)
+    record_run(engine, "update", summary, finished_at=now)
+    return results
