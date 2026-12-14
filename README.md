@@ -8,7 +8,7 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Status
 
-M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is in progress.
+M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is done: This Week, Event Detail and Event History pages. Next: M5, polish.
 
 ## Setup
 

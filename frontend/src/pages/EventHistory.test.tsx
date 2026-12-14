@@ -1,0 +1,107 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EventHistory as History, PastRelease } from "../api";
+import EventHistory from "./EventHistory";
+
+vi.mock("../components/CandleChart", () => ({
+  default: () => <div data-testid="chart" />,
+}));
+
+function release(id: number, iso: string, t60: number | null): PastRelease {
+  return {
+    occurrence_id: id,
+    release_at_utc: iso,
+    actual: 0.3,
+    forecast: null,
+    previous: 0.2,
+    unit: "% m/m",
+    metrics:
+      t60 === null
+        ? null
+        : {
+            instrument: "GBP_USD",
+            pips_t1: -9.1,
+            pips_t5: -14.7,
+            pips_t15: -14.4,
+            pips_t60: t60,
+            max_up_60: 19.3,
+            max_down_60: -44.7,
+            range_60: 64,
+            null_reason: null,
+            computed_at: "2026-12-14T14:00:00Z",
+          },
+  };
+}
+
+const history: History = {
+  code: "US_CPI",
+  name: "CPI (headline and core)",
+  currency: "USD",
+  impact: "high",
+  release_time_local: "08:30:00",
+  release_tz: "America/New_York",
+  time_verified: true,
+  releases: [
+    release(7, "2026-12-10T13:30:00Z", -43.7),
+    release(6, "2026-11-10T13:30:00Z", 20.3),
+    release(5, "2026-10-14T12:30:00Z", null),
+  ],
+};
+
+const fetchMock = vi.fn(async (path: string) => {
+  if (path.startsWith("/api/events/US_CPI/history")) return json(history);
+  const m = path.match(/^\/api\/occurrences\/(\d+)\/window/);
+  if (m) {
+    const candles =
+      m[1] === "5"
+        ? []
+        : [{ ts_utc: "2026-12-10T13:29:00Z", o: 1, h: 1, l: 1, c: 1, bid_c: null, ask_c: null, volume: 1, complete: true }]; // prettier-ignore
+    return json({ occurrence_id: Number(m[1]), event_code: "US_CPI", release_at_utc: "2026-12-10T13:30:00Z", instrument: "GBP_USD", granularity: "M1", candles }); // prettier-ignore
+  }
+  return new Response("not found", { status: 404 });
+});
+
+function json(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200 });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  fetchMock.mockClear();
+});
+
+function renderPage() {
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <MemoryRouter initialEntries={["/events/US_CPI"]}>
+      <Routes>
+        <Route path="/events/:code" element={<EventHistory />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("Event History", () => {
+  it("shows the summary, the release table and a chart per release", async () => {
+    renderPage();
+    expect(await screen.findByText("CPI (headline and core)")).toBeTruthy();
+    const after60 = screen.getByText("After 60 min").closest("tr")!;
+    // two releases with metrics: average -11.7, size 32.0, one up and one down
+    expect(within(after60).getAllByText("-11.7").length).toBe(2); // average and median
+    expect(within(after60).getByText("32.0")).toBeTruthy();
+    expect(within(after60).getByText("1 / 1")).toBeTruthy();
+    const link = screen.getAllByRole("link", { name: "Thu 10 Dec 2026, 13:30" })[0];
+    expect(link.getAttribute("href")).toBe("/occurrences/7");
+    expect((await screen.findAllByTestId("chart")).length).toBe(2);
+    expect(await screen.findByText("No candles stored.")).toBeTruthy();
+  });
+
+  it("asks for more releases", async () => {
+    renderPage();
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "16" } });
+    await screen.findByText("CPI (headline and core)");
+    expect(fetchMock.mock.calls.some(([p]) => String(p).endsWith("history?limit=16"))).toBe(true);
+  });
+});

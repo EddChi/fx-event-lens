@@ -65,7 +65,9 @@ describe("This Week", () => {
     expect(screen.getByText("Thu 17 Dec")).toBeTruthy();
     expect(screen.getByText("12:00")).toBeTruthy();
     expect(screen.getByText("4.25%")).toBeTruthy();
-    expect(screen.getByText("UK_BOE")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "history" }).getAttribute("href")).toBe(
+      "/events/UK_BOE",
+    );
     const link = await screen.findByRole("link", { name: "Sterling slips before Bank of England" });
     expect(link.getAttribute("href")).toBe("https://example.com/a");
     expect(await screen.findByText("Calendar fetched Mon 14 Dec 13:14.")).toBeTruthy();
