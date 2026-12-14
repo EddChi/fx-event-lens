@@ -67,3 +67,21 @@ def test_ingest_calendar_lists_high_impact_in_uk_time(monkeypatch, tmp_path):
     assert "Thu 17 Dec 12:00  GBP  Official Bank Rate" in out
     assert "Unemployment Claims" not in out  # medium impact
     assert "ifo" not in out  # EUR
+
+
+def test_ingest_news_fetches_each_category(monkeypatch, tmp_path):
+    from fxlens.ingest_news import NewsResult
+
+    calls = []
+
+    def fake_ingest(engine, client, category, raw_dir, now):
+        calls.append(category)
+        return NewsResult(1, 1, len(calls))
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 't.db'}")
+    monkeypatch.setenv("FINNHUB_API_KEY", "test-key")
+    monkeypatch.setattr("fxlens.cli.ingest_news", fake_ingest)
+    result = runner.invoke(app, ["ingest", "news"])
+    assert result.exit_code == 0, _output(result)
+    assert calls == ["forex", "general"]
+    assert "Finnhub general news: 1 items received, 1 new, 2 news rows" in _output(result)

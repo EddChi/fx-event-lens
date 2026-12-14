@@ -40,7 +40,7 @@ fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every 
 fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
 fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
-fxlens ingest news                            # latest Finnhub forex headlines
+fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens --help                                 # everything else
 ```
 

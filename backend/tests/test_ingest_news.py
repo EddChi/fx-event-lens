@@ -64,3 +64,19 @@ def test_ingest_twice_adds_rows_once(engine, tmp_path):
     assert all(f.replace(tzinfo=UTC) == NOW for f in fetched)  # first fetch time kept
     archived = sorted((tmp_path / "finnhub" / "news" / "forex").iterdir())
     assert [p.name for p in archived] == ["20261214T130000Z.json", "20261214T131000Z.json"]
+
+
+def test_summary_html_is_cleaned():
+    rows = parse_news(
+        [
+            {
+                "id": 1,
+                "datetime": 1797232566,
+                "headline": "Events &amp; data",
+                "summary": "<p>EUROPEAN SESSION</p><p>Swiss data &amp; more.</p>\n  Written by X.",
+            }
+        ]
+    )
+    assert rows[0].headline == "Events & data"
+    assert rows[0].summary == "EUROPEAN SESSION Swiss data & more. Written by X."
+    assert rows[0].published_at_utc == datetime(2026, 12, 14, 7, 16, 6, tzinfo=UTC)

@@ -186,21 +186,27 @@ def ingest_calendar_cmd(
 
 @ingest_app.command("news")
 def ingest_news_cmd(
-    category: Annotated[str, typer.Option(help=f"Finnhub category: {', '.join(CATEGORIES)}.")] = (
-        "forex"
-    ),
+    categories: Annotated[
+        str,
+        typer.Option(
+            "--category", help=f"Comma separated Finnhub categories: {', '.join(CATEGORIES)}."
+        ),
+    ] = "forex,general",
 ) -> None:
     """Fetch the latest Finnhub headlines into news_items."""
-    if category not in CATEGORIES:
+    wanted = [c.strip() for c in categories.split(",") if c.strip()]
+    unknown = [c for c in wanted if c not in CATEGORIES]
+    if not wanted or unknown:
         raise typer.BadParameter(f"category must be one of {', '.join(CATEGORIES)}")
     engine = make_engine(load_settings().database_url)
     client = FinnhubClient(load_finnhub_api_key())
-    try:
-        result = ingest_news(engine, client, category, raw_data_dir(), now=datetime.now(UTC))
-    except FinnhubError as err:
-        typer.echo(str(err))
-        raise typer.Exit(1) from err
-    typer.echo(
-        f"Finnhub {category} news: {result.received} items received, "
-        f"{result.new_rows} new, {result.total_rows} news rows in total"
-    )
+    for category in wanted:
+        try:
+            result = ingest_news(engine, client, category, raw_data_dir(), now=datetime.now(UTC))
+        except FinnhubError as err:
+            typer.echo(str(err))
+            raise typer.Exit(1) from err
+        typer.echo(
+            f"Finnhub {category} news: {result.received} items received, "
+            f"{result.new_rows} new, {result.total_rows} news rows in total"
+        )

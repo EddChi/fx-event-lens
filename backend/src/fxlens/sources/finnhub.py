@@ -3,9 +3,12 @@
 Docs: https://finnhub.io/docs/api/market-news. GET /news?category=forex returns a JSON
 list of items with id, datetime (Unix seconds), headline, summary, source, url, category,
 related and image. The key goes in the X-Finnhub-Token header so it never appears in a URL.
-The free plan is for personal, non-commercial use.
+The free plan is for personal, non-commercial use. In a live run on 14 Dec 2026 the forex
+category returned 1 item and general returned 100, so the command fetches both.
 """
 
+import html
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -31,6 +34,15 @@ class NewsRow:
     category: str | None
 
 
+TAG = re.compile(r"<[^>]+>")
+
+
+def plain_text(value: object) -> str:
+    """Strip HTML tags and entities. Some sources send summaries as HTML paragraphs."""
+    text = TAG.sub(" ", str(value or ""))
+    return " ".join(html.unescape(text).split())
+
+
 def _clip(value: object, limit: int) -> str:
     return str(value or "")[:limit]
 
@@ -45,8 +57,8 @@ def parse_news(payload: list[dict]) -> list[NewsRow]:
             NewsRow(
                 id=_clip(item["id"], 64),
                 published_at_utc=datetime.fromtimestamp(int(item["datetime"]), tz=UTC),
-                headline=str(item["headline"]).strip(),
-                summary=str(item.get("summary") or "").strip() or None,
+                headline=plain_text(item["headline"]),
+                summary=plain_text(item.get("summary")) or None,
                 source=_clip(item.get("source"), 128),
                 url=str(item.get("url") or "") or None,
                 category=_clip(item.get("category"), 32) or None,
