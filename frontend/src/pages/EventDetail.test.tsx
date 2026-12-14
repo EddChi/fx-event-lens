@@ -1,0 +1,116 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EventHistory, Window } from "../api";
+import EventDetail, { LatestRelease } from "./EventDetail";
+
+// The real chart needs a canvas, which jsdom does not have.
+vi.mock("../components/CandleChart", () => ({
+  default: (props: { bars: unknown[]; baseline: number | null }) => (
+    <div data-testid="chart">
+      {props.bars.length} bars, B {String(props.baseline)}
+    </div>
+  ),
+}));
+
+const win: Window = {
+  occurrence_id: 7,
+  event_code: "US_CPI",
+  release_at_utc: "2026-12-10T13:30:00Z",
+  instrument: "GBP_USD",
+  granularity: "M1",
+  candles: [
+    { ts_utc: "2026-12-10T13:29:00Z", o: 1.3025, h: 1.3025, l: 1.3022, c: 1.30239, bid_c: null, ask_c: null, volume: 3, complete: true },
+    { ts_utc: "2026-12-10T13:30:00Z", o: 1.3024, h: 1.30432, l: 1.301, c: 1.30148, bid_c: null, ask_c: null, volume: 9, complete: true },
+  ],
+}; // prettier-ignore
+
+const history: EventHistory = {
+  code: "US_CPI",
+  name: "CPI (headline and core)",
+  currency: "USD",
+  impact: "high",
+  release_time_local: "08:30:00",
+  release_tz: "America/New_York",
+  time_verified: true,
+  releases: [
+    {
+      occurrence_id: 7,
+      release_at_utc: "2026-12-10T13:30:00Z",
+      actual: 0.3,
+      forecast: null,
+      previous: 0.2,
+      unit: "% m/m",
+      metrics: {
+        instrument: "GBP_USD",
+        pips_t1: -9.1,
+        pips_t5: -14.7,
+        pips_t15: -14.4,
+        pips_t60: -43.7,
+        max_up_60: 19.3,
+        max_down_60: -44.7,
+        range_60: 64,
+        null_reason: null,
+        computed_at: "2026-12-14T14:00:00Z",
+      },
+    },
+  ],
+};
+
+const fetchMock = vi.fn(async (path: string) => {
+  if (path.startsWith("/api/occurrences/7/window?gran=M1")) return json(win);
+  if (path.startsWith("/api/occurrences/7/window"))
+    return json({ ...win, granularity: "S5", candles: [] });
+  if (path.startsWith("/api/events/US_CPI/history")) return json(history);
+  return new Response("not found", { status: 404 });
+});
+
+function json(body: unknown) {
+  return new Response(JSON.stringify(body), { status: 200 });
+}
+
+function renderAt(url: string) {
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <Routes>
+        <Route path="/occurrences/:id" element={<EventDetail />} />
+        <Route path="/events/:code/latest" element={<LatestRelease />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  fetchMock.mockClear();
+});
+
+describe("Event Detail", () => {
+  it("shows the chart, baseline and metrics", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/occurrences/7");
+    expect(await screen.findByText("CPI (headline and core)")).toBeTruthy();
+    expect(screen.getByText(/Thu 10 Dec 2026, 13:30 UK time/)).toBeTruthy();
+    expect(screen.getByTestId("chart").textContent).toBe("2 bars, B 1.30239");
+    expect(await screen.findByText("-43.7")).toBeTruthy();
+    expect(screen.getByText("+19.3")).toBeTruthy();
+    expect(screen.getByText("64.0")).toBeTruthy();
+    expect(screen.getByText("% m/m")).toBeTruthy();
+  });
+
+  it("tells you how to fetch candles for another candle size", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/occurrences/7");
+    fireEvent.click(await screen.findByRole("button", { name: "S5" }));
+    expect(
+      await screen.findByText("fxlens ingest prices --event US_CPI --granularity S5"),
+    ).toBeTruthy();
+  });
+
+  it("opens the latest release of an event", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/events/US_CPI/latest");
+    expect(await screen.findByTestId("chart")).toBeTruthy();
+  });
+});
