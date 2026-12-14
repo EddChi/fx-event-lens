@@ -126,3 +126,14 @@ class ReactionMetric(Base):
     range_60: Mapped[Decimal | None] = mapped_column(Pips)
     null_reason: Mapped[str | None] = mapped_column(Text)  # why any metric is NULL
     computed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class IngestRun(Base):
+    """One row per successful CLI run, for /api/health."""
+
+    __tablename__ = "ingest_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    command: Mapped[str] = mapped_column(String(64), index=True)
+    finished_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    summary: Mapped[str | None] = mapped_column(Text)

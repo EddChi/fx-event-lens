@@ -10,12 +10,14 @@ requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
     "alembic>=1.20",
+    "fastapi>=0.168",
     "psycopg[binary]>=3.3",
     "python-dotenv>=1.2",
     "requests>=2.34",
     "sqlalchemy>=2.1",
     "typer>=0.29",
     "tzdata",
+    "uvicorn>=0.57",
 ]
 
 [project.scripts]
@@ -23,6 +25,7 @@ fxlens = "fxlens.cli:app"
 
 [project.optional-dependencies]
 dev = [
+    "httpx2>=2.18",
     "pytest>=9",
     "responses>=0.26",
     "ruff>=0.17",

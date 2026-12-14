@@ -16,6 +16,7 @@ from fxlens.config import (
     load_settings,
     raw_data_dir,
 )
+from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
@@ -34,6 +35,11 @@ ingest_app = typer.Typer(help="Fetch data from vendors into the database.", no_a
 app.add_typer(ingest_app, name="ingest")
 compute_app = typer.Typer(help="Compute results from stored data.", no_args_is_help=True)
 app.add_typer(compute_app, name="compute")
+
+
+def _done(engine, command: str, summary: str) -> None:
+    """Log a successful run for /api/health."""
+    record_run(engine, command, summary, finished_at=datetime.now(UTC))
 
 
 @app.callback()
@@ -55,6 +61,11 @@ def seed(
     typer.echo(f"Seeded from {folder}")
     typer.echo(f"event_definitions: {result.event_definitions} rows")
     typer.echo(f"event_occurrences: {result.event_occurrences} rows")
+    _done(
+        engine,
+        "seed",
+        f"{result.event_definitions} definitions, {result.event_occurrences} occurrences",
+    )
 
 
 def parse_utc(value: str) -> datetime:
@@ -112,13 +123,21 @@ def ingest_prices(
     oanda = load_oanda_settings()
     client = OandaClient(oanda.api_url, oanda.api_token)
     raw_dir = raw_data_dir()
+    received = 0
     for req in requests:
         result = ingest_range(engine, client, req, raw_dir)
+        received += result.candles_received
         typer.echo(
             f"{req.instrument} {req.granularity} {req.start:%Y-%m-%d %H:%M} to "
             f"{req.end:%Y-%m-%d %H:%M} UTC: {result.candles_received} candles received, "
             f"{result.rows_in_range} rows stored ({result.requests} request(s))"
         )
+    target = f"--event {event}" if event else f"--from {start} --to {end}"
+    _done(
+        engine,
+        "ingest prices",
+        f"{target}: {len(requests)} range(s), {received} candles received",
+    )
 
 
 @ingest_app.command("history")
@@ -147,11 +166,13 @@ def ingest_history_cmd(
     except ValueError as err:
         typer.echo(str(err))
         raise typer.Exit(1) from err
-    typer.echo(
+    summary = (
         f"{event} {start} to {end}: {result.release_dates} FRED release dates, "
         f"{result.new_period_releases} with a new period stored, "
         f"{result.rows_for_event} {event} rows in total"
     )
+    typer.echo(summary)
+    _done(engine, "ingest history", summary)
 
 
 @ingest_app.command("calendar")
@@ -174,10 +195,12 @@ def ingest_calendar_cmd(
     wanted = {c.strip().upper() for c in currencies.split(",") if c.strip()}
     shown = [e for e in result.events if e.impact == "High" and e.currency in wanted]
     status = "stored as a new snapshot" if result.stored else "unchanged, not stored again"
-    typer.echo(
+    summary = (
         f"Forex Factory this week: {len(result.events)} events, {status} "
         f"({result.snapshot_count} snapshots in total)"
     )
+    typer.echo(summary)
+    _done(engine, "ingest calendar", summary)
     typer.echo(f"High impact {', '.join(sorted(wanted))} events (UK time):")
     for e in shown:
         when = f"{e.at_utc.astimezone(UK):%a %d %b %H:%M}" if e.at_utc else "time unknown"
@@ -203,16 +226,19 @@ def ingest_news_cmd(
         raise typer.BadParameter(f"category must be one of {', '.join(CATEGORIES)}")
     engine = make_engine(load_settings().database_url)
     client = FinnhubClient(load_finnhub_api_key())
+    lines = []
     for category in wanted:
         try:
             result = ingest_news(engine, client, category, raw_data_dir(), now=datetime.now(UTC))
         except FinnhubError as err:
             typer.echo(str(err))
             raise typer.Exit(1) from err
-        typer.echo(
+        lines.append(
             f"Finnhub {category} news: {result.received} items received, "
             f"{result.new_rows} new, {result.total_rows} news rows in total"
         )
+        typer.echo(lines[-1])
+    _done(engine, "ingest news", "; ".join(lines))
 
 
 def _fmt(value) -> str:
@@ -231,7 +257,8 @@ def compute_reactions_cmd(
         typer.echo(f"No finished releases of {event} in the database. Run `fxlens seed` first?")
         raise typer.Exit(1)
     stored = [r for r in results if r.reaction]
-    typer.echo(f"{event} {instrument}: {len(stored)} releases computed (pips, UK time)")
+    summary = f"{event} {instrument}: {len(stored)} releases computed"
+    typer.echo(f"{summary} (pips, UK time)")
     typer.echo("  release            B        t1     t5    t15    t60     up   down  range")
     for r in results:
         when = f"{r.release_at_utc.astimezone(UK):%Y-%m-%d %H:%M}"
@@ -246,3 +273,16 @@ def compute_reactions_cmd(
         if x.null_reason:
             line += f"  ({x.null_reason})"
         typer.echo(line)
+    _done(engine, "compute reactions", summary)
+
+
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port to listen on.")] = 8000,
+    reload: Annotated[bool, typer.Option(help="Restart when the code changes.")] = False,
+) -> None:
+    """Run the read-only API. Docs at http://127.0.0.1:8000/docs."""
+    import uvicorn
+
+    uvicorn.run("fxlens.api.app:app", host=host, port=port, reload=reload)
