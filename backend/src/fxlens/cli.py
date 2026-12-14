@@ -3,22 +3,30 @@
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import typer
 
 from fxlens.config import (
     find_seeds_dir,
+    load_finnhub_api_key,
     load_fred_api_key,
     load_oanda_settings,
     load_settings,
     raw_data_dir,
 )
 from fxlens.db.session import make_engine
+from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
+from fxlens.ingest_news import ingest_news
 from fxlens.ingest_prices import event_windows, ingest_range
 from fxlens.seed import run_seed
+from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
+from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
+
+UK = ZoneInfo("Europe/London")
 
 app = typer.Typer(help="FX Event Lens command line.", no_args_is_help=True)
 ingest_app = typer.Typer(help="Fetch data from vendors into the database.", no_args_is_help=True)
@@ -141,3 +149,64 @@ def ingest_history_cmd(
         f"{result.new_period_releases} with a new period stored, "
         f"{result.rows_for_event} {event} rows in total"
     )
+
+
+@ingest_app.command("calendar")
+def ingest_calendar_cmd(
+    force: Annotated[
+        bool, typer.Option(help="Fetch even if the last fetch was under 5 minutes ago.")
+    ] = False,
+    currencies: Annotated[
+        str, typer.Option(help="Comma separated currencies to list after the fetch.")
+    ] = "USD,GBP",
+) -> None:
+    """Snapshot this week's Forex Factory calendar (forecast and previous, no actuals)."""
+    engine = make_engine(load_settings().database_url)
+    try:
+        result = ingest_calendar(engine, fetch_this_week, raw_data_dir(), now=datetime.now(UTC))
+    except (TooSoon, FeedBlocked) as err:
+        typer.echo(str(err))
+        raise typer.Exit(1) from err
+
+    wanted = {c.strip().upper() for c in currencies.split(",") if c.strip()}
+    shown = [e for e in result.events if e.impact == "High" and e.currency in wanted]
+    status = "stored as a new snapshot" if result.stored else "unchanged, not stored again"
+    typer.echo(
+        f"Forex Factory this week: {len(result.events)} events, {status} "
+        f"({result.snapshot_count} snapshots in total)"
+    )
+    typer.echo(f"High impact {', '.join(sorted(wanted))} events (UK time):")
+    for e in shown:
+        when = f"{e.at_utc.astimezone(UK):%a %d %b %H:%M}" if e.at_utc else "time unknown"
+        typer.echo(
+            f"  {when}  {e.currency}  {e.title}  "
+            f"forecast {e.forecast or '-'}  previous {e.previous or '-'}"
+        )
+
+
+@ingest_app.command("news")
+def ingest_news_cmd(
+    categories: Annotated[
+        str,
+        typer.Option(
+            "--category", help=f"Comma separated Finnhub categories: {', '.join(CATEGORIES)}."
+        ),
+    ] = "forex,general",
+) -> None:
+    """Fetch the latest Finnhub headlines into news_items."""
+    wanted = [c.strip() for c in categories.split(",") if c.strip()]
+    unknown = [c for c in wanted if c not in CATEGORIES]
+    if not wanted or unknown:
+        raise typer.BadParameter(f"category must be one of {', '.join(CATEGORIES)}")
+    engine = make_engine(load_settings().database_url)
+    client = FinnhubClient(load_finnhub_api_key())
+    for category in wanted:
+        try:
+            result = ingest_news(engine, client, category, raw_data_dir(), now=datetime.now(UTC))
+        except FinnhubError as err:
+            typer.echo(str(err))
+            raise typer.Exit(1) from err
+        typer.echo(
+            f"Finnhub {category} news: {result.received} items received, "
+            f"{result.new_rows} new, {result.total_rows} news rows in total"
+        )

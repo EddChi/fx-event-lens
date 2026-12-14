@@ -1,0 +1,5 @@
+[
+  {"category": "forex", "datetime": 1765716000, "headline": "Sterling steadies ahead of Bank of England decision", "id": 7412001, "image": "", "related": "", "source": "Example Wire", "summary": "The pound held near 1.30 against the dollar.", "url": "https://example.com/a"},
+  {"category": "forex", "datetime": 1765712400, "headline": "Dollar slips after US jobs data", "id": 7412000, "image": "", "related": "", "source": "Example Wire", "summary": "", "url": "https://example.com/b"},
+  {"category": "forex", "datetime": 1765710000, "headline": "", "id": 7411999, "image": "", "related": "", "source": "Example Wire", "summary": "Item without a headline is skipped.", "url": "https://example.com/c"}
+]
