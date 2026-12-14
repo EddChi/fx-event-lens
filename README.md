@@ -22,7 +22,7 @@ Event History: summary stats and a small chart for each of the last eight US CPI
 
 ## Status
 
-M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is done: This Week, Event Detail and Event History pages. Next: M5, polish.
+M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is done: This Week, Event Detail and Event History pages. M5 (polish) is nearly done: scheduled updates, screenshots, decision records and a write-up of the results in [docs/what-i-found.md](docs/what-i-found.md). What is left is checking that a fresh clone runs by following this README.
 
 ## Setup
 
@@ -92,7 +92,7 @@ OANDA (prices), FRED (US release dates and actuals), Forex Factory weekly feed (
 
 ## Design notes
 
-The spec is [docs/SPEC.md](docs/SPEC.md). The main decisions and their trade-offs are in [docs/adr/](docs/adr/README.md), and the checks of computed numbers against outside sources are in [docs/verification.md](docs/verification.md).
+The spec is [docs/SPEC.md](docs/SPEC.md). The main decisions and their trade-offs are in [docs/adr/](docs/adr/README.md), and the checks of computed numbers against outside sources are in [docs/verification.md](docs/verification.md). What the data shows so far is in [docs/what-i-found.md](docs/what-i-found.md).
 
 ## Licence
 
