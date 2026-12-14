@@ -1,0 +1,126 @@
+"""Tables from spec section 6.1.
+
+Every time column is stored in UTC. Types stay portable (no Postgres-only types) so the
+tests can also run on SQLite.
+"""
+
+from datetime import datetime, time
+from decimal import Decimal
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# Stable constraint names, so Alembic migrations are predictable.
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+UtcDateTime = DateTime(timezone=True)
+Price = Numeric(12, 6)
+Value = Numeric(18, 6)
+Pips = Numeric(8, 1)
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class EventDefinition(Base):
+    __tablename__ = "event_definitions"
+
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    currency: Mapped[str] = mapped_column(String(3))
+    impact: Mapped[str] = mapped_column(String(16))
+    release_time_local: Mapped[time] = mapped_column(Time)
+    release_tz: Mapped[str] = mapped_column(String(64))
+    time_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    time_source: Mapped[str | None] = mapped_column(Text)
+    fred_release_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class EventOccurrence(Base):
+    __tablename__ = "event_occurrences"
+    __table_args__ = (UniqueConstraint("event_code", "release_at_utc"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_code: Mapped[str] = mapped_column(ForeignKey("event_definitions.code"))
+    release_at_utc: Mapped[datetime] = mapped_column(UtcDateTime)
+    actual: Mapped[Decimal | None] = mapped_column(Value)
+    forecast: Mapped[Decimal | None] = mapped_column(Value)
+    previous: Mapped[Decimal | None] = mapped_column(Value)
+    unit: Mapped[str | None] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(64))
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class CalendarSnapshot(Base):
+    """Append-only archive of the Forex Factory weekly feed."""
+
+    __tablename__ = "calendar_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    raw_json: Mapped[dict | list] = mapped_column(JSON)
+
+
+class Candle(Base):
+    __tablename__ = "candles"
+
+    instrument: Mapped[str] = mapped_column(String(16), primary_key=True)
+    granularity: Mapped[str] = mapped_column(String(8), primary_key=True)
+    ts_utc: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)  # candle start time
+    o: Mapped[Decimal] = mapped_column(Price)
+    h: Mapped[Decimal] = mapped_column(Price)
+    l: Mapped[Decimal] = mapped_column(Price)  # noqa: E741
+    c: Mapped[Decimal] = mapped_column(Price)
+    bid_c: Mapped[Decimal | None] = mapped_column(Price)
+    ask_c: Mapped[Decimal | None] = mapped_column(Price)
+    volume: Mapped[int] = mapped_column(Integer)  # tick count, not traded size
+    complete: Mapped[bool] = mapped_column(Boolean)
+    source: Mapped[str] = mapped_column(String(64))
+
+
+class NewsItem(Base):
+    __tablename__ = "news_items"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # vendor id
+    published_at_utc: Mapped[datetime] = mapped_column(UtcDateTime)
+    headline: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(128))
+    url: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(32))
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class ReactionMetric(Base):
+    __tablename__ = "reaction_metrics"
+
+    occurrence_id: Mapped[int] = mapped_column(ForeignKey("event_occurrences.id"), primary_key=True)
+    instrument: Mapped[str] = mapped_column(String(16), primary_key=True)
+    pips_t1: Mapped[Decimal | None] = mapped_column(Pips)
+    pips_t5: Mapped[Decimal | None] = mapped_column(Pips)
+    pips_t15: Mapped[Decimal | None] = mapped_column(Pips)
+    pips_t60: Mapped[Decimal | None] = mapped_column(Pips)
+    max_up_60: Mapped[Decimal | None] = mapped_column(Pips)
+    max_down_60: Mapped[Decimal | None] = mapped_column(Pips)
+    range_60: Mapped[Decimal | None] = mapped_column(Pips)
+    null_reason: Mapped[str | None] = mapped_column(Text)  # why any metric is NULL
+    computed_at: Mapped[datetime] = mapped_column(UtcDateTime)

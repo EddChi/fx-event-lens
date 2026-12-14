@@ -1,0 +1,1 @@
+Alembic migrations. Run from backend/: `alembic upgrade head`. New migration: `alembic revision --autogenerate -m "describe change"`.

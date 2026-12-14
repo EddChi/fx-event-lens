@@ -12,17 +12,23 @@ M1 (prove the data): the notebook checks one US CPI release, and the results are
 
 ## Setup
 
-Requires Python 3.12 or newer.
+Requires Python 3.12 or newer and Docker.
+
+1. Copy `.env.example` to `.env` in the repo root and fill in your API keys. `.env` is git-ignored.
+2. Start the database and install the backend:
 
 ```bash
+docker compose up -d --wait
 cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
+alembic upgrade head
+fxlens seed
 pytest
 ```
 
-Copy `.env.example` to `.env` in the repo root and fill in your API keys. `.env` is git-ignored.
+`fxlens seed` loads the event catalogue and the FOMC and BoE decision dates from `seeds/`. Running it again changes nothing.
 
 ## Data sources
 
