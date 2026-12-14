@@ -108,7 +108,10 @@ def run_update(
             r = ingest_calendar(engine, fetch_calendar, raw_dir, now=now)
             status = "new snapshot stored" if r.stored else "unchanged"
             done("calendar", "ingest calendar", f"{len(r.events)} events, {status}")
-        except (TooSoon, FeedBlocked, requests.RequestException) as err:
+        except TooSoon as err:
+            # Fetched minutes ago, so the data is fresh. Not a failure.
+            results.append(StepResult("calendar", True, f"skipped: {err}"))
+        except (FeedBlocked, requests.RequestException) as err:
             failed("calendar", str(err))
 
     # 2. news
@@ -142,16 +145,23 @@ def run_update(
     if oanda is None:
         failed("prices", "skipped: OANDA_API_TOKEN is not set")
     else:
-        try:
-            fetched = 0
-            for code in _event_codes(engine):
-                for req in event_windows(engine, code, INSTRUMENT, GRANULARITY, BEFORE, AFTER, now):
-                    if needs_fetch(engine, req):
-                        ingest_range(engine, oanda, req, raw_dir)
-                        fetched += 1
-            done("prices", "ingest prices", f"{fetched} release window(s) fetched")
-        except requests.RequestException as err:
-            failed("prices", str(err))
+        # One window failing (after the client's own retries) does not stop the others.
+        fetched, errors = 0, []
+        for code in _event_codes(engine):
+            for req in event_windows(engine, code, INSTRUMENT, GRANULARITY, BEFORE, AFTER, now):
+                if not needs_fetch(engine, req):
+                    continue
+                try:
+                    ingest_range(engine, oanda, req, raw_dir)
+                    fetched += 1
+                except requests.RequestException as err:
+                    errors.append(f"{code} {req.start:%Y-%m-%d}: {err}")
+        message = f"{fetched} release window(s) fetched"
+        if errors:
+            failed("prices", f"{message}, {len(errors)} failed (next run retries them). "
+                   f"First: {errors[0]}")  # fmt: skip
+        else:
+            done("prices", "ingest prices", message)
 
     # 5. reactions
     parts = []

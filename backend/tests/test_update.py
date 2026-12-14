@@ -161,3 +161,35 @@ def test_cli_exit_code(monkeypatch, tmp_path):
     assert result.exit_code == 1
     assert "calendar   ok" in result.output
     assert "news       FAILED  skipped: FINNHUB_API_KEY is not set" in result.output
+
+
+def test_one_failing_window_does_not_stop_the_others(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    bad_day = date(2026, 3, 18)  # an FOMC decision
+
+    class FlakyOanda(FakeOanda):
+        def fetch_range(self, req):
+            if req.start.date() == bad_day:
+                raise requests.HTTPError("504 Server Error: Gateway Timeout")
+            yield from super().fetch_range(req)
+
+    oanda = FlakyOanda()
+    results = run(engine, tmp_path, oanda=oanda)
+    prices = next(r for r in results if r.step == "prices")
+    assert not prices.ok
+    assert f"{oanda.requests} release window(s) fetched, 1 failed" in prices.message
+    assert "US_FOMC 2026-03-18" in prices.message
+    assert results[-1].ok  # reactions still computed
+
+    retry = FakeOanda()
+    again = run(engine, tmp_path, oanda=retry, now=NOW + timedelta(hours=6))
+    assert retry.requests == 1  # only the window that failed
+    assert next(r for r in again if r.step == "prices").ok
+
+
+def test_calendar_fetched_minutes_ago_is_not_a_failure(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    run(engine, tmp_path)
+    results = run(engine, tmp_path, now=NOW + timedelta(minutes=2))
+    calendar = results[0]
+    assert calendar.ok and calendar.message.startswith("skipped: Last fetch was at")

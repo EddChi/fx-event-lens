@@ -10,10 +10,12 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+import responses
 
 from fxlens.sources.oanda import (
     MAX_CANDLES_PER_REQUEST,
     CandleRequest,
+    OandaClient,
     format_oanda_time,
     parse_candles,
     parse_oanda_time,
@@ -72,3 +74,16 @@ def test_split_range_rejects_bad_input():
         split_range(CandleRequest("GBP_USD", "M1", t, t))
     with pytest.raises(ValueError):
         split_range(CandleRequest("GBP_USD", "H4", t, t + timedelta(hours=1)))
+
+
+@responses.activate
+def test_client_retries_a_gateway_timeout():
+    url = "https://api-fxpractice.oanda.com/v3/instruments/GBP_USD/candles"
+    payload = json.loads(FIXTURE.read_text())
+    responses.get(url, status=504)
+    responses.get(url, json=payload)
+    client = OandaClient("https://api-fxpractice.oanda.com", "test-token")
+    start = datetime(2026, 12, 10, 13, 28, tzinfo=UTC)
+    got = client.fetch(CandleRequest("GBP_USD", "M1", start, start + timedelta(minutes=3)))
+    assert got == payload
+    assert len(responses.calls) == 2
