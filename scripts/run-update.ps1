@@ -25,16 +25,24 @@ if (-not (Test-Path $fxlens)) {
     exit 2
 }
 
-# Make sure the database container is up. Docker Desktop itself must be running.
-Set-Location $repo
-docker compose up -d --wait 2>&1 | ForEach-Object { Write-Log "$_" }
-if ($LASTEXITCODE -ne 0) {
-    Write-Log "docker compose failed (exit $LASTEXITCODE). Is Docker Desktop running?"
-    exit 3
+# Work in the repo, then put the caller back where they were.
+Push-Location $repo
+try {
+    # Make sure the database container is up. Docker Desktop itself must be running.
+    docker compose up -d --wait 2>&1 | ForEach-Object { Write-Log "$_" }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "docker compose failed (exit $LASTEXITCODE). Is Docker Desktop running?"
+        $code = 3
+    }
+    else {
+        Set-Location (Join-Path $repo "backend")
+        & $fxlens update 2>&1 | ForEach-Object { Write-Log "$_" }
+        $code = $LASTEXITCODE
+        Write-Log "fxlens update finished with exit code $code"
+    }
 }
-
-Set-Location (Join-Path $repo "backend")
-& $fxlens update 2>&1 | ForEach-Object { Write-Log "$_" }
-$code = $LASTEXITCODE
-Write-Log "fxlens update finished with exit code $code"
+finally {
+    Pop-Location
+}
+Write-Output "fxlens update finished with exit code $code. Log: $log"
 exit $code
