@@ -40,5 +40,5 @@ The check used TradingView `OANDA:GBPUSD` on the 1 minute chart, with times in U
 
 1. **The spread widens just before the release.** The bid/ask spread was 0.3 to 0.5 pips until 13:28. At the close of the 13:29 candle it was 4.6 pips, and by the close of the 13:30 candle it was back to 0.5. Anyone entering in the last seconds before the release pays about 2.3 pips over mid.
 2. **The release-minute spike drives max_up_60.** The +19.3 comes from a single wick inside the 13:30 candle. A trader is unlikely to have been filled at that price. Read max_up and max_down as the extremes of the quoted price, not as achievable fills.
-3. **The prices are OANDA demo prices.** These can differ slightly from live prices and from other venues. Coinbase GBP/USDC fills will differ more (spec section 4.2, item 6).
+3. **The prices are OANDA demo prices.** These can differ slightly from live prices and from other venues. Coinbase GBP/USDC fills will differ more (spec section 4.2, item 7).
 4. **Candle timestamps mark the start of the minute.** This was confirmed in the data and is the reason for the timing rule in spec section 6.2.
