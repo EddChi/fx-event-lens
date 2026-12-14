@@ -6,6 +6,20 @@ It reads and analyses data only. It does not place trades or give signals.
 
 The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
+## Screenshots
+
+This Week: the coming high-impact events, in UK time, with recent headlines.
+
+![This Week page](docs/images/this-week.png)
+
+Event Detail: GBP/USD candles around the 10 Dec 2026 US CPI release, with the reaction in pips.
+
+![Event Detail page](docs/images/event-detail.png)
+
+Event History: summary stats and a small chart for each of the last eight US CPI releases.
+
+![Event History page](docs/images/event-history.png)
+
 ## Status
 
 M1 (prove the data): the notebook checks one US CPI release, and the results are in [docs/m1-findings.md](docs/m1-findings.md). M2 (ingestion CLI) is done. M3 (analysis and API) is done. M4 (frontend) is done: This Week, Event Detail and Event History pages. Next: M5, polish.
@@ -75,6 +89,10 @@ It runs daily at 09:30, 16:00 and 21:30 while you are logged in, and Docker Desk
 ## Data sources
 
 OANDA (prices), FRED (US release dates and actuals), Forex Factory weekly feed (forecasts), Finnhub (news). See section 4 of the spec for limits and caveats. No vendor data is committed to this repo.
+
+## Design notes
+
+The spec is [docs/SPEC.md](docs/SPEC.md). The main decisions and their trade-offs are in [docs/adr/](docs/adr/README.md), and the checks of computed numbers against outside sources are in [docs/verification.md](docs/verification.md).
 
 ## Licence
 
