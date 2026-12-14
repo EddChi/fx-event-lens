@@ -53,6 +53,8 @@ class EventDefinition(Base):
     time_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     time_source: Mapped[str | None] = mapped_column(Text)
     fred_release_id: Mapped[int | None] = mapped_column(Integer)
+    fred_series_id: Mapped[str | None] = mapped_column(String(32))
+    value_transform: Mapped[str | None] = mapped_column(String(32))  # see domain/transforms.py
 
 
 class EventOccurrence(Base):

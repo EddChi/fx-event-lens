@@ -45,6 +45,11 @@ def load_oanda_settings() -> OandaSettings:
     )
 
 
+def load_fred_api_key() -> str:
+    _load_env()
+    return _require("FRED_API_KEY")
+
+
 def find_repo_root(start: Path | None = None) -> Path:
     """Return the repo root (the folder holding seeds/) by walking up from `start` or cwd."""
     here = (start or Path.cwd()).resolve()

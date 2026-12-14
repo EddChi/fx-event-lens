@@ -1,15 +1,23 @@
 """Command line entry point: `fxlens ...`. Every data change is an explicit command."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from fxlens.config import find_seeds_dir, load_oanda_settings, load_settings, raw_data_dir
+from fxlens.config import (
+    find_seeds_dir,
+    load_fred_api_key,
+    load_oanda_settings,
+    load_settings,
+    raw_data_dir,
+)
 from fxlens.db.session import make_engine
+from fxlens.ingest_history import ingest_history
 from fxlens.ingest_prices import event_windows, ingest_range
 from fxlens.seed import run_seed
+from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
 
 app = typer.Typer(help="FX Event Lens command line.", no_args_is_help=True)
@@ -100,3 +108,36 @@ def ingest_prices(
             f"{req.end:%Y-%m-%d %H:%M} UTC: {result.candles_received} candles received, "
             f"{result.rows_in_range} rows stored ({result.requests} request(s))"
         )
+
+
+@ingest_app.command("history")
+def ingest_history_cmd(
+    event: Annotated[str, typer.Option(help="US event code, e.g. US_CPI.")],
+    since: Annotated[
+        str, typer.Option(help="First release date to fetch, e.g. 2025-01-01.")
+    ] = "2025-01-01",
+    until: Annotated[
+        str | None, typer.Option(help="Last release date to fetch. Default: today (UTC).")
+    ] = None,
+) -> None:
+    """Fetch past release dates and first-print actuals for a US event from FRED."""
+    try:
+        start = date.fromisoformat(since)
+        end = date.fromisoformat(until) if until else datetime.now(UTC).date()
+    except ValueError as err:
+        raise typer.BadParameter("Dates must look like 2025-01-01.") from err
+    if end < start:
+        raise typer.BadParameter("--until must be on or after --since.")
+
+    engine = make_engine(load_settings().database_url)
+    client = FredClient(load_fred_api_key())
+    try:
+        result = ingest_history(engine, client, event, start, end, raw_data_dir())
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(1) from err
+    typer.echo(
+        f"{event} {start} to {end}: {result.release_dates} FRED release dates, "
+        f"{result.new_period_releases} with a new period stored, "
+        f"{result.rows_for_event} {event} rows in total"
+    )

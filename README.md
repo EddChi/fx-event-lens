@@ -38,6 +38,7 @@ All commands are safe to re-run: they upsert, so repeating one leaves the same r
 fxlens seed                                   # event catalogue and FOMC/BoE dates
 fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision
 fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
+fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
 fxlens --help                                 # everything else
 ```
 
