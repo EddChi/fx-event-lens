@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from "react-router";
+import EventDetail, { LatestRelease } from "./pages/EventDetail";
 import ThisWeek from "./pages/ThisWeek";
 
 export default function App() {
@@ -13,9 +14,17 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<ThisWeek />} />
+          <Route path="/occurrences/:id" element={<EventDetail />} />
+          <Route path="/events/:code/latest" element={<LatestRelease />} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>
+      <footer className="site-footer">
+        Charts by TradingView Lightweight Charts&trade;, copyright (c) 2025 TradingView, Inc.{" "}
+        <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
+          tradingview.com
+        </a>
+      </footer>
     </>
   );
 }

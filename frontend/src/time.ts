@@ -39,3 +39,23 @@ function formatSpan(minutes: number): string {
   if (hours > 0) return `${hours}h ${String(mins).padStart(2, "0")}m`;
   return `${mins}m`;
 }
+
+const yearFormat = new Intl.DateTimeFormat("en-GB", { timeZone: UK, year: "numeric" });
+
+const secondsFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: UK,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+/** "Thu 10 Dec 2026, 13:30" in UK time. */
+export function ukDateTime(iso: string): string {
+  // Built from parts, because Intl puts a comma after the weekday when a year is added.
+  return `${ukDay(iso)} ${yearFormat.format(new Date(iso))}, ${ukTime(iso)}`;
+}
+
+/** Chart axis labels from Unix seconds, in UK time. */
+export function ukClockFromUnix(seconds: number, withSeconds = false): string {
+  return (withSeconds ? secondsFormat : clockFormat).format(new Date(seconds * 1000));
+}

@@ -22,6 +22,61 @@ export interface NewsItem {
   category: string | null;
 }
 
+export interface Candle {
+  ts_utc: string; // candle start time
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  bid_c: number | null;
+  ask_c: number | null;
+  volume: number;
+  complete: boolean;
+}
+
+export interface Window {
+  occurrence_id: number;
+  event_code: string;
+  release_at_utc: string;
+  instrument: string;
+  granularity: string;
+  candles: Candle[];
+}
+
+export interface Metrics {
+  instrument: string;
+  pips_t1: number | null;
+  pips_t5: number | null;
+  pips_t15: number | null;
+  pips_t60: number | null;
+  max_up_60: number | null;
+  max_down_60: number | null;
+  range_60: number | null;
+  null_reason: string | null;
+  computed_at: string;
+}
+
+export interface PastRelease {
+  occurrence_id: number;
+  release_at_utc: string;
+  actual: number | null;
+  forecast: number | null;
+  previous: number | null;
+  unit: string | null;
+  metrics: Metrics | null;
+}
+
+export interface EventHistory {
+  code: string;
+  name: string;
+  currency: string;
+  impact: string;
+  release_time_local: string;
+  release_tz: string;
+  time_verified: boolean;
+  releases: PastRelease[];
+}
+
 export interface Run {
   command: string;
   finished_at: string;

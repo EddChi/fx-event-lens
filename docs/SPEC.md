@@ -202,10 +202,10 @@ How the endpoints behave (decided 14 Dec 2026):
 
 ### 6.4 Frontend pages
 
-The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In development, `npm run dev` serves it on port 5173 and forwards `/api` to `fxlens serve` on port 8000, so no CORS set-up is needed. Every time is shown in UK time (`Europe/London`). Tests use Vitest and Testing Library, formatting uses Prettier, and CI runs the format check, tests and a type-checked build on Node 24.
+The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In development, `npm run dev` serves it on port 5173 and forwards `/api` to `fxlens serve` on port 8000, so no CORS set-up is needed. Every time is shown in UK time (`Europe/London`). The TradingView attribution is met by the chart's `attributionLogo` option plus a page footer with the NOTICE text and a link to tradingview.com. Tests use Vitest and Testing Library, formatting uses Prettier, and CI runs the format check, tests and a type-checked build on Node 24.
 
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
-2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5).
+2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
 3. **Event History**: last N releases as small multiples plus a summary statistics table.
 
 ---

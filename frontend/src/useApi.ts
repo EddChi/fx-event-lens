@@ -4,10 +4,15 @@ import { getJson } from "./api";
 export type Loadable<T> =
   { state: "loading" } | { state: "error"; message: string } | { state: "ready"; data: T };
 
-/** Fetch a path from the API once, and again whenever the path changes. */
-export function useApi<T>(path: string): Loadable<T> {
+/** Fetch a path from the API once, and again whenever the path changes. A null path
+ * waits (stays "loading"), for requests that depend on an earlier one. */
+export function useApi<T>(path: string | null): Loadable<T> {
   const [result, setResult] = useState<Loadable<T>>({ state: "loading" });
   useEffect(() => {
+    if (path === null) {
+      setResult({ state: "loading" });
+      return;
+    }
     const controller = new AbortController();
     setResult({ state: "loading" });
     getJson<T>(path, controller.signal)
