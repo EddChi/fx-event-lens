@@ -34,7 +34,7 @@ Requires Git, Python 3.12 or newer, Docker (Docker Desktop on Windows or macOS, 
 ```bash
 docker compose up -d --wait
 cd backend
-python -m venv .venv
+python3 -m venv .venv            # Windows: python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 alembic upgrade head
@@ -50,7 +50,7 @@ pytest
 fxlens update
 ```
 
-The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes a few minutes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below.
+The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes a few minutes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
 
 4. Run the app. The API and the frontend run in two terminals:
 
