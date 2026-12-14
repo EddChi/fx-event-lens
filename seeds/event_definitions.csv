@@ -1,0 +1,11 @@
+code,name,currency,impact,release_time_local,release_tz,time_verified,time_source
+US_NFP,Non-Farm Payrolls,USD,high,08:30,America/New_York,true,https://www.bls.gov/schedule/news_release/empsit.htm
+US_CPI,CPI (headline and core),USD,high,08:30,America/New_York,true,https://www.bls.gov/schedule/news_release/cpi.htm
+US_FOMC,FOMC rate decision,USD,high,14:00,America/New_York,true,https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm
+US_PCE,Core PCE (Personal Income and Outlays),USD,high,08:30,America/New_York,true,https://www.bea.gov/news/schedule
+US_GDP,GDP (advance),USD,high,08:30,America/New_York,true,https://www.bea.gov/news/schedule
+US_RETAIL,Retail Sales,USD,high,08:30,America/New_York,true,https://www.census.gov/retail/marts/www/marts_current.pdf
+UK_BOE,BoE Bank Rate decision,GBP,high,12:00,Europe/London,true,https://www.bankofengland.co.uk/news/2025/may/statement-on-the-timing-of-the-mpr-and-mpc-minutes
+UK_CPI,UK CPI,GBP,high,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy
+UK_GDP,UK GDP (monthly),GBP,high,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy
+UK_LABOUR,UK labour market (unemployment and wages),GBP,high,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy
