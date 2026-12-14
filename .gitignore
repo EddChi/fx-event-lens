@@ -181,3 +181,6 @@ cython_debug/
 .cursorindexingignore
 # Project data (local databases, raw vendor payloads). Never commit vendor data.
 data/
+
+# Frontend
+node_modules/

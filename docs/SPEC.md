@@ -201,6 +201,9 @@ How the endpoints behave (decided 14 Dec 2026):
 - Prices, values and pips are JSON numbers, and times are UTC ISO strings ending in `Z`.
 
 ### 6.4 Frontend pages
+
+The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In development, `npm run dev` serves it on port 5173 and forwards `/api` to `fxlens serve` on port 8000, so no CORS set-up is needed. Every time is shown in UK time (`Europe/London`). Tests use Vitest and Testing Library, formatting uses Prettier, and CI runs the format check, tests and a type-checked build on Node 24.
+
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5).
 3. **Event History**: last N releases as small multiples plus a summary statistics table.
@@ -265,13 +268,15 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 | **M0** | Foundations | Repo, README, SPEC, `.gitignore`, `.env.example`, Python package skeleton, CI running lint and a smoke test | `pip install -e "backend[dev]"` and `pytest` work locally. CI is green. |
 | **M1** | Prove the data (notebook) | Get OANDA M1 candles for one known event (for example the latest US CPI). Plot T−30 to T+120 and compute the metrics by hand. Confirm the release time and timezone handling. | Chart and numbers match a manual check on a public chart. Data caveats are written into `docs/`. |
 | **M2** | Ingestion CLI | Docker Compose with PostgreSQL 16 and Alembic migrations, then `fxlens seed`, `fxlens ingest prices`, `fxlens ingest history --event US_CPI`, `fxlens ingest calendar`, `fxlens ingest news`. Idempotent upserts, raw payload archive. | `docker compose up` starts the database. Re-running any command twice gives the same row counts. Unit tests for the time/DST and parsing code. |
-
-M2 is delivered as four PRs: (1) database, migrations and `fxlens seed`; (2) `ingest prices`; (3) `ingest history`; (4) `ingest calendar` and `ingest news`. M2 was finished on 14 Dec 2026.
-
-M3 is delivered as two PRs: (1) `reaction_metrics` and `fxlens compute reactions`; (2) the FastAPI endpoints.
 | **M3** | Analysis + API | `reaction_metrics` (pure function plus tests), `fxlens compute reactions`, FastAPI endpoints in section 6.3 | Endpoint responses validated by tests. Metrics for 8 past CPI and 8 past FOMC releases. |
 | **M4** | Frontend | This Week, Event Detail, Event History pages, with TradingView attribution | Click-through from an upcoming event to its history works. |
 | **M5** | Polish + CV | Scheduled ingest (GitHub Actions cron or local cron), README with screenshots, ADRs, a short "what I found" write-up | Fresh clone to running app in 10 minutes or less by following the README. |
+
+M2 is delivered as four PRs: (1) database, migrations and `fxlens seed`; (2) `ingest prices`; (3) `ingest history`; (4) `ingest calendar` and `ingest news`. M2 was finished on 14 Dec 2026.
+
+M3 is delivered as two PRs: (1) `reaction_metrics` and `fxlens compute reactions`; (2) the FastAPI endpoints. M3 was finished on 14 Dec 2026.
+
+M4 is delivered as three PRs, one per page: (1) This Week, with the frontend set-up and CI job; (2) Event Detail; (3) Event History.
 
 ---
 
