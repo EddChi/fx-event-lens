@@ -4,7 +4,7 @@ Hand-written reference data loaded by `fxlens seed`. No vendor data lives here.
 
 | File | Contents | Sources |
 |---|---|---|
-| `event_definitions.csv` | Event catalogue (spec section 5) with the usual local release time and timezone. `time_source` links to the page that confirms the time. | BLS, BEA, Census, Federal Reserve, Bank of England, ONS |
+| `event_definitions.csv` | Event catalogue (spec section 5) with the usual local release time and timezone. `time_source` links to the page that confirms the time. US events also name their FRED release, series and headline transform. | BLS, BEA, Census, Federal Reserve, Bank of England, ONS; FRED release pages such as https://fred.stlouisfed.org/release?rid=10 |
 | `fomc_dates.csv` | FOMC statement days (the second day of each meeting). | https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm |
 | `boe_mpc_dates.csv` | Bank of England MPC announcement days. | https://www.bankofengland.co.uk/news/2024/september/monetary-policy-committee-dates-for-2025, https://www.bankofengland.co.uk/news/2025/september/monetary-policy-committee-dates-for-2026, https://www.bankofengland.co.uk/news/2025/december/monetary-policy-committee-dates-for-2027 |
 

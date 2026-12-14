@@ -45,6 +45,9 @@ def read_event_definitions(seeds_dir: Path) -> list[dict]:
                 "release_tz": r["release_tz"],
                 "time_verified": _parse_bool(r["time_verified"]),
                 "time_source": r["time_source"] or None,
+                "fred_release_id": int(r["fred_release_id"]) if r["fred_release_id"] else None,
+                "fred_series_id": r["fred_series_id"] or None,
+                "value_transform": r["value_transform"] or None,
             }
         )
     return rows
