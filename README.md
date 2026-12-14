@@ -34,7 +34,7 @@ Requires Git, Python 3.12 or newer, Docker (Docker Desktop on Windows or macOS, 
 ```bash
 docker compose up -d --wait
 cd backend
-python3 -m venv .venv            # Windows: python -m venv .venv
+python3.12 -m venv .venv         # Windows: python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 alembic upgrade head
