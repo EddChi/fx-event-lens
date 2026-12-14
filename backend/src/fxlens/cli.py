@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import typer
 
+from fxlens.compute_reactions import compute_reactions
 from fxlens.config import (
     find_seeds_dir,
     load_finnhub_api_key,
@@ -31,6 +32,8 @@ UK = ZoneInfo("Europe/London")
 app = typer.Typer(help="FX Event Lens command line.", no_args_is_help=True)
 ingest_app = typer.Typer(help="Fetch data from vendors into the database.", no_args_is_help=True)
 app.add_typer(ingest_app, name="ingest")
+compute_app = typer.Typer(help="Compute results from stored data.", no_args_is_help=True)
+app.add_typer(compute_app, name="compute")
 
 
 @app.callback()
@@ -210,3 +213,36 @@ def ingest_news_cmd(
             f"Finnhub {category} news: {result.received} items received, "
             f"{result.new_rows} new, {result.total_rows} news rows in total"
         )
+
+
+def _fmt(value) -> str:
+    return "-" if value is None else f"{value:+.1f}"
+
+
+@compute_app.command("reactions")
+def compute_reactions_cmd(
+    event: Annotated[str, typer.Option(help="Event code, e.g. US_CPI.")],
+    instrument: Annotated[str, typer.Option(help="OANDA instrument.")] = "GBP_USD",
+) -> None:
+    """Compute pip moves around every past release of an event from stored M1 candles."""
+    engine = make_engine(load_settings().database_url)
+    results = compute_reactions(engine, event, instrument, now=datetime.now(UTC))
+    if not results:
+        typer.echo(f"No finished releases of {event} in the database. Run `fxlens seed` first?")
+        raise typer.Exit(1)
+    stored = [r for r in results if r.reaction]
+    typer.echo(f"{event} {instrument}: {len(stored)} releases computed (pips, UK time)")
+    typer.echo("  release            B        t1     t5    t15    t60     up   down  range")
+    for r in results:
+        when = f"{r.release_at_utc.astimezone(UK):%Y-%m-%d %H:%M}"
+        if r.reaction is None:
+            typer.echo(f"  {when}  no candles, run `fxlens ingest prices --event {event}`")
+            continue
+        x = r.reaction
+        base = "-" if x.baseline is None else f"{x.baseline:.5f}"
+        cols = [x.pips_t1, x.pips_t5, x.pips_t15, x.pips_t60, x.max_up_60, x.max_down_60]
+        line = f"  {when}  {base}" + "".join(f"{_fmt(v):>7}" for v in cols)
+        line += f"{'-' if x.range_60 is None else f'{x.range_60:.1f}':>7}"
+        if x.null_reason:
+            line += f"  ({x.null_reason})"
+        typer.echo(line)

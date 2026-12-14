@@ -173,7 +173,11 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 - `max_up_60` and `max_down_60` are extremes of the quoted price, often a single wick inside the release minute. Treat them as what the market touched, not as prices a trader could have been filled at (see `docs/m1-findings.md`).
 - Worked example, release at 13:30 UTC: `B` = close of the 13:29 candle; `pips_t1` uses the close of the 13:30 candle; `pips_t5` uses the close of the 13:34 candle.
 - If no candle exists for a minute (no ticks), use the last earlier close, subject to the gap rule below.
-- If the data has a gap ≥ 5 minutes inside the window, the metric is stored as NULL with a reason. It's never filled in.
+- Gaps (made exact on 14 Dec 2026, same rules as the M1 notebook):
+  - `P(t)` is NULL if the candle it would use ended 5 minutes or more before `t` (stale price). If `B` is NULL, every metric is NULL.
+  - `max_up_60`, `max_down_60` and `range_60` are NULL if the candles stamped in `[T, T+60 min)` have 5 or more missing minutes in a row.
+  - Only complete candles are used. A NULL metric is stored with `null_reason` saying why, for example `5 missing minutes from 13:50 UTC`. It's never filled in.
+- `fxlens compute reactions --event CODE` computes these for every release whose hour has finished and upserts one row per release and instrument. Releases with no stored candles are skipped and listed, not stored.
 
 ### 6.3 REST API (FastAPI, read-only)
 
@@ -253,7 +257,9 @@ Each milestone becomes a GitHub milestone and each bullet becomes an issue.
 | **M1** | Prove the data (notebook) | Get OANDA M1 candles for one known event (for example the latest US CPI). Plot T−30 to T+120 and compute the metrics by hand. Confirm the release time and timezone handling. | Chart and numbers match a manual check on a public chart. Data caveats are written into `docs/`. |
 | **M2** | Ingestion CLI | Docker Compose with PostgreSQL 16 and Alembic migrations, then `fxlens seed`, `fxlens ingest prices`, `fxlens ingest history --event US_CPI`, `fxlens ingest calendar`, `fxlens ingest news`. Idempotent upserts, raw payload archive. | `docker compose up` starts the database. Re-running any command twice gives the same row counts. Unit tests for the time/DST and parsing code. |
 
-M2 is delivered as four PRs: (1) database, migrations and `fxlens seed`; (2) `ingest prices`; (3) `ingest history`; (4) `ingest calendar` and `ingest news`.
+M2 is delivered as four PRs: (1) database, migrations and `fxlens seed`; (2) `ingest prices`; (3) `ingest history`; (4) `ingest calendar` and `ingest news`. M2 was finished on 14 Dec 2026.
+
+M3 is delivered as two PRs: (1) `reaction_metrics` and `fxlens compute reactions`; (2) the FastAPI endpoints.
 | **M3** | Analysis + API | `reaction_metrics` (pure function plus tests), `fxlens compute reactions`, FastAPI endpoints in section 6.3 | Endpoint responses validated by tests. Metrics for 8 past CPI and 8 past FOMC releases. |
 | **M4** | Frontend | This Week, Event Detail, Event History pages, with TradingView attribution | Click-through from an upcoming event to its history works. |
 | **M5** | Polish + CV | Scheduled ingest (GitHub Actions cron or local cron), README with screenshots, ADRs, a short "what I found" write-up | Fresh clone to running app in 10 minutes or less by following the README. |
