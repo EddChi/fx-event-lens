@@ -18,7 +18,7 @@ Requires Python 3.12 or newer and Docker.
 2. Start the database and install the backend:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
