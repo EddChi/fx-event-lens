@@ -1,0 +1,163 @@
+"""FRED history ingest with mocked responses. The FRED payload shapes follow
+https://fred.stlouisfed.org/docs/api/fred/release_dates.html and series_observations.html.
+"""
+
+import json
+from datetime import UTC, date, datetime
+from decimal import Decimal as D
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+import responses
+from sqlalchemy import select
+
+from fxlens.db.models import EventOccurrence
+from fxlens.ingest_history import first_print, ingest_history
+from fxlens.seed import run_seed
+from fxlens.sources.fred import FredClient
+
+BASE = "https://api.stlouisfed.org/fred"
+
+
+def obs(*pairs):
+    return [(date.fromisoformat(d), D(v)) for d, v in pairs]
+
+
+# ---- first_print -----------------------------------------------------------------
+
+
+def test_first_print_new_month():
+    today = obs(("2026-09-01", "100"), ("2026-10-01", "101"), ("2026-11-01", "101.505"))
+    before = today[:-1]
+    result = first_print(today, before, "pct_change")
+    assert result["actual"] == D("0.50")
+    assert result["previous"] == D("1.00")
+    assert result["unit"] == "% m/m"
+
+
+def test_first_print_skips_release_without_new_period():
+    # GDP second estimate: same newest quarter as the day before, only revised.
+    today = obs(("2026-01-01", "100"), ("2026-04-01", "101"), ("2026-07-01", "102.1"))
+    before = obs(("2026-01-01", "100"), ("2026-04-01", "101"), ("2026-07-01", "102"))
+    assert first_print(today, before, "annualised_pct_change") is None
+
+
+def test_first_print_leaves_actual_empty_over_a_missing_month():
+    # October 2025 CPI was never published (US government shutdown).
+    today = obs(("2025-08-01", "100"), ("2025-09-01", "100.3"), ("2025-11-01", "100.9"))
+    before = obs(("2025-08-01", "100"), ("2025-09-01", "100.3"))
+    result = first_print(today, before, "pct_change")
+    assert result["actual"] is None
+    assert result["previous"] == D("0.30")
+
+
+# ---- ingest_history ----------------------------------------------------------------
+
+CPI_RELEASES = ["2026-10-15", "2026-11-10", "2026-12-10"]
+# CPIAUCSL levels by month, and the release on which each month first appeared.
+LEVELS = {
+    "2026-07-01": ("2026-08-12", "320.0"),
+    "2026-08-01": ("2026-09-11", "321.0"),
+    "2026-09-01": ("2026-10-15", "322.0"),
+    "2026-10-01": ("2026-11-10", "322.966"),
+    "2026-11-01": ("2026-12-10", "323.9"),
+}
+
+
+def _release_dates(request):
+    return (
+        200,
+        {},
+        _json({"release_dates": [{"release_id": 10, "date": d} for d in CPI_RELEASES]}),
+    )
+
+
+def _observations(request):
+    q = parse_qs(urlparse(request.url).query)
+    assert q["realtime_start"] == q["realtime_end"]
+    assert q["api_key"] == ["test-key"]
+    as_of = q["realtime_start"][0]
+    rows = [
+        {"date": month, "value": value}
+        for month, (published, value) in LEVELS.items()
+        if published <= as_of
+    ]
+    return (200, {}, _json({"observations": rows}))
+
+
+def _json(data):
+    return json.dumps(data)
+
+
+@responses.activate
+def test_ingest_history_stores_first_print_and_is_idempotent(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    responses.add_callback(responses.GET, f"{BASE}/release/dates", callback=_release_dates)
+    responses.add_callback(responses.GET, f"{BASE}/series/observations", callback=_observations)
+    client = FredClient("test-key", min_interval=0)
+
+    r1 = ingest_history(engine, client, "US_CPI", date(2026, 10, 1), date(2026, 12, 14), tmp_path)
+    r2 = ingest_history(engine, client, "US_CPI", date(2026, 10, 1), date(2026, 12, 14), tmp_path)
+
+    assert r1.release_dates == 3
+    assert r1.new_period_releases == 3
+    assert r1.rows_for_event == r2.rows_for_event == 3
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                EventOccurrence.release_at_utc,
+                EventOccurrence.actual,
+                EventOccurrence.previous,
+                EventOccurrence.unit,
+            )
+            .where(EventOccurrence.event_code == "US_CPI")
+            .order_by(EventOccurrence.release_at_utc)
+        ).all()
+    dec = rows[-1]
+    # 08:30 New York on 10 Dec 2026 is 13:30 UTC.
+    assert dec.release_at_utc.replace(tzinfo=UTC) == datetime(2026, 12, 10, 13, 30, tzinfo=UTC)
+    assert D(str(dec.actual)) == D("0.29")  # 323.9 / 322.966
+    assert D(str(dec.previous)) == D("0.30")  # 322.966 / 322.0
+    assert dec.unit == "% m/m"
+    # 15 Oct 2026: New York still on summer time, so 12:30 UTC.
+    assert rows[0].release_at_utc.replace(tzinfo=UTC) == datetime(2026, 10, 15, 12, 30, tzinfo=UTC)
+    assert (tmp_path / "fred" / "observations" / "CPIAUCSL" / "2026-12-10.json").exists()
+
+
+def test_ingest_history_rejects_events_without_fred_series(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    client = FredClient("test-key", min_interval=0)
+    with pytest.raises(ValueError, match="no FRED"):
+        ingest_history(engine, client, "UK_CPI", date(2026, 1, 1), date(2026, 2, 1), tmp_path)
+
+
+@responses.activate
+def test_cli_ingest_history(engine, seeds_dir, tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from fxlens.cli import app
+
+    run_seed(engine, seeds_dir)
+    monkeypatch.setenv("DATABASE_URL", str(engine.url.render_as_string(hide_password=False)))
+    monkeypatch.setenv("FRED_API_KEY", "test-key")
+    monkeypatch.chdir(seeds_dir.parent)
+    monkeypatch.setattr("fxlens.sources.fred.MIN_SECONDS_BETWEEN_REQUESTS", 0)
+    monkeypatch.setattr("fxlens.cli.raw_data_dir", lambda: tmp_path)
+    responses.add_callback(responses.GET, f"{BASE}/release/dates", callback=_release_dates)
+    responses.add_callback(responses.GET, f"{BASE}/series/observations", callback=_observations)
+
+    result = CliRunner(env={"COLUMNS": "200"}).invoke(
+        app,
+        [
+            "ingest",
+            "history",
+            "--event",
+            "US_CPI",
+            "--since",
+            "2026-10-01",
+            "--until",
+            "2026-12-14",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "3 with a new period stored" in result.output
