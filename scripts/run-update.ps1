@@ -1,6 +1,6 @@
 # Runs `fxlens update` once and appends the output to data\logs\update-YYYY-MM.log.
 # Windows Task Scheduler runs this (see schedule-update.ps1). You can also run it by hand:
-#   powershell -ExecutionPolicy Bypass -File D:\fx-event-lens\scripts\run-update.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\run-update.ps1
 
 # Native tools write progress to stderr; with "Stop" Windows PowerShell 5.1 would treat
 # that as a failure, so errors are checked by exit code instead.

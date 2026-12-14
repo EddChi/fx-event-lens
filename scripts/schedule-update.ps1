@@ -1,7 +1,7 @@
 # Registers a Windows Task Scheduler task that runs scripts\run-update.ps1 every day.
 #
-#   powershell -ExecutionPolicy Bypass -File D:\fx-event-lens\scripts\schedule-update.ps1
-#   powershell -ExecutionPolicy Bypass -File D:\fx-event-lens\scripts\schedule-update.ps1 -Remove
+#   powershell -ExecutionPolicy Bypass -File scripts\schedule-update.ps1   # from the repo root
+#   powershell -ExecutionPolicy Bypass -File scripts\schedule-update.ps1 -Remove
 #
 # Default times (UK time on this PC) are just after each usual price window has finished:
 # UK data at 07:00 (window ends 09:01), US data at 13:30 (ends 15:31) and FOMC at 19:00

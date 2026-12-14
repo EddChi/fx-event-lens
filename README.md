@@ -67,7 +67,7 @@ Raw API responses are saved under `data/raw/` (git-ignored).
 `fxlens update` fetches the calendar, news, new FRED releases and the prices around any release that has none yet, then recomputes the reactions. To run it automatically on Windows, register a Task Scheduler task once (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\fx-event-lens\scripts\schedule-update.ps1
+powershell -ExecutionPolicy Bypass -File scripts\schedule-update.ps1   # from the repo root
 ```
 
 It runs daily at 09:30, 16:00 and 21:30 while you are logged in, and Docker Desktop needs to be running. Each run is logged in `data\logs\`. Remove the task with the same command plus `-Remove`, or pick other times with `-Times 08:00,18:00`.
