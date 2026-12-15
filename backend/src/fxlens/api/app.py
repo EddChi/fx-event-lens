@@ -4,6 +4,7 @@ is a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/do
 
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -27,7 +28,6 @@ from fxlens.api.schemas import (
 )
 from fxlens.config import load_settings
 from fxlens.db.models import (
-    CalendarSnapshot,
     Candle,
     EventDefinition,
     EventOccurrence,
@@ -36,10 +36,9 @@ from fxlens.db.models import (
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
-from fxlens.domain.calendar import event_code_for
 from fxlens.domain.news_filter import mentions
-from fxlens.sources.forexfactory import parse_events
 from fxlens.sources.oanda import GRANULARITY_SECONDS
+from fxlens.upcoming import upcoming_events
 
 INSTRUMENT = "GBP_USD"
 
@@ -92,61 +91,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         """Events from now to `days` ahead: the latest Forex Factory snapshot (with forecast
         and previous), plus seeded central bank dates the snapshot does not cover."""
         currencies, impacts = _csv(ccy), {i.lower() for i in _csv(impact)}
-        end = now + timedelta(days=days)
-
-        tracked = conn.execute(
-            select(EventOccurrence.id, EventOccurrence.event_code, EventOccurrence.release_at_utc)
-            .join(EventDefinition)
-            .where(
-                and_(EventOccurrence.release_at_utc >= now, EventOccurrence.release_at_utc < end)
-            )
-        ).all()
-        occ_ids = {(code, _utc(t)): occ_id for occ_id, code, t in tracked}
-
-        out: list[UpcomingEvent] = []
-        latest = conn.scalar(
-            select(CalendarSnapshot.raw_json).order_by(CalendarSnapshot.id.desc()).limit(1)
-        )
-        for e in parse_events(latest or []):
-            if e.at_utc is None or not (now <= e.at_utc < end):
-                continue
-            if e.currency not in currencies or e.impact.lower() not in impacts:
-                continue
-            code = event_code_for(e.currency, e.title)
-            out.append(
-                UpcomingEvent(
-                    release_at_utc=e.at_utc,
-                    currency=e.currency,
-                    title=e.title,
-                    impact=e.impact.lower(),
-                    forecast=e.forecast or None,
-                    previous=e.previous or None,
-                    event_code=code,
-                    occurrence_id=occ_ids.get((code, e.at_utc)),
-                    source="forexfactory",
-                )
-            )
-
-        covered = {(u.event_code, u.release_at_utc) for u in out}
-        definitions = {d.code: d for d in conn.scalars(select(EventDefinition))}
-        for (code, t), occ_id in occ_ids.items():
-            d = definitions[code]
-            if (code, t) in covered or d.currency not in currencies or d.impact not in impacts:
-                continue
-            out.append(
-                UpcomingEvent(
-                    release_at_utc=t,
-                    currency=d.currency,
-                    title=d.name,
-                    impact=d.impact,
-                    forecast=None,
-                    previous=None,
-                    event_code=code,
-                    occurrence_id=occ_id,
-                    source="seed",
-                )
-            )
-        return sorted(out, key=lambda u: (u.release_at_utc, u.currency, u.title))
+        events = upcoming_events(conn, now, now + timedelta(days=days), currencies, impacts)
+        return [UpcomingEvent(**asdict(e)) for e in events]
 
     @app.get("/api/events/{code}/history", response_model=EventHistory)
     def history(

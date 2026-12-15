@@ -86,6 +86,7 @@ fxlens ingest news                            # latest Finnhub forex and general
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
 fxlens update                                 # everything above that is due, in order
 fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
+fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)
 fxlens --help                                 # everything else
 ```
 
@@ -100,6 +101,32 @@ Raw API responses are saved under `data/raw/` (git-ignored).
 ```
 
 It runs daily at 09:30, 16:00 and 21:30 while you are logged in, and Docker Desktop needs to be running. Each run is logged in `data\logs\`. Remove the task with the same command plus `-Remove`, or pick other times with `-Times 08:00,18:00`.
+
+## Alerts on your phone (optional)
+
+`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event.
+
+1. In Telegram, message @BotFather, send `/newbot` and follow the steps. Put the token it gives you into `.env` as `TELEGRAM_BOT_TOKEN`.
+2. Send your new bot any message, then find your chat id and put it into `.env` as `TELEGRAM_CHAT_ID`:
+
+```bash
+fxlens alerts chat-id
+```
+
+3. Check it works, and see what would be sent right now:
+
+```bash
+fxlens alerts test
+fxlens alerts check --dry-run
+```
+
+4. Keep it running. `fxlens alerts watch` checks every minute until you stop it. On Windows, this starts it at every log on and also starts it now (PowerShell):
+
+```powershell
+.\scripts\schedule-alerts.ps1   # from the repo root, add -Remove to stop and remove it
+```
+
+Alerts only go out while the PC is on and awake. The log is in `data\logs\alerts-YYYY-MM.log`.
 
 ## Data sources
 

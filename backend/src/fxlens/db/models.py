@@ -137,3 +137,14 @@ class IngestRun(Base):
     command: Mapped[str] = mapped_column(String(64), index=True)
     finished_at: Mapped[datetime] = mapped_column(UtcDateTime)
     summary: Mapped[str | None] = mapped_column(Text)
+
+
+class AlertSent(Base):
+    """One row per release time that `fxlens alerts` has sent a message for, so the same
+    release is never announced twice."""
+
+    __tablename__ = "alerts_sent"
+
+    release_at_utc: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    message: Mapped[str] = mapped_column(Text)
