@@ -335,7 +335,7 @@ alerts_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(alerts_app, name="alerts")
-Lead = Annotated[int, typer.Option(min=1, max=120, help="Minutes before a release to alert.")]
+Lead = Annotated[int, typer.Option(min=1, max=1440, help="Minutes before a release to alert.")]
 
 
 def _telegram() -> TelegramClient:
