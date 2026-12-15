@@ -28,7 +28,14 @@ M1 (prove the data): the notebook checks one US CPI release, and the results are
 
 Requires Git, Python 3.12 or newer, Docker (Docker Desktop on Windows or macOS, and it must be running), and Node.js 22.12 or newer for the frontend.
 
-1. Copy `.env.example` to `.env` in the repo root and fill in your API keys. `.env` is git-ignored.
+On macOS, check these first. Each one came up on a real fresh install:
+
+- Clone the repo outside iCloud-synced folders such as Documents and Desktop, for example into `~/fx-event-lens`. GitHub Desktop suggests `~/Documents/GitHub` by default, so change it. iCloud can mark files in the venv as hidden, and Python then skips them, which shows up as `ModuleNotFoundError: No module named 'fxlens'`.
+- If your prompt starts with `(base)`, Conda is active. Run `conda deactivate` in each terminal first, or its Python and pytest get used instead of the project's.
+- `docker --version` must work in a new terminal. If it says command not found while Docker Desktop is running, add `export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"` to `~/.zprofile` and open a new terminal.
+- Finder hides files that start with a dot. Press Cmd+Shift+. to see `.env`.
+
+1. Copy `.env.example` to `.env` in the repo root (next to this README, not in `backend/`) and fill in your API keys. `.env` is git-ignored.
 2. Start the database and install the backend:
 
 ```bash
@@ -39,7 +46,7 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 alembic upgrade head
 fxlens seed
-pytest
+python -m pytest
 ```
 
 `fxlens seed` loads the event catalogue and the FOMC and BoE decision dates from `seeds/`. Running it again changes nothing.
@@ -50,7 +57,7 @@ pytest
 fxlens update
 ```
 
-The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes a few minutes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
+The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes around 10 minutes. You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
 
 4. Run the app. The API and the frontend run in two terminals:
 
