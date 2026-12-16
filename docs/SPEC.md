@@ -309,7 +309,7 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 3. Database: SQLite for M0 and M1, PostgreSQL from M2 (decided 13 Dec 2026).
 4. Live event example: FOMC, the Federal Open Market Committee (decided 13 Dec 2026).
 5. Pairs in v1: GBP/USD only (decided 13 Dec 2026). EUR/USD added as a second pair in v2 (decided 16 Dec 2026), see section 15.
-6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it.
+6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it. On macOS (added 16 Dec 2026), `scripts/schedule-update-mac.sh` installs a launchd agent (`io.github.eddchi.fx-event-lens.update`, StartCalendarInterval at the same three times) that runs `scripts/run-update.sh`. launchd runs a job missed during sleep when the Mac wakes, and skips one missed while it is shut down (Apple, "Scheduling Timed Jobs").
 7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
 
 8. Headline sentiment model: FinBERT (`ProsusAI/finbert`), chosen on 16 Dec 2026 over the IMDb DistilBERT model, which was trained on film reviews and would misread finance wording such as "cut", "hike" or "fall". A DistilBERT fine-tuned on financial text can be compared later.

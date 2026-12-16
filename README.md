@@ -57,7 +57,7 @@ python -m pytest
 fxlens update
 ```
 
-The first run fetches release dates from FRED and GBP/USD and EUR/USD candles from OANDA for every release since 1 Jan 2025, about 245 price windows, so it takes around 3 minutes (most of it is FRED, which allows about 2 requests a second). You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
+The first run fetches release dates from FRED and GBP/USD and EUR/USD candles from OANDA for every release since 1 Jan 2025, about 245 price windows, so it takes around 3 minutes (most of it is FRED, which allows about 2 requests a second). You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS, see the same section for a launchd schedule. On Linux, run `fxlens update` by hand or from cron.
 
 4. Run the app. The API and the frontend run in two terminals:
 
@@ -102,6 +102,14 @@ Raw API responses are saved under `data/raw/` (git-ignored).
 ```
 
 It runs daily at 09:30, 16:00 and 21:30 while you are logged in, and Docker Desktop needs to be running. Each run is logged in `data\logs\`. Remove the task with the same command plus `-Remove`, or pick other times with `-Times 08:00,18:00`.
+
+On macOS, install a launchd job once (Terminal, from the repo root):
+
+```bash
+./scripts/schedule-update-mac.sh   # add --times 08:00,18:00 for other times, or --remove
+```
+
+It runs at the same times, opens Docker Desktop if needed and logs to `data/logs/`. If the Mac is asleep at a run time, the run happens when it wakes; if it is shut down, that run is skipped.
 
 ## Alerts on your phone (optional)
 
