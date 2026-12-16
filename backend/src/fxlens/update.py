@@ -14,7 +14,9 @@ so /api/health shows it. Meant to be run by Windows Task Scheduler (scripts/), b
 is the same explicit command you can run by hand.
 """
 
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -28,7 +30,7 @@ from fxlens.db.runs import record_run
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
-from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.ingest_prices import event_windows, store_chunks
 from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
 from fxlens.sources.finnhub import FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked
@@ -41,6 +43,10 @@ HISTORY_START = date(2025, 1, 1)  # first fetch of an event goes back to here
 HISTORY_OVERLAP = timedelta(days=40)  # later fetches start this long before the newest release
 BEFORE, AFTER = timedelta(minutes=30), timedelta(minutes=120)  # same as `ingest prices`
 EDGE_GAP = timedelta(minutes=5)  # same limit as the stale price rule in the metrics
+# OANDA asks for at most 2 new connections a second and 100 requests a second on open
+# ones (developer.oanda.com/rest-live-v20/best-practices). 4 threads keep one
+# connection each, well inside both.
+PRICE_WORKERS = 4
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,7 @@ class StepResult:
     step: str
     ok: bool
     message: str
+    seconds: float = 0.0  # wall time of the step, shown by `fxlens update`
 
 
 def needs_fetch(engine: Engine, req: CandleRequest) -> bool:
@@ -111,13 +118,19 @@ def run_update(
     sentiment: Callable[[], Scorer] | None = None,
 ) -> list[StepResult]:
     results: list[StepResult] = []
+    started = time.monotonic()
+
+    def add(step: str, ok: bool, message: str) -> None:
+        nonlocal started
+        results.append(StepResult(step, ok, message, round(time.monotonic() - started, 1)))
+        started = time.monotonic()
 
     def done(step: str, command: str, message: str) -> None:
-        results.append(StepResult(step, True, message))
+        add(step, True, message)
         record_run(engine, command, message, finished_at=now)
 
     def failed(step: str, message: str) -> None:
-        results.append(StepResult(step, False, message))
+        add(step, False, message)
 
     # 1. calendar
     if fetch_calendar is None:
@@ -129,7 +142,7 @@ def run_update(
             done("calendar", "ingest calendar", f"{len(r.events)} events, {status}")
         except TooSoon as err:
             # Fetched minutes ago, so the data is fresh. Not a failure.
-            results.append(StepResult("calendar", True, f"skipped: {err}"))
+            add("calendar", True, f"skipped: {err}")
         except (FeedBlocked, requests.RequestException) as err:
             failed("calendar", str(err))
 
@@ -164,19 +177,29 @@ def run_update(
     if oanda is None:
         failed("prices", "skipped: OANDA_API_TOKEN is not set")
     else:
-        # One window failing (after the client's own retries) does not stop the others.
+        # Windows are fetched PRICE_WORKERS at a time (the wait is almost all network)
+        # and stored from this thread. One window failing, after the client's own
+        # retries, does not stop the others.
+        todo = [
+            (code, req)
+            for code in _event_codes(engine)
+            for req in event_windows(engine, code, INSTRUMENT, GRANULARITY, BEFORE, AFTER, now)
+            if needs_fetch(engine, req)
+        ]
         fetched, errors = 0, []
-        for code in _event_codes(engine):
-            for req in event_windows(engine, code, INSTRUMENT, GRANULARITY, BEFORE, AFTER, now):
-                if not needs_fetch(engine, req):
-                    continue
+        with ThreadPoolExecutor(max_workers=PRICE_WORKERS) as pool:
+            jobs = {pool.submit(lambda r: list(oanda.fetch_range(r)), req): (code, req)
+                    for code, req in todo}  # fmt: skip
+            for job in as_completed(jobs):
+                code, req = jobs[job]
                 try:
-                    ingest_range(engine, oanda, req, raw_dir)
+                    store_chunks(engine, req, job.result(), raw_dir)
                     fetched += 1
                 except requests.RequestException as err:
                     errors.append(f"{code} {req.start:%Y-%m-%d}: {err}")
         message = f"{fetched} release window(s) fetched"
         if errors:
+            errors.sort()
             failed("prices", f"{message}, {len(errors)} failed (next run retries them). "
                    f"First: {errors[0]}")  # fmt: skip
         else:
@@ -198,7 +221,7 @@ def run_update(
         counts = ", ".join(f"{n} {label}" for label, n in r.counts.items())
         done("sentiment", "compute sentiment", f"{r.scored} headlines scored ({counts})")
     except SentimentNotInstalled:
-        results.append(StepResult("sentiment", True, "skipped: optional install not present"))
+        add("sentiment", True, "skipped: optional install not present")
     except Exception as err:  # the model can fail in many ways; report it, keep the rest
         failed("sentiment", f"{type(err).__name__}: {err}")
 

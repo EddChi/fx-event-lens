@@ -1,6 +1,7 @@
 """`fxlens ingest prices`: fetch OANDA candles and upsert them into the candles table."""
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -58,14 +59,25 @@ def count_rows(engine: Engine, req: CandleRequest) -> int:
 def ingest_range(
     engine: Engine, client: OandaClient, req: CandleRequest, raw_dir: Path
 ) -> IngestResult:
-    """Fetch a range in chunks, archive each response and upsert the candles.
+    """Fetch a range in chunks, archive each response and upsert the candles."""
+    return store_chunks(engine, req, client.fetch_range(req), raw_dir)
 
-    Incomplete candles are stored with complete=False and overwritten when a later
-    run fetches the finished candle.
+
+def store_chunks(
+    engine: Engine,
+    req: CandleRequest,
+    chunks: Iterable[tuple[CandleRequest, dict]],
+    raw_dir: Path,
+) -> IngestResult:
+    """Archive each fetched chunk and upsert its candles.
+
+    Kept apart from the fetching so `fxlens update` can fetch windows in parallel and
+    still do every database write from one thread. Incomplete candles are stored with
+    complete=False and overwritten when a later run fetches the finished candle.
     """
     n_requests = 0
     n_candles = 0
-    for chunk, payload in client.fetch_range(req):
+    for chunk, payload in chunks:
         n_requests += 1
         archive(raw_dir, chunk, payload)
         rows = dedupe(parse_candles(payload, req.instrument, req.granularity))

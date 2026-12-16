@@ -104,12 +104,15 @@ def ingest_history(
     now = datetime.now(UTC)
     rows = []
     for day in dates:
-        vintages = {}
-        for as_of in (day, day - timedelta(days=1)):
-            v = client.vintage(d.fred_series_id, as_of, day - LOOKBACK)
-            archive(raw_dir, f"observations/{d.fred_series_id}/{as_of}.json", v)
-            vintages[as_of] = parse_observations(v)
-        values = first_print(vintages[day], vintages[day - timedelta(days=1)], d.value_transform)
+        # One request for the release day and the day before (it halves the FRED calls).
+        before = day - timedelta(days=1)
+        v = client.vintages(d.fred_series_id, before, day, day - LOOKBACK)
+        archive(raw_dir, f"observations/{d.fred_series_id}/{day}.json", v)
+        values = first_print(
+            parse_observations(v, as_of=day),
+            parse_observations(v, as_of=before),
+            d.value_transform,
+        )
         if values is None:
             continue
         rows.append(

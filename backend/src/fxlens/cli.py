@@ -351,7 +351,9 @@ def update() -> None:
         sentiment=finbert_scorer,
     )
     for r in results:
-        typer.echo(f"  {r.step:<10} {'ok    ' if r.ok else 'FAILED'}  {r.message}")
+        status = "ok    " if r.ok else "FAILED"
+        typer.echo(f"  {r.step:<10} {status}  {r.seconds:>6.1f} s  {r.message}")
+    typer.echo(f"  total {sum(r.seconds for r in results):.1f} s")
     if not all(r.ok for r in results):
         raise typer.Exit(1)
 

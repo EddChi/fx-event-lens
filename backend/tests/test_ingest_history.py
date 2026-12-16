@@ -14,7 +14,7 @@ from sqlalchemy import select
 from fxlens.db.models import EventOccurrence
 from fxlens.ingest_history import first_print, ingest_history
 from fxlens.seed import run_seed
-from fxlens.sources.fred import FredClient
+from fxlens.sources.fred import FredClient, parse_observations
 
 BASE = "https://api.stlouisfed.org/fred"
 
@@ -51,6 +51,29 @@ def test_first_print_leaves_actual_empty_over_a_missing_month():
     assert result["previous"] == D("0.30")
 
 
+# ---- parse_observations --------------------------------------------------------------
+
+
+def test_parse_observations_picks_the_vintage_for_a_day():
+    # September revised on 10 Nov, October first published on 10 Nov.
+    payload = {
+        "observations": [
+            {"realtime_start": "2026-11-09", "realtime_end": "2026-11-09",
+             "date": "2026-09-01", "value": "322.0"},
+            {"realtime_start": "2026-11-10", "realtime_end": "9999-12-31",
+             "date": "2026-09-01", "value": "322.1"},
+            {"realtime_start": "2026-11-10", "realtime_end": "9999-12-31",
+             "date": "2026-10-01", "value": "322.966"},
+            {"realtime_start": "2026-11-09", "realtime_end": "9999-12-31",
+             "date": "2026-08-01", "value": "."},
+        ]
+    }  # fmt: skip
+    assert parse_observations(payload, as_of=date(2026, 11, 9)) == obs(("2026-09-01", "322.0"))
+    assert parse_observations(payload, as_of=date(2026, 11, 10)) == obs(
+        ("2026-09-01", "322.1"), ("2026-10-01", "322.966")
+    )
+
+
 # ---- ingest_history ----------------------------------------------------------------
 
 CPI_RELEASES = ["2026-10-15", "2026-11-10", "2026-12-10"]
@@ -73,15 +96,17 @@ def _release_dates(request):
 
 
 def _observations(request):
+    """Mimics ALFRED: each row carries the real-time period in which it was the published value."""
     q = parse_qs(urlparse(request.url).query)
-    assert q["realtime_start"] == q["realtime_end"]
     assert q["api_key"] == ["test-key"]
-    as_of = q["realtime_start"][0]
+    start, end = q["realtime_start"][0], q["realtime_end"][0]
+    assert start < end  # one request covers the day before and the release day
     rows = [
-        {"date": month, "value": value}
+        {"realtime_start": max(published, start), "realtime_end": "9999-12-31",
+         "date": month, "value": value}
         for month, (published, value) in LEVELS.items()
-        if published <= as_of
-    ]
+        if published <= end
+    ]  # fmt: skip
     return (200, {}, _json({"observations": rows}))
 
 
@@ -100,6 +125,8 @@ def test_ingest_history_stores_first_print_and_is_idempotent(engine, seeds_dir, 
     r2 = ingest_history(engine, client, "US_CPI", date(2026, 10, 1), date(2026, 12, 14), tmp_path)
 
     assert r1.release_dates == 3
+    observation_calls = [c for c in responses.calls if "series/observations" in c.request.url]
+    assert len(observation_calls) == 6  # one per release date, two runs
     assert r1.new_period_releases == 3
     assert r1.rows_for_event == r2.rows_for_event == 3
     with engine.connect() as conn:
