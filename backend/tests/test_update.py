@@ -81,8 +81,10 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     oanda = FakeOanda()
     results = run(engine, tmp_path, oanda=oanda)
     assert [(r.step, r.ok) for r in results] == [
-        ("calendar", True), ("news", True), ("history", True), ("prices", True), ("reactions", True)
+        ("calendar", True), ("news", True), ("history", True), ("prices", True),
+        ("reactions", True), ("sentiment", True),
     ]  # fmt: skip
+    assert results[5].message == "skipped: optional install not present"
     first_fetches = oanda.requests
     assert first_fetches > 30  # past FOMC and BoE decisions from the seeds, plus 3 CPI
     assert results[3].message == f"{first_fetches} release window(s) fetched"
@@ -122,7 +124,10 @@ def test_failed_steps_do_not_stop_the_rest(engine, seeds_dir, tmp_path):
     assert status["prices"][0] and status["reactions"][0]
     with engine.connect() as conn:
         summary = conn.scalar(select(IngestRun.summary).where(IngestRun.command == "update"))
-    assert summary == "calendar FAILED; news FAILED; history FAILED; prices ok; reactions ok"
+    assert (
+        summary
+        == "calendar FAILED; news FAILED; history FAILED; prices ok; reactions ok; sentiment ok"
+    )
 
 
 def test_needs_fetch(engine, tmp_path, seeds_dir):

@@ -26,6 +26,9 @@ const news: NewsItem[] = [
     source: "Wire",
     url: "https://example.com/a",
     category: "forex",
+    region: "UK",
+    sentiment: "negative",
+    sentiment_score: 0.91,
   },
 ];
 const health: Health = {
@@ -70,6 +73,10 @@ describe("This Week", () => {
     );
     const link = await screen.findByRole("link", { name: "Sterling slips before Bank of England" });
     expect(link.getAttribute("href")).toBe("https://example.com/a");
+    const tag = screen.getByText("UK, negative");
+    expect(tag.getAttribute("title")).toBe(
+      "FinBERT: negative (91%). The tone of the headline, not a trade signal.",
+    );
     expect(await screen.findByText("Calendar fetched Mon 14 Dec 13:14.")).toBeTruthy();
   });
 

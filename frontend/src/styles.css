@@ -121,6 +121,29 @@ table.events td:nth-child(6) {
   color: #59636e;
 }
 
+.tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+
+.tag-positive {
+  background: #dafbe1;
+  color: #116329;
+}
+
+.tag-negative {
+  background: #fde2e1;
+  color: #b42318;
+}
+
+.tag-neutral {
+  background: #eaeef2;
+  color: #59636e;
+}
+
 .news-list {
   list-style: none;
   margin: 0;

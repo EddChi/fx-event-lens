@@ -32,11 +32,13 @@ from fxlens.db.models import (
     EventDefinition,
     EventOccurrence,
     NewsItem,
+    NewsSentiment,
     ReactionMetric,
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
-from fxlens.domain.news_filter import mentions
+from fxlens.domain.news_filter import mentions, region
+from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.upcoming import upcoming_events
 
@@ -210,13 +212,17 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         """Headlines from the last `hours`, newest first. `ccy` keeps headlines whose text
         mentions that currency (keyword match, see domain/news_filter.py)."""
         currencies = _csv(ccy)
-        rows = conn.scalars(
-            select(NewsItem)
+        rows = conn.execute(
+            select(NewsItem, NewsSentiment.label, NewsSentiment.score)
+            .outerjoin(
+                NewsSentiment,
+                and_(NewsSentiment.news_id == NewsItem.id, NewsSentiment.model == SENTIMENT_MODEL),
+            )
             .where(NewsItem.published_at_utc >= now - timedelta(hours=hours))
             .order_by(NewsItem.published_at_utc.desc(), NewsItem.id)
         )
         out = []
-        for n in rows:
+        for n, label, score in rows:
             body = f"{n.headline} {n.summary or ''}"
             if currencies and not any(mentions(body, c) for c in currencies):
                 continue
@@ -229,6 +235,9 @@ def create_app(engine: Engine | None = None) -> FastAPI:
                     source=n.source,
                     url=n.url,
                     category=n.category,
+                    region=region(n.headline),
+                    sentiment=label,
+                    sentiment_score=_num(score),
                 )
             )
             if len(out) >= limit:

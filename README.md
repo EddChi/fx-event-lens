@@ -87,6 +87,7 @@ fxlens compute reactions --event US_CPI       # pip moves after each past releas
 fxlens update                                 # everything above that is due, in order
 fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
 fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)
+fxlens compute sentiment                      # tag headlines with FinBERT (optional install, see below)
 fxlens --help                                 # everything else
 ```
 
@@ -127,6 +128,20 @@ fxlens alerts check --dry-run
 ```
 
 Alerts only go out while the PC is on and awake. The log is in `data\logs\alerts-YYYY-MM.log`.
+
+## Headline sentiment (optional)
+
+The headlines on This Week can be tagged positive, negative or neutral by FinBERT, a model trained on financial text, together with whether each one is about the US or the UK. The tag describes the headline's tone. It is not a prediction for GBP/USD: good US news often pushes GBP/USD down.
+
+It needs a larger install (PyTorch is a few hundred MB, and the model downloads about 440 MB on first use):
+
+```bash
+cd backend
+pip install -e ".[sentiment]"
+fxlens compute sentiment
+```
+
+After that, `fxlens update` tags new headlines on every run. Without the install, update reports the step as skipped.
 
 ## Data sources
 

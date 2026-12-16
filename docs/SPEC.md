@@ -35,7 +35,7 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
 
 ### Later (v2+ backlog)
 - More pairs, plus a "surprise vs consensus" analysis once enough forecast history exists (section 4.3)
-- Headline sentiment scoring (reuse the IMDb/DistilBERT work)
+- Headline sentiment scoring (reuse the IMDb/DistilBERT work). Started 16 Dec 2026 with FinBERT, see section 14.
 - Alerts (for example Telegram/email 15 min before a high-impact event). Started 15 Dec 2026, see section 13.
 - Overlay of the user's own trades from an exported Coinbase CSV
 
@@ -312,6 +312,8 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it.
 7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
 
+8. Headline sentiment model: FinBERT (`ProsusAI/finbert`), chosen on 16 Dec 2026 over the IMDb DistilBERT model, which was trained on film reviews and would misread finance wording such as "cut", "hike" or "fall". A DistilBERT fine-tuned on financial text can be compared later.
+
 ---
 
 ## 13. v2: alerts before high-impact releases
@@ -326,3 +328,17 @@ The first v2 item, started 15 Dec 2026 after v1 was finished.
 - **Running it:** `scripts/schedule-alerts.ps1` registers a Task Scheduler task that starts `scripts/run-alerts.ps1` at log on. That script waits for Docker (up to 10 minutes), then runs `fxlens alerts watch`, logging to `data/logs/alerts-YYYY-MM.log`. Alerts only go out while the PC is on, awake and logged in.
 - **Keys:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`. The token is part of every Bot API URL, so error messages only carry Telegram's own description, never the URL.
 - **Limits:** times come from Forex Factory and can move; a time changed after the last snapshot is only picked up at the next refresh. If Telegram cannot be reached until after the release, that alert is skipped.
+
+---
+
+## 14. v2: headline sentiment
+
+Started 16 Dec 2026.
+
+- **What:** each stored headline gets a label (positive, negative or neutral) and the model's probability for it, from FinBERT, a BERT model fine-tuned on the Financial PhraseBank. Only the headline is scored, not the summary.
+- **Tone, not direction.** The label describes the headline, not its effect on GBP/USD: a positive US headline often strengthens the dollar, so GBP/USD falls. To make that readable, the API also says which economy a headline is about (US, UK, US and UK, or none), from the same keyword lists used to filter news. This Week shows both as a small tag, for example "UK, negative". It is not a trade signal (section 1 non-goals).
+- **Storage:** `news_sentiment` (news_id, model, label, score, computed_at), one row per headline and model, so headlines stay insert-once and another model can be added and compared later.
+- **Commands:** `fxlens compute sentiment` scores headlines that have no label yet (`--rescore` does all of them). `fxlens update` runs the same step last, and reports it as skipped, not failed, when the optional install is missing.
+- **Optional install:** `pip install -e ".[sentiment]"` adds PyTorch and transformers (a few hundred MB). The model weights (about 440 MB) are downloaded on first use into the Hugging Face cache, outside the repo. The normal install and CI do not need them; tests use a stand-in scorer.
+- **Licence:** FinBERT's weights are CC BY-NC-SA 4.0, non-commercial. Fine for this personal project; they are never committed or redistributed here.
+- **Limits:** FinBERT was trained on sentences from financial reports and news, not on forex headlines specifically, and has not been checked against hand labels here yet. Treat the tags as a rough guide.

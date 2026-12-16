@@ -96,7 +96,7 @@ function NewsList({ items }: { items: NewsItem[] }) {
       {items.map((n) => (
         <li key={n.id}>
           <span className="muted">
-            {ukTime(n.published_at_utc)} {n.source}
+            {ukTime(n.published_at_utc)} {n.source} <SentimentTag item={n} />
           </span>
           {n.url ? (
             <a href={n.url} target="_blank" rel="noreferrer">
@@ -108,6 +108,20 @@ function NewsList({ items }: { items: NewsItem[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function SentimentTag({ item }: { item: NewsItem }) {
+  if (!item.sentiment) return null;
+  const text = item.region ? `${item.region}, ${item.sentiment}` : item.sentiment;
+  const pct = item.sentiment_score === null ? "" : ` (${Math.round(item.sentiment_score * 100)}%)`;
+  return (
+    <span
+      className={`tag tag-${item.sentiment}`}
+      title={`FinBERT: ${item.sentiment}${pct}. The tone of the headline, not a trade signal.`}
+    >
+      {text}
+    </span>
   );
 }
 

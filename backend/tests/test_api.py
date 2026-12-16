@@ -165,6 +165,17 @@ def test_news(client):
     assert [n["id"] for n in client.get("/api/news", params={"ccy": "USD"}).json()] == ["2"]
     week = client.get("/api/news", params={"ccy": "GBP", "hours": 48}).json()
     assert [n["id"] for n in week] == ["1", "4"]
+    assert [n["region"] for n in all_news] == ["UK", "US", None]
+    assert all(n["sentiment"] is None and n["sentiment_score"] is None for n in all_news)
+
+
+def test_news_sentiment(client, engine):
+    from fxlens.sentiment import compute_sentiment
+
+    labels = {"Sterling slips before Bank of England": ("negative", 0.91)}
+    compute_sentiment(engine, lambda texts: [labels.get(t, ("neutral", 0.6)) for t in texts], NOW)
+    first = client.get("/api/news").json()[0]
+    assert (first["sentiment"], first["sentiment_score"]) == ("negative", 0.91)
 
 
 def test_health(client):
