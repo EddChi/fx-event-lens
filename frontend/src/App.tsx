@@ -2,6 +2,7 @@ import { Link, Route, Routes } from "react-router";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
 import EventHistory from "./pages/EventHistory";
 import ThisWeek from "./pages/ThisWeek";
+import { PairSwitch } from "./pair";
 
 export default function App() {
   return (
@@ -10,7 +11,7 @@ export default function App() {
         <Link to="/" className="brand">
           FX Event Lens
         </Link>
-        <span className="pair">GBP/USD</span>
+        <PairSwitch />
       </header>
       <main>
         <Routes>

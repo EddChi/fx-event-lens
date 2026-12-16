@@ -1,6 +1,6 @@
 import type { Candle } from "./api";
 
-export const PIP = 0.0001; // GBP/USD
+export const PIP = 0.0001; // GBP/USD and EUR/USD
 
 export interface Bar {
   time: number; // Unix seconds, candle start

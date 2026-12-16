@@ -11,7 +11,7 @@ body {
 
 .site-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 1rem;
   padding: 0.75rem 1.5rem;
   background: #1f2328;
@@ -24,8 +24,25 @@ body {
   text-decoration: none;
 }
 
-.pair {
+.site-header .pair-switch {
+  margin-top: 0;
+  border-color: #57606a;
+}
+
+.site-header .pair-switch button {
+  padding: 0.15rem 0.6rem;
+  background: transparent;
   color: #9da7b3;
+  font-size: 0.9rem;
+}
+
+.site-header .pair-switch button + button {
+  border-left-color: #57606a;
+}
+
+.site-header .pair-switch button.active {
+  background: #fff;
+  color: #1f2328;
 }
 
 main {

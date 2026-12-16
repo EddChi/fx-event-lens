@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventHistory as History, PastRelease } from "../api";
 import EventHistory from "./EventHistory";
+import { PairProvider, PairSwitch } from "../pair";
 
 vi.mock("../components/CandleChart", () => ({
   default: () => <div data-testid="chart" />,
@@ -51,6 +52,8 @@ const history: History = {
 
 const fetchMock = vi.fn(async (path: string) => {
   if (path.startsWith("/api/events/US_CPI/history")) return json(history);
+  if (path.startsWith("/api/events/UK_BOE/history"))
+    return json({ ...history, code: "UK_BOE", name: "BoE Bank Rate decision", currency: "GBP" });
   const m = path.match(/^\/api\/occurrences\/(\d+)\/window/);
   if (m) {
     const candles =
@@ -68,18 +71,22 @@ function json(body: unknown) {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   fetchMock.mockClear();
 });
 
-function renderPage() {
+function renderPage(code = "US_CPI") {
   vi.stubGlobal("fetch", fetchMock);
   render(
-    <MemoryRouter initialEntries={["/events/US_CPI"]}>
-      <Routes>
-        <Route path="/events/:code" element={<EventHistory />} />
-      </Routes>
-    </MemoryRouter>,
+    <PairProvider>
+      <MemoryRouter initialEntries={[`/events/${code}`]}>
+        <PairSwitch />
+        <Routes>
+          <Route path="/events/:code" element={<EventHistory />} />
+        </Routes>
+      </MemoryRouter>
+    </PairProvider>,
   );
 }
 
@@ -102,6 +109,26 @@ describe("Event History", () => {
     renderPage();
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "16" } });
     await screen.findByText("CPI (headline and core)");
-    expect(fetchMock.mock.calls.some(([p]) => String(p).endsWith("history?limit=16"))).toBe(true);
+    expect(
+      fetchMock.mock.calls.some(([p]) => String(p).endsWith("history?limit=16&pair=GBP_USD")),
+    ).toBe(true);
+  });
+
+  it("switches pair, asks the API for it and remembers the choice", async () => {
+    renderPage();
+    await screen.findByText("CPI (headline and core)");
+    fireEvent.click(screen.getByRole("button", { name: "EUR/USD" }));
+    await screen.findByText(/Moves in pips for EUR\/USD/);
+    const calls = fetchMock.mock.calls.map(([p]) => String(p));
+    expect(calls.some((p) => p.endsWith("history?limit=8&pair=EUR_USD"))).toBe(true);
+    expect(calls.some((p) => p.includes("/window?") && p.endsWith("&pair=EUR_USD"))).toBe(true);
+    expect(window.localStorage.getItem("fxlens.pair")).toBe("EUR_USD");
+  });
+
+  it("explains that EUR/USD does not follow UK events", async () => {
+    window.localStorage.setItem("fxlens.pair", "EUR_USD");
+    renderPage("UK_BOE");
+    expect(await screen.findByText(/EUR\/USD only follows EUR and USD events/)).toBeTruthy();
+    expect(screen.queryByText("Price around each release")).toBeNull();
   });
 });

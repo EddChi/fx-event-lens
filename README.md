@@ -1,6 +1,6 @@
 # FX Event Lens
 
-A local tool for a discretionary GBP/USD trader. It shows the week's high-impact USD and GBP economic events and headlines, and charts how GBP/USD moved in the minutes around past releases of the same event.
+A local tool for a discretionary GBP/USD trader, with EUR/USD as a second pair (switch at the top of every page). It shows the week's high-impact USD and GBP economic events and headlines, and charts how GBP/USD moved in the minutes around past releases of the same event.
 
 It reads and analyses data only. It does not place trades or give signals.
 
