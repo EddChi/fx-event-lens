@@ -349,7 +349,7 @@ Started 16 Dec 2026.
 
 ## 15. v2: EUR/USD as a second pair
 
-Started 16 Dec 2026. Delivered as two PRs: (1) backend, (2) a pair switch in the frontend.
+Started 16 Dec 2026. Delivered as one PR: backend and a pair switch in the frontend.
 
 - **Pairs:** listed in `backend/src/fxlens/pairs.py` with the currencies each one follows: GBP/USD follows USD and GBP events, EUR/USD follows USD and EUR events. There are no EUR events yet, so EUR/USD follows the US events only, not the BoE or other UK releases. Both pairs use a pip of 0.0001.
 - **Update:** `fxlens update` fetches price windows and computes reactions for every pair, each for the events in its currencies. The reactions line in the output lists each pair separately. This adds about 115 windows to the first load.
