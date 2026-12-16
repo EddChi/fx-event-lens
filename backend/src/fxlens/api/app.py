@@ -38,11 +38,21 @@ from fxlens.db.models import (
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
 from fxlens.domain.news_filter import mentions, region
+from fxlens.pairs import DEFAULT_PAIR, PAIRS
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.upcoming import upcoming_events
 
-INSTRUMENT = "GBP_USD"
+PairQuery = Annotated[
+    str, Query(description=f"Currency pair: {', '.join(PAIRS)}. Default {DEFAULT_PAIR}.")
+]
+
+
+def _pair(value: str) -> str:
+    pair = value.upper()
+    if pair not in PAIRS:
+        raise HTTPException(422, f"pair must be one of {sorted(PAIRS)}")
+    return pair
 
 
 def _utc(value: datetime) -> datetime:
@@ -70,7 +80,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
 
     app = FastAPI(
         title="FX Event Lens",
-        description="GBP/USD price reactions around economic releases. Read-only.",
+        description="GBP/USD and EUR/USD price reactions around economic releases. Read-only.",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -98,9 +108,15 @@ def create_app(engine: Engine | None = None) -> FastAPI:
 
     @app.get("/api/events/{code}/history", response_model=EventHistory)
     def history(
-        code: str, conn: Conn, now: Now, limit: Annotated[int, Query(ge=1, le=100)] = 8
+        code: str,
+        conn: Conn,
+        now: Now,
+        limit: Annotated[int, Query(ge=1, le=100)] = 8,
+        pair: PairQuery = DEFAULT_PAIR,
     ) -> EventHistory:
-        """The latest past releases of an event, newest first, with reaction metrics."""
+        """The latest past releases of an event, newest first, with reaction metrics for
+        `pair`. Metrics are null for an event outside the pair's currencies."""
+        pair = _pair(pair)
         d = conn.get(EventDefinition, code)
         if d is None:
             raise HTTPException(404, f"Unknown event code {code!r}")
@@ -110,7 +126,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
                 ReactionMetric,
                 and_(
                     ReactionMetric.occurrence_id == EventOccurrence.id,
-                    ReactionMetric.instrument == INSTRUMENT,
+                    ReactionMetric.instrument == pair,
                 ),
             )
             .where(and_(EventOccurrence.event_code == code, EventOccurrence.release_at_utc <= now))
@@ -156,9 +172,11 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         before: Annotated[int, Query(ge=0, le=24 * 60, description="Minutes")] = 30,
         after: Annotated[int, Query(ge=1, le=24 * 60, description="Minutes")] = 120,
         gran: Annotated[str, Query(description="S5, M1 or M5")] = "M1",
+        pair: PairQuery = DEFAULT_PAIR,
     ) -> Window:
-        """Stored candles around one release, for the chart. Nothing is fetched here: if
-        the list is empty, run `fxlens ingest prices` for that event first."""
+        """Stored candles of `pair` around one release, for the chart. Nothing is fetched
+        here: if the list is empty, run `fxlens update` (or `fxlens ingest prices`) first."""
+        pair = _pair(pair)
         if gran not in GRANULARITY_SECONDS:
             raise HTTPException(422, f"gran must be one of {sorted(GRANULARITY_SECONDS)}")
         occ = conn.get(EventOccurrence, occurrence_id)
@@ -169,7 +187,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             select(Candle)
             .where(
                 and_(
-                    Candle.instrument == INSTRUMENT,
+                    Candle.instrument == pair,
                     Candle.granularity == gran,
                     Candle.ts_utc >= t0 - timedelta(minutes=before),
                     Candle.ts_utc < t0 + timedelta(minutes=after),
@@ -181,7 +199,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             occurrence_id=occ.id,
             event_code=occ.event_code,
             release_at_utc=t0,
-            instrument=INSTRUMENT,
+            instrument=pair,
             granularity=gran,
             candles=[
                 CandleOut(

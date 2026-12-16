@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-PIP = Decimal("0.0001")  # GBP/USD
+PIP = Decimal("0.0001")  # GBP/USD and EUR/USD
 HORIZONS = (1, 5, 15, 60)
 MAX_GAP = timedelta(minutes=5)
 ONE_MIN = timedelta(minutes=1)

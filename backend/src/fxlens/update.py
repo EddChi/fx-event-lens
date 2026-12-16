@@ -4,8 +4,9 @@
 2. news: latest Finnhub forex and general headlines
 3. history: FRED releases for every US event that has a FRED series, from 40 days
    before the newest stored release (or from 2025 for an event with none yet)
-4. prices: M1 candles around past releases that have none stored yet
-5. reactions: recompute metrics for every event with releases
+4. prices: M1 candles around past releases that have none stored yet, for each pair
+   in fxlens/pairs.py and the events in its currencies
+5. reactions: recompute metrics for every event with releases, for each pair
 6. sentiment: label new headlines with FinBERT, only if the optional install is there
 
 A step that fails (no key, vendor down, rate limited) is reported and the next step
@@ -31,13 +32,13 @@ from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_prices import event_windows, store_chunks
+from fxlens.pairs import PAIRS
 from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
 from fxlens.sources.finnhub import FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import CandleRequest, OandaClient
 
-INSTRUMENT = "GBP_USD"
 GRANULARITY = "M1"
 HISTORY_START = date(2025, 1, 1)  # first fetch of an event goes back to here
 HISTORY_OVERLAP = timedelta(days=40)  # later fetches start this long before the newest release
@@ -88,12 +89,20 @@ def needs_fetch(engine: Engine, req: CandleRequest) -> bool:
     return first - req.start > EDGE_GAP or req.end - timedelta(minutes=1) - last > EDGE_GAP
 
 
-def _event_codes(engine: Engine, fred_only: bool = False) -> list[str]:
+def _event_codes(engine: Engine, fred_only: bool = False, pair: str | None = None) -> list[str]:
+    """Events with stored releases (or with a FRED series), optionally only those in the
+    currencies of `pair`."""
     with engine.connect() as conn:
         if fred_only:
             stmt = select(EventDefinition.code).where(EventDefinition.fred_series_id.is_not(None))
         else:
-            stmt = select(EventOccurrence.event_code).distinct()
+            stmt = (
+                select(EventOccurrence.event_code)
+                .join(EventDefinition, EventDefinition.code == EventOccurrence.event_code)
+                .distinct()
+            )
+            if pair is not None:
+                stmt = stmt.where(EventDefinition.currency.in_(PAIRS[pair]))
         return sorted(conn.scalars(stmt))
 
 
@@ -182,8 +191,9 @@ def run_update(
         # retries, does not stop the others.
         todo = [
             (code, req)
-            for code in _event_codes(engine)
-            for req in event_windows(engine, code, INSTRUMENT, GRANULARITY, BEFORE, AFTER, now)
+            for pair in PAIRS
+            for code in _event_codes(engine, pair=pair)
+            for req in event_windows(engine, code, pair, GRANULARITY, BEFORE, AFTER, now)
             if needs_fetch(engine, req)
         ]
         fetched, errors = 0, []
@@ -196,7 +206,7 @@ def run_update(
                     store_chunks(engine, req, job.result(), raw_dir)
                     fetched += 1
                 except requests.RequestException as err:
-                    errors.append(f"{code} {req.start:%Y-%m-%d}: {err}")
+                    errors.append(f"{req.instrument} {code} {req.start:%Y-%m-%d}: {err}")
         message = f"{fetched} release window(s) fetched"
         if errors:
             errors.sort()
@@ -206,12 +216,16 @@ def run_update(
             done("prices", "ingest prices", message)
 
     # 5. reactions
-    parts = []
-    for code in _event_codes(engine):
-        computed = [r for r in compute_reactions(engine, code, INSTRUMENT, now) if r.reaction]
-        if computed:
-            parts.append(f"{code} {len(computed)}")
-    done("reactions", "compute reactions", ", ".join(parts) or "nothing to compute")
+    per_pair = []
+    for pair in PAIRS:
+        parts = []
+        for code in _event_codes(engine, pair=pair):
+            computed = [r for r in compute_reactions(engine, code, pair, now) if r.reaction]
+            if computed:
+                parts.append(f"{code} {len(computed)}")
+        if parts:
+            per_pair.append(f"{pair}: " + ", ".join(parts))
+    done("reactions", "compute reactions", "; ".join(per_pair) or "nothing to compute")
 
     # 6. sentiment (optional install, so a missing model is a skip, not a failure)
     try:
