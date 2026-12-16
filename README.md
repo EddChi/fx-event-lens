@@ -57,7 +57,7 @@ python -m pytest
 fxlens update
 ```
 
-The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes around 10 minutes. You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
+The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes 2 to 3 minutes (most of it is FRED, which allows about 2 requests a second). You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
 
 4. Run the app. The API and the frontend run in two terminals:
 
