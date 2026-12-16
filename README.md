@@ -70,7 +70,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The frontend forwards `/api` requests to the API on port 8000. Frontend checks: `npm test`, `npm run build` and `npm run format:check`.
+Then open http://localhost:5173. The frontend forwards `/api` requests to the API on port 8000. Frontend checks: `npm test`, `npm run lint`, `npm run build` and `npm run format:check`.
 
 ## Commands
 

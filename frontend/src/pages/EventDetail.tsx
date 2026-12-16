@@ -1,13 +1,20 @@
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import type { EventHistory, Metrics, PastRelease, Window } from "../api";
+import type { EventHistory, PastRelease, Window } from "../api";
 import CandleChart from "../components/CandleChart";
-import { baseline, formatPips, toBars } from "../chartData";
+import DataState from "../components/DataState";
+import MetricsTable from "../components/MetricsTable";
+import OutsidePair from "../components/OutsidePair";
+import Panel from "../components/Panel";
+import SegmentedControl from "../components/SegmentedControl";
+import { baseline, toBars } from "../chartData";
+import { pairFollows, pairLabel, usePair } from "../pair";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
-import { pairFollows, pairLabel, usePair } from "../pair";
+import styles from "./EventDetail.module.css";
 
 const GRANULARITIES = ["S5", "M1", "M5"] as const;
+type Granularity = (typeof GRANULARITIES)[number];
 
 /** /events/:code/latest sends you to the newest past release of an event. */
 export function LatestRelease() {
@@ -16,16 +23,21 @@ export function LatestRelease() {
   const history = useApi<EventHistory>(
     `/api/events/${encodeURIComponent(code)}/history?limit=1&pair=${pair}`,
   );
-  if (history.state === "loading") return <p>Loading...</p>;
-  if (history.state === "error") return <p className="error">{history.message}</p>;
-  const latest = history.data.releases[0];
-  if (!latest) return <p>No past releases of {code} yet.</p>;
-  return <Navigate to={`/occurrences/${latest.occurrence_id}`} replace />;
+  return (
+    <DataState
+      result={history}
+      what="the latest release"
+      isEmpty={(h) => h.releases.length === 0}
+      empty={<p>No past releases of {code} yet.</p>}
+    >
+      {(h) => <Navigate to={`/occurrences/${h.releases[0].occurrence_id}`} replace />}
+    </DataState>
+  );
 }
 
 export default function EventDetail() {
   const { id = "" } = useParams();
-  const [gran, setGran] = useState<string>("M1");
+  const [gran, setGran] = useState<Granularity>("M1");
   const { pair } = usePair();
   const win = useApi<Window>(
     `/api/occurrences/${encodeURIComponent(id)}/window?gran=${gran}&pair=${pair}`,
@@ -34,141 +46,113 @@ export default function EventDetail() {
   const history = useApi<EventHistory>(
     code ? `/api/events/${encodeURIComponent(code)}/history?limit=100&pair=${pair}` : null,
   );
-
-  if (win.state === "loading") return <p>Loading...</p>;
-  if (win.state === "error") return <p className="error">{win.message}</p>;
-
-  const w = win.data;
-  const release =
-    history.state === "ready"
-      ? history.data.releases.find((r) => r.occurrence_id === w.occurrence_id)
-      : undefined;
-  const bars = toBars(w.candles);
   const outside = history.state === "ready" && !pairFollows(pair, history.data.currency);
-  const b = baseline(w.candles, w.release_at_utc, w.granularity);
+  const release =
+    history.state === "ready" && win.state === "ready"
+      ? history.data.releases.find((r) => r.occurrence_id === win.data.occurrence_id)
+      : undefined;
+  const title = history.state === "ready" ? history.data.name : (code ?? "Release");
 
   return (
-    <div className="detail">
-      <section className="panel">
-        <h1>{history.state === "ready" ? history.data.name : w.event_code}</h1>
-        <p className="small">
-          <Link to={`/events/${w.event_code}`}>All releases of this event</Link>
-        </p>
-        <p className="muted">
-          {ukDateTime(w.release_at_utc)} UK time, {pairLabel(w.instrument)} mid prices
-        </p>
-        <div className="toggle" role="group" aria-label="Candle size">
-          {GRANULARITIES.map((g) => (
-            <button
-              key={g}
-              type="button"
-              className={g === gran ? "active" : ""}
-              aria-pressed={g === gran}
-              onClick={() => setGran(g)}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
-        {bars.length === 0 && outside ? (
-          <p>
-            {pairLabel(pair)} only follows {pair.split("_").join(" and ")} events. Switch to GBP/USD
-            at the top to see this one.
-          </p>
-        ) : bars.length === 0 ? (
-          <p>
-            No {gran} candles stored for this release. Run{" "}
-            <code>
-              fxlens ingest prices --event {w.event_code}
-              {pair === "GBP_USD" ? "" : ` --instrument ${pair}`}
-              {gran === "M1" ? "" : ` --granularity ${gran}`}
-            </code>
-            .
-          </p>
-        ) : (
-          <CandleChart
-            bars={bars}
-            releaseTime={Date.parse(w.release_at_utc) / 1000}
-            baseline={b}
-            showSeconds={gran === "S5"}
+    <div className={styles.layout}>
+      <Panel
+        title={title}
+        level={1}
+        description={
+          win.state === "ready" ? (
+            <>
+              {ukDateTime(win.data.release_at_utc)} UK time, {pairLabel(pair)} mid prices.{" "}
+              <Link to={`/events/${win.data.event_code}`}>All releases of this event</Link>
+            </>
+          ) : null
+        }
+        actions={
+          <SegmentedControl
+            label="Candle size"
+            options={GRANULARITIES}
+            value={gran}
+            onChange={setGran}
           />
-        )}
+        }
+      >
+        <DataState
+          result={win}
+          what="prices"
+          skeletonRows={10}
+          isEmpty={(w) => w.candles.length === 0}
+          empty={
+            outside ? (
+              <OutsidePair pair={pair} />
+            ) : (
+              <p>
+                No {gran} candles stored for this release. Run{" "}
+                <code>
+                  fxlens ingest prices --event {code}
+                  {pair === "GBP_USD" ? "" : ` --instrument ${pair}`}
+                  {gran === "M1" ? "" : ` --granularity ${gran}`}
+                </code>
+                .
+              </p>
+            )
+          }
+        >
+          {(w) => (
+            <CandleChart
+              bars={toBars(w.candles)}
+              releaseTime={Date.parse(w.release_at_utc) / 1000}
+              baseline={baseline(w.candles, w.release_at_utc, w.granularity)}
+              showSeconds={gran === "S5"}
+              label={`${pairLabel(pair)} ${gran} candles around the release at ${ukDateTime(w.release_at_utc)} UK time`}
+            />
+          )}
+        </DataState>
         <p className="muted small">
           Candles are stamped with their start time. B is the close of the minute before the
           release.
         </p>
-      </section>
-      <aside className="panel">
-        <h2>Reaction (pips)</h2>
+      </Panel>
+      <Panel as="aside" title="Reaction (pips)">
         {outside ? (
-          <p className="muted">Not computed for {pairLabel(pair)}.</p>
-        ) : release ? (
-          <ReleasePanel release={release} />
+          <OutsidePair pair={pair} />
         ) : (
-          <p className="muted">Loading...</p>
+          <DataState
+            result={history}
+            what="the reaction"
+            isEmpty={() => release === undefined}
+            empty={<p>This release is not in the event's history.</p>}
+          >
+            {() => <ReleasePanel release={release!} />}
+          </DataState>
         )}
-      </aside>
+      </Panel>
     </div>
   );
 }
 
 function ReleasePanel({ release }: { release: PastRelease }) {
   return (
-    <>
+    <div className={styles.release}>
       {release.metrics ? (
         <MetricsTable metrics={release.metrics} />
       ) : (
         <p>
-          Not computed yet. Run <code>fxlens compute reactions</code> for this event.
+          Not computed yet. Run <code>fxlens update</code>.
         </p>
       )}
-      {(release.actual !== null || release.previous !== null) && (
-        <dl className="values">
-          <dt>Actual</dt>
-          <dd>{release.actual ?? "-"}</dd>
-          <dt>Previous</dt>
-          <dd>{release.previous ?? "-"}</dd>
-          <dt>Unit</dt>
-          <dd>{release.unit ?? "-"}</dd>
-        </dl>
-      )}
-    </>
-  );
-}
-
-const ROWS: [keyof Metrics, string][] = [
-  ["pips_t1", "After 1 min"],
-  ["pips_t5", "After 5 min"],
-  ["pips_t15", "After 15 min"],
-  ["pips_t60", "After 60 min"],
-  ["max_up_60", "Highest in 60 min"],
-  ["max_down_60", "Lowest in 60 min"],
-  ["range_60", "Range in 60 min"],
-];
-
-function MetricsTable({ metrics }: { metrics: Metrics }) {
-  return (
-    <>
-      <table className="metrics">
-        <tbody>
-          {ROWS.map(([key, label]) => {
-            const value = metrics[key] as number | null;
-            const text =
-              key === "range_60" && value !== null ? value.toFixed(1) : formatPips(value);
-            return (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                <td className="num">{text}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {metrics.null_reason && <p className="muted small">Missing: {metrics.null_reason}</p>}
       <p className="muted small">
         Highs and lows are quoted extremes, often one wick in the release minute, not prices you
         could have traded at.
       </p>
-    </>
+      {(release.actual !== null || release.previous !== null) && (
+        <dl className={styles.values}>
+          <dt>Actual</dt>
+          <dd className="num">{release.actual ?? "-"}</dd>
+          <dt>Previous</dt>
+          <dd className="num">{release.previous ?? "-"}</dd>
+          <dt>Unit</dt>
+          <dd>{release.unit ?? "-"}</dd>
+        </dl>
+      )}
+    </div>
   );
 }

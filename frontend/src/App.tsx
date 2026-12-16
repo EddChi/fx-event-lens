@@ -1,33 +1,29 @@
-import { Link, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
+import AppHeader from "./components/AppHeader";
+import Footer from "./components/Footer";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
 import EventHistory from "./pages/EventHistory";
+import NotFound from "./pages/NotFound";
 import ThisWeek from "./pages/ThisWeek";
-import { PairSwitch } from "./pair";
+import styles from "./App.module.css";
 
 export default function App() {
   return (
     <>
-      <header className="site-header">
-        <Link to="/" className="brand">
-          FX Event Lens
-        </Link>
-        <PairSwitch />
-      </header>
-      <main>
+      <a href="#main" className={styles.skip}>
+        Skip to content
+      </a>
+      <AppHeader />
+      <main id="main" tabIndex={-1} className={styles.main}>
         <Routes>
           <Route path="/" element={<ThisWeek />} />
           <Route path="/occurrences/:id" element={<EventDetail />} />
           <Route path="/events/:code" element={<EventHistory />} />
           <Route path="/events/:code/latest" element={<LatestRelease />} />
-          <Route path="*" element={<p>Page not found.</p>} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <footer className="site-footer">
-        Charts by TradingView Lightweight Charts&trade;, copyright (c) 2025 TradingView, Inc.{" "}
-        <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
-          tradingview.com
-        </a>
-      </footer>
+      <Footer />
     </>
   );
 }

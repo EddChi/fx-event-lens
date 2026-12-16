@@ -1,0 +1,65 @@
+/* Design tokens: every colour, size and font the UI uses is defined here once.
+ * Text colours are checked against --color-bg, --color-surface and --color-surface-2
+ * for WCAG AA (4.5:1 for text, 3:1 for control outlines). */
+:root {
+  color-scheme: dark;
+
+  /* Neutrals */
+  --color-bg: #0d1117;
+  --color-surface: #161b22;
+  --color-surface-2: #1f2630;
+  --color-border: #30363d; /* decoration only: dividers and panel edges */
+  --color-border-strong: #6e7681; /* outlines of controls, 3:1 or more */
+  --color-text: #e6edf3;
+  --color-text-muted: #9ba3ad;
+  --color-text-on-accent: #0d1117;
+
+  /* The one accent: links, focus, the selected option */
+  --color-accent: #58a6ff;
+
+  /* Meaning. Always paired with a word, sign or shape, never colour alone. */
+  --color-up: #3fb950;
+  --color-up-bg: #16301d;
+  --color-down: #ff7b72;
+  --color-down-bg: #3d1d1f;
+  --color-neutral-bg: #262c36;
+  --color-impact-high: #ff7b72;
+  --color-impact-high-bg: #3d1d1f;
+  --color-impact-medium: #ffa657;
+  --color-impact-medium-bg: #3b2614;
+  --color-impact-low: #e3b341;
+  --color-impact-low-bg: #3a2f12;
+
+  /* Chart (read by CandleChart at run time) */
+  --chart-up: #3fb950;
+  --chart-down: #f85149;
+  --chart-grid: #21262d;
+  --chart-marker: #58a6ff;
+  --chart-baseline: #9ba3ad;
+
+  /* Type: one family, a clear scale, tabular figures for numbers */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --leading: 1.45;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 600;
+
+  /* Spacing: 4/8 px scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius: 4px;
+  --focus-ring: 2px solid var(--color-accent);
+  --content-max: 1440px;
+}

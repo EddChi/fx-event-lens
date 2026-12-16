@@ -357,3 +357,19 @@ Started 16 Dec 2026. Delivered as one PR: backend and a pair switch in the front
 - **Frontend:** a GBP/USD and EUR/USD switch in the header changes every page. This Week lists the high-impact events and headlines of the pair's two currencies (USD and GBP, or USD and EUR); EUR calendar rows have no history link, since no EUR events are tracked yet. The news keyword filter gained EUR words (euro, eurozone, ECB, Lagarde, Bund, German and so on), and the region tag can now say "Eurozone". The choice is kept in the browser (localStorage), so it survives a reload. For an event outside the chosen pair's currencies, Event History and Event Detail say so and point to the other pair instead of showing empty tables.
 - **Unchanged:** alerts quote GBP/USD moves only. News filtering and sentiment do not depend on the pair.
 - **Not included:** ECB decisions and eurozone data (CPI, PMIs). They would need release dates and first-print actuals from a source the tool does not use yet. A possible later step.
+
+---
+
+## 16. v2: UI redesign
+
+Started 16 Dec 2026 from a design brief by the owner: dark, dense and data-first, in the spirit of TradingView.
+
+- **Design tokens:** every colour, size and font is a CSS variable in `frontend/src/styles/tokens.css`. One accent colour (blue) plus neutrals; red, orange and yellow only for impact levels, green and red for up and down. Text colours were checked for WCAG AA against the three background shades.
+- **Meaning never by colour alone:** impact badges show the word and 3, 2 or 1 bars; pip values carry a + or - sign; sentiment tags keep their word; the next event is labelled "Next".
+- **Type and spacing:** the system sans-serif (no font package), tabular figures for numbers, a 12/14/16/20/24 px scale, and a 4/8 px spacing scale.
+- **Structure:** CSS Modules (built into Vite) with small single-purpose components in `frontend/src/components/`. Every data view goes through `DataState`, which shows a skeleton while loading, a message with the command to run when empty, and an error with a "Try again" button.
+- **Responsive:** checked at 375, 768 and 1440 px. Events and headlines sit side by side from 1024 px; below 640 px each event becomes a small card; wide history tables scroll sideways inside a focusable region.
+- **Accessibility:** semantic landmarks and tables (captions, row and column headers), a skip link, keyboard-operable toggle groups with aria-pressed, and a visible 2 px focus ring.
+- **Linting:** oxlint (`npm run lint`, also in CI) with the TypeScript, React, React hooks, jsx-a11y and import rules. ESLint was the first choice, but typescript-eslint does not support TypeScript 7 yet (its peer range ends below 6.1), so oxlint, which has no TypeScript dependency, was used instead. Two rules are off: jsx-a11y prefer-tag-over-role (ARIA roles such as group and status on a div are the standard pattern here) and import no-unassigned-import (the global stylesheet import).
+- **No sample-data mode:** the pages always read the real API. Sample data lives in the tests, and screenshots were taken against a throwaway database filled with made-up prices.
+

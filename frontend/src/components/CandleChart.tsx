@@ -8,6 +8,13 @@ import {
 import { useEffect, useRef } from "react";
 import type { Bar } from "../chartData";
 import { ukClockFromUnix } from "../time";
+import styles from "./CandleChart.module.css";
+
+/** A colour from tokens.css, so the chart follows the same palette as the page. */
+function token(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
 
 interface Props {
   bars: Bar[];
@@ -15,6 +22,7 @@ interface Props {
   baseline: number | null;
   showSeconds: boolean;
   height?: number;
+  label: string; // what the chart shows, for screen readers
 }
 
 /** Candlestick chart in UK time with a release marker and a baseline line.
@@ -25,21 +33,33 @@ export default function CandleChart({
   baseline,
   showSeconds,
   height = 420,
+  label,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = container.current;
     if (!el) return;
+    const up = token("--chart-up", "#3fb950");
+    const down = token("--chart-down", "#f85149");
+    const grid = token("--chart-grid", "#21262d");
     const chart = createChart(el, {
       height,
       autoSize: true,
-      layout: { attributionLogo: true },
+      layout: {
+        attributionLogo: true,
+        background: { color: token("--color-surface", "#161b22") },
+        textColor: token("--color-text-muted", "#9ba3ad"),
+        fontFamily: token("--font-sans", "system-ui"),
+      },
+      grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+      rightPriceScale: { borderColor: token("--color-border", "#30363d") },
       localization: {
         timeFormatter: (t: number) => ukClockFromUnix(t, showSeconds),
         priceFormatter: (p: number) => p.toFixed(5),
       },
       timeScale: {
+        borderColor: token("--color-border", "#30363d"),
         // Keep the whole window in view, also after the page is resized.
         fixLeftEdge: true,
         fixRightEdge: true,
@@ -50,10 +70,10 @@ export default function CandleChart({
       },
     });
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: "#1a7f37",
-      downColor: "#cf222e",
-      wickUpColor: "#1a7f37",
-      wickDownColor: "#cf222e",
+      upColor: up,
+      downColor: down,
+      wickUpColor: up,
+      wickDownColor: down,
       borderVisible: false,
       priceFormat: { type: "price", precision: 5, minMove: 0.00001 },
     });
@@ -65,7 +85,7 @@ export default function CandleChart({
           time: releaseBar.time as UTCTimestamp,
           position: "aboveBar",
           shape: "arrowDown",
-          color: "#0969da",
+          color: token("--chart-marker", "#58a6ff"),
           text: height >= 300 ? "Release" : "",
         },
       ]);
@@ -73,7 +93,7 @@ export default function CandleChart({
     if (baseline !== null) {
       series.createPriceLine({
         price: baseline,
-        color: "#59636e",
+        color: token("--chart-baseline", "#9ba3ad"),
         lineStyle: LineStyle.Dotted,
         lineWidth: 1,
         title: "B",
@@ -83,5 +103,13 @@ export default function CandleChart({
     return () => chart.remove();
   }, [bars, releaseTime, baseline, showSeconds, height]);
 
-  return <div ref={container} className="chart" />;
+  return (
+    <div
+      ref={container}
+      className={styles.chart}
+      role="img"
+      aria-label={label}
+      style={{ height }}
+    />
+  );
 }

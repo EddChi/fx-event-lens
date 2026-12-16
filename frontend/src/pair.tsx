@@ -53,23 +53,3 @@ export function PairProvider({ children }: { children: ReactNode }) {
 export function usePair(): PairState {
   return useContext(PairContext);
 }
-
-/** The header switch. */
-export function PairSwitch() {
-  const { pair, setPair } = usePair();
-  return (
-    <div className="toggle pair-switch" role="group" aria-label="Currency pair">
-      {PAIRS.map((p) => (
-        <button
-          key={p}
-          type="button"
-          className={p === pair ? "active" : ""}
-          aria-pressed={p === pair}
-          onClick={() => setPair(p)}
-        >
-          {pairLabel(p)}
-        </button>
-      ))}
-    </div>
-  );
-}
