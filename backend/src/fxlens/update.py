@@ -6,6 +6,7 @@
    before the newest stored release (or from 2025 for an event with none yet)
 4. prices: M1 candles around past releases that have none stored yet
 5. reactions: recompute metrics for every event with releases
+6. sentiment: label new headlines with FinBERT, only if the optional install is there
 
 A step that fails (no key, vendor down, rate limited) is reported and the next step
 still runs. Each step that works is logged in ingest_runs under its own command name,
@@ -28,6 +29,7 @@ from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
 from fxlens.sources.finnhub import FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.fred import FredClient
@@ -106,6 +108,7 @@ def run_update(
     finnhub: FinnhubClient | None,
     fred: FredClient | None,
     oanda: OandaClient | None,
+    sentiment: Callable[[], Scorer] | None = None,
 ) -> list[StepResult]:
     results: list[StepResult] = []
 
@@ -186,6 +189,18 @@ def run_update(
         if computed:
             parts.append(f"{code} {len(computed)}")
     done("reactions", "compute reactions", ", ".join(parts) or "nothing to compute")
+
+    # 6. sentiment (optional install, so a missing model is a skip, not a failure)
+    try:
+        if sentiment is None:
+            raise SentimentNotInstalled("not set up")
+        r = compute_sentiment(engine, sentiment(), now)
+        counts = ", ".join(f"{n} {label}" for label, n in r.counts.items())
+        done("sentiment", "compute sentiment", f"{r.scored} headlines scored ({counts})")
+    except SentimentNotInstalled:
+        results.append(StepResult("sentiment", True, "skipped: optional install not present"))
+    except Exception as err:  # the model can fail in many ways; report it, keep the rest
+        failed("sentiment", f"{type(err).__name__}: {err}")
 
     summary = "; ".join(f"{r.step} {'ok' if r.ok else 'FAILED'}" for r in results)
     record_run(engine, "update", summary, finished_at=now)

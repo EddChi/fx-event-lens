@@ -80,6 +80,9 @@ class NewsOut(BaseModel):
     source: str
     url: str | None
     category: str | None
+    region: str | None  # US, UK, US and UK, or None (keyword match on the headline)
+    sentiment: str | None  # positive, negative or neutral (FinBERT), None if not scored
+    sentiment_score: float | None  # the model's probability for that label
 
 
 class RunOut(BaseModel):

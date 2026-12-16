@@ -148,3 +148,16 @@ class AlertSent(Base):
     release_at_utc: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)
     sent_at: Mapped[datetime] = mapped_column(UtcDateTime)
     message: Mapped[str] = mapped_column(Text)
+
+
+class NewsSentiment(Base):
+    """Sentiment of one headline from one model, written by `fxlens compute sentiment`.
+    Kept apart from news_items so headlines stay insert-once."""
+
+    __tablename__ = "news_sentiment"
+
+    news_id: Mapped[str] = mapped_column(ForeignKey("news_items.id"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(128), primary_key=True)
+    label: Mapped[str] = mapped_column(String(16))  # positive, negative or neutral
+    score: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # the model's probability, 0 to 1
+    computed_at: Mapped[datetime] = mapped_column(UtcDateTime)

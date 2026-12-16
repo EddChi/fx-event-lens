@@ -40,3 +40,11 @@ PATTERNS = {ccy: _pattern(words) for ccy, words in KEYWORDS.items()}
 def mentions(text: str, currency: str) -> bool:
     pattern = PATTERNS.get(currency.upper())
     return bool(pattern and pattern.search(text))
+
+
+def region(text: str) -> str | None:
+    """Which economy a headline is about: "US", "UK", "US and UK", or None for neither."""
+    us, uk = mentions(text, "USD"), mentions(text, "GBP")
+    if us and uk:
+        return "US and UK"
+    return "US" if us else "UK" if uk else None

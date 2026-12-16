@@ -20,6 +20,9 @@ export interface NewsItem {
   source: string;
   url: string | null;
   category: string | null;
+  region: string | null; // US, UK, "US and UK", or null
+  sentiment: "positive" | "negative" | "neutral" | null; // FinBERT label, null if not scored
+  sentiment_score: number | null;
 }
 
 export interface Candle {

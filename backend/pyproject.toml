@@ -30,6 +30,12 @@ dev = [
     "responses>=0.26",
     "ruff>=0.17",
 ]
+# Headline sentiment with FinBERT (`fxlens compute sentiment`). Large: PyTorch is a few
+# hundred MB, so it is kept out of the normal install.
+sentiment = [
+    "torch>=2.15",
+    "transformers>=5.27",
+]
 notebook = [
     "jupyter",
     "matplotlib",

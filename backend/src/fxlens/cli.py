@@ -26,6 +26,7 @@ from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_prices import event_windows, ingest_range
 from fxlens.seed import run_seed
+from fxlens.sentiment import SentimentNotInstalled, compute_sentiment, finbert_scorer
 from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
@@ -281,6 +282,30 @@ def compute_reactions_cmd(
     _done(engine, "compute reactions", summary)
 
 
+@compute_app.command("sentiment")
+def compute_sentiment_cmd(
+    rescore: Annotated[
+        bool, typer.Option(help="Score every headline again, not only new ones.")
+    ] = False,
+) -> None:
+    """Label stored headlines positive, negative or neutral with FinBERT.
+
+    Needs the optional install: pip install -e ".[sentiment]". The first run downloads the
+    model (about 440 MB).
+    """
+    engine = make_engine(load_settings().database_url)
+    try:
+        scorer = finbert_scorer()
+    except SentimentNotInstalled as err:
+        typer.echo(str(err))
+        raise typer.Exit(2) from None
+    result = compute_sentiment(engine, scorer, datetime.now(UTC), rescore=rescore)
+    counts = ", ".join(f"{n} {label}" for label, n in result.counts.items())
+    summary = f"{result.scored} headlines scored ({counts})"
+    typer.echo(summary)
+    _done(engine, "compute sentiment", summary)
+
+
 @app.command()
 def serve(
     host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
@@ -323,6 +348,7 @@ def update() -> None:
         finnhub=_optional(lambda: FinnhubClient(load_finnhub_api_key())),
         fred=_optional(lambda: FredClient(load_fred_api_key())),
         oanda=_optional(oanda_client),
+        sentiment=finbert_scorer,
     )
     for r in results:
         typer.echo(f"  {r.step:<10} {'ok    ' if r.ok else 'FAILED'}  {r.message}")
