@@ -55,6 +55,20 @@ def load_finnhub_api_key() -> str:
     return _require("FINNHUB_API_KEY")
 
 
+@dataclass(frozen=True)
+class TelegramSettings:
+    bot_token: str
+    chat_id: str | None  # None until you have looked it up with `fxlens alerts chat-id`
+
+
+def load_telegram_settings() -> TelegramSettings:
+    _load_env()
+    return TelegramSettings(
+        bot_token=_require("TELEGRAM_BOT_TOKEN"),
+        chat_id=os.environ.get("TELEGRAM_CHAT_ID") or None,
+    )
+
+
 def find_repo_root(start: Path | None = None) -> Path:
     """Return the repo root (the folder holding seeds/) by walking up from `start` or cwd."""
     here = (start or Path.cwd()).resolve()

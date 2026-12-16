@@ -1,5 +1,6 @@
 """Command line entry point: `fxlens ...`. Every data change is an explicit command."""
 
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import typer
 
+from fxlens.alerts import check, refresh_calendar_if_stale
 from fxlens.compute_reactions import compute_reactions
 from fxlens.config import (
     find_seeds_dir,
@@ -14,6 +16,7 @@ from fxlens.config import (
     load_fred_api_key,
     load_oanda_settings,
     load_settings,
+    load_telegram_settings,
     raw_data_dir,
 )
 from fxlens.db.runs import record_run
@@ -27,6 +30,7 @@ from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
+from fxlens.sources.telegram import TelegramClient, TelegramError
 from fxlens.update import run_update
 
 UK = ZoneInfo("Europe/London")
@@ -324,3 +328,102 @@ def update() -> None:
         typer.echo(f"  {r.step:<10} {'ok    ' if r.ok else 'FAILED'}  {r.message}")
     if not all(r.ok for r in results):
         raise typer.Exit(1)
+
+
+alerts_app = typer.Typer(
+    help="Telegram alerts shortly before high-impact USD and GBP releases.",
+    no_args_is_help=True,
+)
+app.add_typer(alerts_app, name="alerts")
+Lead = Annotated[int, typer.Option(min=1, max=1440, help="Minutes before a release to alert.")]
+
+
+def _telegram() -> TelegramClient:
+    try:
+        s = load_telegram_settings()
+    except RuntimeError as err:
+        typer.echo(f"{err} See the README section on alerts.")
+        raise typer.Exit(2) from None
+    return TelegramClient(s.bot_token, s.chat_id)
+
+
+def _stamp() -> str:
+    return f"{datetime.now(UK):%Y-%m-%d %H:%M:%S}"
+
+
+@alerts_app.command("chat-id")
+def alerts_chat_id() -> None:
+    """Show the chat ids that have messaged your bot. Message the bot once first."""
+    try:
+        chats = _telegram().chats()
+    except TelegramError as err:
+        typer.echo(f"Telegram error: {err}")
+        raise typer.Exit(1) from None
+    if not chats:
+        typer.echo("No messages found. Send your bot any message in Telegram, then run this again.")
+        raise typer.Exit(1)
+    for chat_id, name in chats:
+        typer.echo(f"{chat_id}  {name}")
+    typer.echo("Put the id into .env as TELEGRAM_CHAT_ID=...")
+
+
+@alerts_app.command("test")
+def alerts_test() -> None:
+    """Send a test message to check the bot token and chat id."""
+    try:
+        _telegram().send("FX Event Lens: test message. Alerts will arrive in this chat.")
+    except TelegramError as err:
+        typer.echo(f"Telegram error: {err}")
+        raise typer.Exit(1) from None
+    typer.echo("Sent. Check Telegram.")
+
+
+@alerts_app.command("check")
+def alerts_check(
+    lead: Lead = 15,
+    dry_run: Annotated[bool, typer.Option(help="Print the messages without sending.")] = False,
+) -> None:
+    """One pass: send an alert for each release due within the lead time."""
+    engine = make_engine(load_settings().database_url)
+    now = datetime.now(UTC)
+    note = refresh_calendar_if_stale(engine, fetch_this_week, raw_data_dir(), now)
+    if note:
+        typer.echo(note)
+    send = None if dry_run else _telegram().send
+    try:
+        messages = check(engine, send, now, timedelta(minutes=lead))
+    except TelegramError as err:
+        typer.echo(f"Telegram error: {err}")
+        raise typer.Exit(1) from None
+    if not messages:
+        typer.echo(f"Nothing due in the next {lead} minutes.")
+    for text in messages:
+        typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
+
+
+@alerts_app.command("watch")
+def alerts_watch(
+    lead: Lead = 15,
+    every: Annotated[int, typer.Option(min=10, help="Seconds between checks.")] = 60,
+) -> None:
+    """Check every minute until stopped (Ctrl+C), retrying after any error.
+
+    A database or network outage is printed and the next check tries again.
+    """
+    engine = make_engine(load_settings().database_url)
+    client = _telegram()
+    if not client.chat_id:
+        typer.echo("TELEGRAM_CHAT_ID is not set. Run `fxlens alerts chat-id` first.")
+        raise typer.Exit(2)
+    typer.echo(f"{_stamp()} watching: alerts {lead} min before high-impact USD/GBP releases")
+    while True:
+        now = datetime.now(UTC)
+        try:
+            note = refresh_calendar_if_stale(engine, fetch_this_week, raw_data_dir(), now)
+            if note:
+                typer.echo(f"{_stamp()} {note}")
+            for text in check(engine, client.send, now, timedelta(minutes=lead)):
+                typer.echo(f"{_stamp()} sent:\n{text}")
+        except Exception as err:  # keep watching whatever went wrong
+            typer.echo(f"{_stamp()} error, will retry: {type(err).__name__}: {err}")
+        time.sleep(every)

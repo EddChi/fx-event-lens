@@ -36,7 +36,7 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
 ### Later (v2+ backlog)
 - More pairs, plus a "surprise vs consensus" analysis once enough forecast history exists (section 4.3)
 - Headline sentiment scoring (reuse the IMDb/DistilBERT work)
-- Alerts (for example Telegram/email 15 min before a high-impact event)
+- Alerts (for example Telegram/email 15 min before a high-impact event). Started 15 Dec 2026, see section 13.
 - Overlay of the user's own trades from an exported Coinbase CSV
 
 ---
@@ -310,3 +310,19 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 4. Live event example: FOMC, the Federal Open Market Committee (decided 13 Dec 2026).
 5. Pairs in v1: GBP/USD only (decided 13 Dec 2026).
 6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it.
+7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
+
+---
+
+## 13. v2: alerts before high-impact releases
+
+The first v2 item, started 15 Dec 2026 after v1 was finished.
+
+- **What:** a Telegram message about 15 minutes before each high-impact USD or GBP release, using the same list as the This Week page (the latest Forex Factory snapshot plus seeded central bank dates).
+- **One message per release time.** It lists every high-impact event at that time with its forecast and previous, then, for each tracked event, how GBP/USD moved after its past releases: the median size of the move after 1 and 60 minutes and the median 60 minute range, in pips. Medians of size ignore direction, as in `docs/what-i-found.md`.
+- **Never twice.** Each release time is stored in `alerts_sent` once its message has gone. If sending fails, nothing is stored and the next check tries again, as long as the release is still ahead.
+- **Commands:** `fxlens alerts check` (one pass, `--dry-run` prints without sending), `fxlens alerts watch` (checks every minute until stopped, printing errors and carrying on), `fxlens alerts test` and `fxlens alerts chat-id` (set-up helpers).
+- **Calendar freshness:** if the newest calendar snapshot is more than 6 hours old, a check fetches a new one first, at most once every 30 minutes and within the feed's 5 minute guard. This covers Monday mornings before the first scheduled update.
+- **Running it:** `scripts/schedule-alerts.ps1` registers a Task Scheduler task that starts `scripts/run-alerts.ps1` at log on. That script waits for Docker (up to 10 minutes), then runs `fxlens alerts watch`, logging to `data/logs/alerts-YYYY-MM.log`. Alerts only go out while the PC is on, awake and logged in.
+- **Keys:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`. The token is part of every Bot API URL, so error messages only carry Telegram's own description, never the URL.
+- **Limits:** times come from Forex Factory and can move; a time changed after the last snapshot is only picked up at the next refresh. If Telegram cannot be reached until after the release, that alert is skipped.
