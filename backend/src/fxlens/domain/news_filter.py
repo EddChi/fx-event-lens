@@ -13,7 +13,14 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
         "USD", "dollar", "Fed", "FOMC", "Federal Reserve", "Powell", "Treasury", "Treasuries",
         "US", "U.S.", "nonfarm", "payrolls",
     ),
+    "EUR": (
+        "EUR", "euro", "euros", "eurozone", "euro zone", "euro area", "ECB",
+        "European Central Bank", "Lagarde", "Bund", "Bunds", "Germany", "German",
+    ),
 }  # fmt: skip
+
+# Region names for the tag next to each headline, in display order.
+REGIONS = (("USD", "US"), ("GBP", "UK"), ("EUR", "Eurozone"))
 
 
 def _pattern(words: tuple[str, ...]) -> re.Pattern[str]:
@@ -43,8 +50,11 @@ def mentions(text: str, currency: str) -> bool:
 
 
 def region(text: str) -> str | None:
-    """Which economy a headline is about: "US", "UK", "US and UK", or None for neither."""
-    us, uk = mentions(text, "USD"), mentions(text, "GBP")
-    if us and uk:
-        return "US and UK"
-    return "US" if us else "UK" if uk else None
+    """Which economies a headline is about, for example "US", "UK", "US and UK" or
+    "US, UK and Eurozone". None if it mentions none of them."""
+    found = [name for ccy, name in REGIONS if mentions(text, ccy)]
+    if not found:
+        return None
+    if len(found) == 1:
+        return found[0]
+    return ", ".join(found[:-1]) + " and " + found[-1]

@@ -91,6 +91,10 @@ def test_unknown_label_is_an_error(engine):
         ("Fed's Powell signals patience", "US"),
         ("Pound gains against the dollar", "US and UK"),
         ("Oil steady in quiet trade", None),
+        ("ECB's Lagarde says rates are in a good place", "Eurozone"),
+        ("Euro slips as German factory orders fall", "Eurozone"),
+        ("Dollar firm against euro and pound", "US, UK and Eurozone"),
+        ("Europe's stocks open higher", None),  # "Europe" is not the euro area
     ],
 )
 def test_region(headline, expected):

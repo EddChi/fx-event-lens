@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Health, NewsItem, UpcomingEvent } from "../api";
 import ThisWeek from "./ThisWeek";
+import { PairProvider } from "../pair";
 
 const events: UpcomingEvent[] = [
   {
@@ -49,14 +50,17 @@ function mockApi(responses: Record<string, unknown>) {
 
 function renderPage() {
   render(
-    <MemoryRouter>
-      <ThisWeek />
-    </MemoryRouter>,
+    <PairProvider>
+      <MemoryRouter>
+        <ThisWeek />
+      </MemoryRouter>
+    </PairProvider>,
   );
 }
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -78,6 +82,17 @@ describe("This Week", () => {
       "FinBERT: negative (91%). The tone of the headline, not a trade signal.",
     );
     expect(await screen.findByText("Calendar fetched Mon 14 Dec 13:14.")).toBeTruthy();
+  });
+
+  it("follows the chosen pair: USD and EUR events and headlines for EUR/USD", async () => {
+    window.localStorage.setItem("fxlens.pair", "EUR_USD");
+    mockApi({ "/api/events/upcoming": [], "/api/news": [], "/api/health": health });
+    renderPage();
+    expect(await screen.findByText(/High impact USD and EUR events/)).toBeTruthy();
+    expect(screen.getByText(/mentioning USD or EUR/)).toBeTruthy();
+    const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
+    expect(calls).toContain("/api/events/upcoming?days=7&ccy=USD,EUR&impact=high");
+    expect(calls).toContain("/api/news?ccy=USD,EUR&hours=24&limit=50");
   });
 
   it("asks for the calendar command when there are no events", async () => {

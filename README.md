@@ -139,7 +139,7 @@ Alerts only go out while the computer is on and awake. The log is in `data/logs/
 
 ## Headline sentiment (optional)
 
-The headlines on This Week can be tagged positive, negative or neutral by FinBERT, a model trained on financial text, together with whether each one is about the US or the UK. The tag describes the headline's tone. It is not a prediction for GBP/USD: good US news often pushes GBP/USD down.
+The headlines on This Week can be tagged positive, negative or neutral by FinBERT, a model trained on financial text, together with whether each one is about the US, the UK or the eurozone. The tag describes the headline's tone. It is not a prediction for GBP/USD: good US news often pushes GBP/USD down.
 
 It needs a larger install (PyTorch is a few hundred MB, and the model downloads about 440 MB on first use):
 
