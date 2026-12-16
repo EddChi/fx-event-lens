@@ -1,6 +1,8 @@
 """`fxlens update` with fake vendor clients (no network)."""
 
 import json
+import re
+import threading
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -21,9 +23,11 @@ FEED = (Path(__file__).parent / "fixtures" / "ff_calendar_thisweek.json").read_t
 class FakeOanda:
     def __init__(self):
         self.requests = 0
+        self._lock = threading.Lock()  # update fetches windows from several threads
 
     def fetch_range(self, req: CandleRequest):
-        self.requests += 1
+        with self._lock:
+            self.requests += 1
         candles, t = [], req.start
         while t < req.end:
             px = {"o": "1.30000", "h": "1.30010", "l": "1.29990", "c": "1.30000"}
@@ -50,7 +54,7 @@ class FakeFred:
         dates = ["2026-10-15", "2026-11-10", "2026-12-10"] if release_id == 10 else []
         return {"release_dates": [{"release_id": release_id, "date": d} for d in dates]}
 
-    def vintage(self, series_id, as_of, observation_start):
+    def vintages(self, series_id, start, end, observation_start):
         if series_id != "CPIAUCSL":
             return {"observations": []}
         levels = [
@@ -59,7 +63,12 @@ class FakeFred:
             ("2026-10-01", "2026-11-10", "322.966"),
             ("2026-11-01", "2026-12-10", "323.9"),
         ]
-        rows = [{"date": m, "value": v} for m, pub, v in levels if pub <= as_of.isoformat()]
+        rows = [
+            {"realtime_start": max(pub, start.isoformat()), "realtime_end": "9999-12-31",
+             "date": m, "value": v}
+            for m, pub, v in levels
+            if pub <= end.isoformat()
+        ]  # fmt: skip
         return {"observations": rows}
 
 
@@ -184,7 +193,8 @@ def test_cli_exit_code(monkeypatch, tmp_path):
     result = CliRunner(env={"COLUMNS": "200"}).invoke(app, ["update"])
     assert result.exit_code == 1
     assert "calendar   ok" in result.output
-    assert "news       FAILED  skipped: FINNHUB_API_KEY is not set" in result.output
+    assert re.search(r"news +FAILED +\d+\.\d s  skipped: FINNHUB_API_KEY is not set", result.output)
+    assert "total " in result.output
 
 
 def test_one_failing_window_does_not_stop_the_others(engine, seeds_dir, tmp_path):

@@ -87,3 +87,15 @@ def test_client_retries_a_gateway_timeout():
     got = client.fetch(CandleRequest("GBP_USD", "M1", start, start + timedelta(minutes=3)))
     assert got == payload
     assert len(responses.calls) == 2
+
+
+def test_sessions_made_in_worker_threads_carry_the_token():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fxlens.sources.oanda import OandaClient
+
+    client = OandaClient("https://api-fxpractice.oanda.com", "tok")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        sessions = list(pool.map(lambda _: client.session, range(2)))
+    assert client.session is client.session  # same thread, same session
+    assert all(s.headers["Authorization"] == "Bearer tok" for s in sessions)

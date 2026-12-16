@@ -3,6 +3,7 @@
 Docs: https://developer.oanda.com/rest-live-v20/instrument-ep
 """
 
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -89,8 +90,22 @@ class OandaClient:
         if not token:
             raise ValueError("OANDA_API_TOKEN is empty")
         self.base_url = base_url.rstrip("/")
-        self.session = session or retrying_session()
-        self.session.headers["Authorization"] = f"Bearer {token}"
+        self._token = token
+        self._given = session
+        if session is not None:
+            session.headers["Authorization"] = f"Bearer {token}"
+        self._local = threading.local()
+
+    @property
+    def session(self) -> requests.Session:
+        """A given session, or one per thread so parallel fetches never share a Session."""
+        if self._given is not None:
+            return self._given
+        if not hasattr(self._local, "session"):
+            s = retrying_session()
+            s.headers["Authorization"] = f"Bearer {self._token}"
+            self._local.session = s
+        return self._local.session
 
     def fetch(self, req: CandleRequest) -> dict:
         """One request. The range must fit in a single response (see split_range)."""

@@ -1,8 +1,10 @@
 """FRED / ALFRED API client (St. Louis Fed).
 
 Docs: https://fred.stlouisfed.org/docs/api/fred/
-Release dates: fred/release/dates. Values as known on a given day ("vintage"):
-fred/series/observations with realtime_start = realtime_end = that day.
+Release dates: fred/release/dates. Values as known on given days ("vintages"):
+fred/series/observations with a real-time period. Each returned row carries its own
+realtime_start and realtime_end, the days on which that value was the published one,
+so one request covers both the release day and the day before it.
 """
 
 import time as time_module
@@ -24,14 +26,25 @@ def parse_release_dates(payload: dict) -> list[date]:
     return sorted(date.fromisoformat(d["date"]) for d in payload.get("release_dates", []))
 
 
-def parse_observations(payload: dict) -> list[tuple[date, Decimal]]:
+def parse_observations(payload: dict, as_of: date | None = None) -> list[tuple[date, Decimal]]:
+    """Observations as published on `as_of`, or every row when `as_of` is None.
+
+    Rows whose real-time period does not include `as_of` belong to another vintage.
+    """
     """Observations sorted oldest first. FRED marks missing values with '.'; those are skipped."""
     rows = [
         (date.fromisoformat(o["date"]), Decimal(o["value"]))
         for o in payload.get("observations", [])
-        if o["value"] != "."
+        if o["value"] != "." and (as_of is None or _published_on(o, as_of))
     ]
     return sorted(rows)
+
+
+def _published_on(row: dict, as_of: date) -> bool:
+    # FRED writes an open-ended period as 9999-12-31, which fromisoformat accepts.
+    start = date.fromisoformat(row["realtime_start"])
+    end = date.fromisoformat(row["realtime_end"])
+    return start <= as_of <= end
 
 
 class FredClient:
@@ -74,14 +87,17 @@ class FredClient:
             },
         )
 
-    def vintage(self, series_id: str, as_of: date, observation_start: date) -> dict:
-        """The series as it was published on `as_of` (first print, before later revisions)."""
+    def vintages(self, series_id: str, start: date, end: date, observation_start: date) -> dict:
+        """Every value of the series published on any day from `start` to `end`.
+
+        Use parse_observations(payload, as_of=day) to pick out one day's vintage.
+        """
         return self.get(
             "series/observations",
             {
                 "series_id": series_id,
-                "realtime_start": as_of.isoformat(),
-                "realtime_end": as_of.isoformat(),
+                "realtime_start": start.isoformat(),
+                "realtime_end": end.isoformat(),
                 "observation_start": observation_start.isoformat(),
             },
         )
