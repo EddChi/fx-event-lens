@@ -3,7 +3,8 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventHistory as History, PastRelease } from "../api";
 import EventHistory from "./EventHistory";
-import { PairProvider, PairSwitch } from "../pair";
+import PairSwitch from "../components/PairSwitch";
+import { PairProvider } from "../pair";
 
 vi.mock("../components/CandleChart", () => ({
   default: () => <div data-testid="chart" />,
@@ -107,7 +108,7 @@ describe("Event History", () => {
 
   it("asks for more releases", async () => {
     renderPage();
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "16" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Last 16" }));
     await screen.findByText("CPI (headline and core)");
     expect(
       fetchMock.mock.calls.some(([p]) => String(p).endsWith("history?limit=16&pair=GBP_USD")),

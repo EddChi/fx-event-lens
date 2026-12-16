@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Health, NewsItem, UpcomingEvent } from "../api";
@@ -69,13 +69,15 @@ describe("This Week", () => {
     mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
     renderPage();
     expect(await screen.findByText("Official Bank Rate")).toBeTruthy();
-    expect(screen.getByText("Thu 17 Dec")).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Thu 17 Dec" })).toBeTruthy();
     expect(screen.getByText("12:00")).toBeTruthy();
     expect(screen.getByText("4.25%")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "history" }).getAttribute("href")).toBe(
-      "/events/UK_BOE",
-    );
-    const link = await screen.findByRole("link", { name: "Sterling slips before Bank of England" });
+    expect(
+      screen.getByRole("link", { name: "History of Official Bank Rate" }).getAttribute("href"),
+    ).toBe("/events/UK_BOE");
+    const link = await screen.findByRole("link", {
+      name: /Sterling slips before Bank of England/,
+    });
     expect(link.getAttribute("href")).toBe("https://example.com/a");
     const tag = screen.getByText("UK, negative");
     expect(tag.getAttribute("title")).toBe(
@@ -88,7 +90,7 @@ describe("This Week", () => {
     window.localStorage.setItem("fxlens.pair", "EUR_USD");
     mockApi({ "/api/events/upcoming": [], "/api/news": [], "/api/health": health });
     renderPage();
-    expect(await screen.findByText(/High impact USD and EUR events/)).toBeTruthy();
+    expect(await screen.findByText(/USD and EUR events for the next 7 days/)).toBeTruthy();
     expect(screen.getByText(/mentioning USD or EUR/)).toBeTruthy();
     const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
     expect(calls).toContain("/api/events/upcoming?days=7&ccy=USD,EUR&impact=high");
@@ -98,20 +100,42 @@ describe("This Week", () => {
   it("asks for the calendar command when there are no events", async () => {
     mockApi({ "/api/events/upcoming": [], "/api/news": [], "/api/health": health });
     renderPage();
-    expect(await screen.findByText("fxlens ingest calendar")).toBeTruthy();
+    expect(await screen.findByText(/No events in the next 7 days/)).toBeTruthy();
+    expect(screen.getAllByText("fxlens update").length).toBeGreaterThan(0);
   });
 
-  it("says when the API is down", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new TypeError("Failed to fetch");
-      }),
-    );
+  it("says when the API is down, and retries", async () => {
+    const down = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", down);
     renderPage();
-    const errors = await screen.findAllByText(
-      "Could not reach the API. Is `fxlens serve` running?",
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.length).toBe(2); // events and headlines
+    expect(alerts[0].textContent).toContain("Could not reach the API. Is `fxlens serve` running?");
+    const before = down.mock.calls.length;
+    fireEvent.click(within(alerts[0]).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(down.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("asks for medium impact too when the filter is switched", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    await screen.findByText("Official Bank Rate");
+    fireEvent.click(screen.getByRole("button", { name: "High + medium" }));
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
+        "/api/events/upcoming?days=7&ccy=USD,GBP&impact=high,medium",
+      ),
     );
-    expect(errors.length).toBe(2);
+  });
+
+  it("marks the next event in words, not only colour", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    await screen.findByText("Official Bank Rate");
+    // The fixture event is in December 2026: in the future for this test run.
+    expect(screen.getByText("Next")).toBeTruthy();
+    expect(screen.getByText("High")).toBeTruthy(); // impact as a word
   });
 });

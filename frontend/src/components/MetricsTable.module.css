@@ -1,0 +1,16 @@
+.table th,
+.table td {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table th {
+  text-align: left;
+  font-weight: var(--weight-normal);
+  color: var(--color-text-muted);
+}
+
+.table td {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}

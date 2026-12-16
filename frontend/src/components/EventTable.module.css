@@ -1,0 +1,159 @@
+.table th,
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.table th:global(.num),
+.table td:global(.num) {
+  text-align: right;
+}
+
+.day th {
+  padding-top: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  border-bottom-color: var(--color-border-strong);
+}
+
+.row:hover {
+  background: var(--color-surface-2);
+}
+
+.next {
+  background: var(--color-surface-2);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.past {
+  color: var(--color-text-muted);
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.starts {
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.nextTag {
+  margin-right: var(--space-2);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+
+.ccy {
+  font-weight: var(--weight-medium);
+}
+
+.title {
+  min-width: 180px;
+}
+
+.history {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* Below 640px: one card per event. Title first, then time, currency, impact and the
+ * countdown, then forecast and previous with their labels from data-label. */
+@media (max-width: 639px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table,
+  .table tbody,
+  .day,
+  .day th {
+    display: block;
+  }
+
+  .day th {
+    padding: var(--space-4) 0 var(--space-2);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: auto auto auto 1fr;
+    grid-template-areas:
+      "title title title title"
+      "time ccy impact starts"
+      "fc fc prev prev";
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .row td {
+    padding: 0;
+    border: 0;
+  }
+
+  .row .title {
+    grid-area: title;
+    min-width: 0;
+    font-weight: var(--weight-medium);
+  }
+
+  .row .time {
+    grid-area: time;
+  }
+
+  .row .ccy {
+    grid-area: ccy;
+  }
+
+  .row .impact {
+    grid-area: impact;
+  }
+
+  .row .starts {
+    grid-area: starts;
+    text-align: right;
+  }
+
+  .row td[data-label="Forecast"],
+  .row td[data-label="Previous"] {
+    text-align: left;
+  }
+
+  .row td[data-label="Forecast"] {
+    grid-area: fc;
+  }
+
+  .row td[data-label="Previous"] {
+    grid-area: prev;
+  }
+
+  .row td[data-label="Forecast"]::before,
+  .row td[data-label="Previous"]::before {
+    content: attr(data-label) " ";
+    color: var(--color-text-muted);
+  }
+}

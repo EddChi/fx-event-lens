@@ -1,0 +1,22 @@
+.tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.positive {
+  color: var(--color-up);
+  background: var(--color-up-bg);
+}
+
+.negative {
+  color: var(--color-down);
+  background: var(--color-down-bg);
+}
+
+.neutral {
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+}
