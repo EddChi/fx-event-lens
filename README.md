@@ -127,7 +127,15 @@ fxlens alerts check --dry-run
 .\scripts\schedule-alerts.ps1   # from the repo root, add -Remove to stop and remove it
 ```
 
-Alerts only go out while the PC is on and awake. The log is in `data\logs\alerts-YYYY-MM.log`.
+On macOS, this installs a launchd agent that starts it at every log in and also starts it now (Terminal, from the repo root):
+
+```bash
+./scripts/schedule-alerts-mac.sh   # add --remove to stop and remove it
+```
+
+It opens Docker Desktop if needed and keeps the Mac from idle sleeping while it runs. Closing the lid still puts the Mac to sleep.
+
+Alerts only go out while the computer is on and awake. The log is in `data/logs/alerts-YYYY-MM.log`. Run alerts on one computer only: each has its own database, so running both sends every alert twice.
 
 ## Headline sentiment (optional)
 
