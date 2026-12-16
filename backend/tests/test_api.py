@@ -158,6 +158,20 @@ def test_window(client, engine):
     assert client.get("/api/occurrences/999999/window").status_code == 404
 
 
+def test_pair_parameter(client, engine):
+    # Only GBP/USD candles are stored in the fixture, so EUR/USD comes back empty.
+    occ = occurrence_id(engine, "US_CPI", CPI_T)
+    eur = client.get(f"/api/occurrences/{occ}/window", params={"pair": "eur_usd"}).json()
+    assert eur["instrument"] == "EUR_USD" and eur["candles"] == []
+    gbp = client.get(f"/api/occurrences/{occ}/window").json()
+    assert gbp["instrument"] == "GBP_USD" and len(gbp["candles"]) == 150
+    hist = client.get("/api/events/US_CPI/history", params={"pair": "EUR_USD"}).json()
+    assert hist["releases"][0]["metrics"] is None
+    assert client.get("/api/events/US_CPI/history", params={"pair": "USD_JPY"}).status_code == 422
+    bad = client.get(f"/api/occurrences/{occ}/window", params={"pair": "USD_JPY"})
+    assert bad.status_code == 422
+
+
 def test_news(client):
     all_news = client.get("/api/news").json()
     assert [n["id"] for n in all_news] == ["1", "2", "3"]  # last 24 hours, newest first

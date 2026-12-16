@@ -6,26 +6,31 @@ import { baseline, formatPips, toBars } from "../chartData";
 import { STAT_ROWS, summarise } from "../stats";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
+import { pairFollows, pairLabel, usePair, type Pair } from "../pair";
 
 const SIZES = [8, 16, 24];
 
 export default function EventHistory() {
   const { code = "" } = useParams();
   const [limit, setLimit] = useState(8);
-  const history = useApi<History>(`/api/events/${encodeURIComponent(code)}/history?limit=${limit}`);
+  const { pair } = usePair();
+  const history = useApi<History>(
+    `/api/events/${encodeURIComponent(code)}/history?limit=${limit}&pair=${pair}`,
+  );
 
   if (history.state === "loading") return <p>Loading...</p>;
   if (history.state === "error") return <p className="error">{history.message}</p>;
   const h = history.data;
   const withMetrics = h.releases.filter((r) => r.metrics);
+  const outside = !pairFollows(pair, h.currency);
 
   return (
     <div className="history">
       <section className="panel">
         <h1>{h.name}</h1>
         <p className="muted">
-          {h.currency}, usually {h.release_time_local.slice(0, 5)} {h.release_tz}. Moves in pips for
-          GBP/USD.
+          {h.currency}, usually {h.release_time_local.slice(0, 5)} {h.release_tz}. Moves in pips for{" "}
+          {pairLabel(pair)}.
         </p>
         <label className="muted small">
           Releases shown{" "}
@@ -42,14 +47,14 @@ export default function EventHistory() {
         ) : (
           <>
             <h2>Summary</h2>
-            {withMetrics.length === 0 ? (
+            {outside ? (
               <p>
-                No reactions computed yet. Run{" "}
-                <code>
-                  fxlens ingest prices --event {h.code} then fxlens compute reactions --event{" "}
-                  {h.code}
-                </code>
-                .
+                {pairLabel(pair)} only follows {pair.split("_").join(" and ")} events. Switch to
+                GBP/USD at the top to see this one.
+              </p>
+            ) : withMetrics.length === 0 ? (
+              <p>
+                No reactions computed yet. Run <code>fxlens update</code>.
               </p>
             ) : (
               <SummaryTable releases={h.releases} />
@@ -59,7 +64,7 @@ export default function EventHistory() {
           </>
         )}
       </section>
-      {h.releases.length > 0 && (
+      {h.releases.length > 0 && !outside && (
         <section className="panel">
           <h2>Price around each release</h2>
           <p className="muted small">
@@ -67,7 +72,7 @@ export default function EventHistory() {
           </p>
           <div className="multiples">
             {h.releases.map((r) => (
-              <SmallChart key={r.occurrence_id} release={r} />
+              <SmallChart key={r.occurrence_id} release={r} pair={pair} />
             ))}
           </div>
         </section>
@@ -152,9 +157,9 @@ function ReleaseTable({ releases }: { releases: PastRelease[] }) {
   );
 }
 
-function SmallChart({ release }: { release: PastRelease }) {
+function SmallChart({ release, pair }: { release: PastRelease; pair: Pair }) {
   const win = useApi<Window>(
-    `/api/occurrences/${release.occurrence_id}/window?before=10&after=60&gran=M1`,
+    `/api/occurrences/${release.occurrence_id}/window?before=10&after=60&gran=M1&pair=${pair}`,
   );
   const title = ukDateTime(release.release_at_utc);
   const t60 = formatPips(release.metrics?.pips_t60 ?? null);

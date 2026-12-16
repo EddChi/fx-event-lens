@@ -27,14 +27,14 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
 ### v1 in scope
 | Area | Included |
 |---|---|
-| Instruments | **GBP/USD** only. The schema stays pair-agnostic so EUR/USD and USD/JPY can be added later. |
+| Instruments | **GBP/USD** only in v1. The schema stays pair-agnostic so EUR/USD and USD/JPY can be added later. EUR/USD was added in v2 (section 15). |
 | Currencies' events | **USD** and **GBP** high-impact events (catalogue in section 5) |
 | Upcoming calendar | The current week's events, with forecast and previous values where available |
 | News | Latest forex headlines, filterable by currency |
 | Historical reactions | Per-event window chart plus reaction metrics; comparison across past releases of the same event |
 
 ### Later (v2+ backlog)
-- More pairs, plus a "surprise vs consensus" analysis once enough forecast history exists (section 4.3)
+- More pairs, plus a "surprise vs consensus" analysis once enough forecast history exists (section 4.3). EUR/USD started 16 Dec 2026, see section 15.
 - Headline sentiment scoring (reuse the IMDb/DistilBERT work). Started 16 Dec 2026 with FinBERT, see section 14.
 - Alerts (for example Telegram/email 15 min before a high-impact event). Started 15 Dec 2026, see section 13.
 - Overlay of the user's own trades from an exported Coinbase CSV
@@ -169,7 +169,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 - OANDA stamps each candle with its **start** time (`time` = "the start time of the candlestick", see the v20 Instrument Definitions docs). An M1 candle stamped `s` covers `[s, s+1 min)`, and its close is the last price before `s+1 min`.
 - `P(t)` = mid close of the last complete M1 candle with `ts ≤ t − 1 min`, i.e. the last known price at instant `t`.
 - Baseline `B = P(T)` = close of the candle stamped `T−1 min`: the last price before the release. Nothing inside the release minute leaks into it.
-- `pips_tN = (P(T+N min) − B) / 0.0001` for GBP/USD.
+- `pips_tN = (P(T+N min) − B) / 0.0001` for GBP/USD (and EUR/USD, which has the same pip).
 - `max_up_60` / `max_down_60` = highest high / lowest low of the candles stamped in `[T, T+60 min)` (which together cover `(T, T+60]`), relative to `B`, in pips.
 - `max_up_60` and `max_down_60` are extremes of the quoted price, often a single wick inside the release minute. Treat them as what the market touched, not as prices a trader could have been filled at (see `docs/m1-findings.md`).
 - Worked example, release at 13:30 UTC: `B` = close of the 13:29 candle; `pips_t1` uses the close of the 13:30 candle; `pips_t5` uses the close of the 13:34 candle.
@@ -308,7 +308,7 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 2. Stack: option A, Python/FastAPI (decided 13 Dec 2026).
 3. Database: SQLite for M0 and M1, PostgreSQL from M2 (decided 13 Dec 2026).
 4. Live event example: FOMC, the Federal Open Market Committee (decided 13 Dec 2026).
-5. Pairs in v1: GBP/USD only (decided 13 Dec 2026).
+5. Pairs in v1: GBP/USD only (decided 13 Dec 2026). EUR/USD added as a second pair in v2 (decided 16 Dec 2026), see section 15.
 6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it.
 7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
 
@@ -344,3 +344,16 @@ Started 16 Dec 2026.
 - **Optional install:** `pip install -e ".[sentiment]"` adds PyTorch and transformers (a few hundred MB). The model weights (about 440 MB) are downloaded on first use into the Hugging Face cache, outside the repo. The normal install and CI do not need them; tests use a stand-in scorer.
 - **Licence:** FinBERT's weights are CC BY-NC-SA 4.0, non-commercial. Fine for this personal project; they are never committed or redistributed here.
 - **Limits:** FinBERT was trained on sentences from financial reports and news, not on forex headlines specifically, and has not been checked against hand labels here yet. Treat the tags as a rough guide.
+
+---
+
+## 15. v2: EUR/USD as a second pair
+
+Started 16 Dec 2026. Delivered as one PR: backend and a pair switch in the frontend.
+
+- **Pairs:** listed in `backend/src/fxlens/pairs.py` with the currencies each one follows: GBP/USD follows USD and GBP events, EUR/USD follows USD and EUR events. There are no EUR events yet, so EUR/USD follows the US events only, not the BoE or other UK releases. Both pairs use a pip of 0.0001.
+- **Update:** `fxlens update` fetches price windows and computes reactions for every pair, each for the events in its currencies. The reactions line in the output lists each pair separately. This adds about 115 windows to the first load.
+- **API:** `/api/events/{code}/history` and `/api/occurrences/{id}/window` take `?pair=` (GBP_USD or EUR_USD, any case, default GBP_USD). Any other value is a 422. For an event outside the pair's currencies (for example the BoE on EUR/USD) the metrics are null and the window is empty.
+- **Frontend:** a GBP/USD and EUR/USD switch in the header changes every page. This Week lists the high-impact events and headlines of the pair's two currencies (USD and GBP, or USD and EUR); EUR calendar rows have no history link, since no EUR events are tracked yet. The news keyword filter gained EUR words (euro, eurozone, ECB, Lagarde, Bund, German and so on), and the region tag can now say "Eurozone". The choice is kept in the browser (localStorage), so it survives a reload. For an event outside the chosen pair's currencies, Event History and Event Detail say so and point to the other pair instead of showing empty tables.
+- **Unchanged:** alerts quote GBP/USD moves only. News filtering and sentiment do not depend on the pair.
+- **Not included:** ECB decisions and eurozone data (CPI, PMIs). They would need release dates and first-print actuals from a source the tool does not use yet. A possible later step.

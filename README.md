@@ -1,6 +1,6 @@
 # FX Event Lens
 
-A local tool for a discretionary GBP/USD trader. It shows the week's high-impact USD and GBP economic events and headlines, and charts how GBP/USD moved in the minutes around past releases of the same event.
+A local tool for a discretionary GBP/USD trader, with EUR/USD as a second pair (switch at the top of every page). It shows the week's high-impact USD and GBP economic events and headlines, and charts how GBP/USD moved in the minutes around past releases of the same event.
 
 It reads and analyses data only. It does not place trades or give signals.
 
@@ -57,7 +57,7 @@ python -m pytest
 fxlens update
 ```
 
-The first run fetches release dates from FRED and GBP/USD candles from OANDA for every release since 1 Jan 2025, about 130 price windows, so it takes 2 to 3 minutes (most of it is FRED, which allows about 2 requests a second). You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
+The first run fetches release dates from FRED and GBP/USD and EUR/USD candles from OANDA for every release since 1 Jan 2025, about 245 price windows, so it takes around 3 minutes (most of it is FRED, which allows about 2 requests a second). You can start the app in step 4 while it runs and refresh the pages once it finishes. Later runs only fetch what is new. To keep it up to date on Windows, see "Keeping the data up to date" below. On macOS or Linux, run `fxlens update` by hand or from cron.
 
 4. Run the app. The API and the frontend run in two terminals:
 
@@ -78,7 +78,7 @@ All commands are safe to re-run: they upsert, so repeating one leaves the same r
 
 ```bash
 fxlens seed                                   # event catalogue and FOMC/BoE dates
-fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision
+fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision (--instrument EUR_USD for EUR/USD)
 fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
 fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
@@ -139,7 +139,7 @@ Alerts only go out while the computer is on and awake. The log is in `data/logs/
 
 ## Headline sentiment (optional)
 
-The headlines on This Week can be tagged positive, negative or neutral by FinBERT, a model trained on financial text, together with whether each one is about the US or the UK. The tag describes the headline's tone. It is not a prediction for GBP/USD: good US news often pushes GBP/USD down.
+The headlines on This Week can be tagged positive, negative or neutral by FinBERT, a model trained on financial text, together with whether each one is about the US, the UK or the eurozone. The tag describes the headline's tone. It is not a prediction for GBP/USD: good US news often pushes GBP/USD down.
 
 It needs a larger install (PyTorch is a few hundred MB, and the model downloads about 440 MB on first use):
 

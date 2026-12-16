@@ -10,7 +10,7 @@ import requests
 from sqlalchemy import delete, func, select, update
 from typer.testing import CliRunner
 
-from fxlens.db.models import Candle, IngestRun, ReactionMetric
+from fxlens.db.models import Candle, EventOccurrence, IngestRun, ReactionMetric
 from fxlens.seed import run_seed
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.oanda import CandleRequest, format_oanda_time
@@ -99,6 +99,23 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     assert results[3].message == f"{first_fetches} release window(s) fetched"
     assert "US_CPI 3" in results[2].message
     assert count(engine, ReactionMetric) == first_fetches
+    with engine.connect() as conn:
+        by_pair = dict(
+            conn.execute(
+                select(ReactionMetric.instrument, func.count()).group_by(ReactionMetric.instrument)
+            ).all()
+        )
+        boe_on_eurusd = conn.scalar(
+            select(func.count())
+            .select_from(ReactionMetric)
+            .join(EventOccurrence, EventOccurrence.id == ReactionMetric.occurrence_id)
+            .where(EventOccurrence.event_code == "UK_BOE", ReactionMetric.instrument == "EUR_USD")
+        )
+    # EUR/USD follows the US events only, so it has the BoE decisions fewer.
+    assert by_pair["GBP_USD"] - by_pair["EUR_USD"] == 15
+    assert boe_on_eurusd == 0
+    assert "GBP_USD: UK_BOE 15" in results[4].message
+    assert "EUR_USD: US_CPI 3, US_FOMC 16" in results[4].message
 
     later = FakeOanda()
     again = run(engine, tmp_path, oanda=later, now=NOW + timedelta(hours=6))
@@ -203,7 +220,7 @@ def test_one_failing_window_does_not_stop_the_others(engine, seeds_dir, tmp_path
 
     class FlakyOanda(FakeOanda):
         def fetch_range(self, req):
-            if req.start.date() == bad_day:
+            if req.start.date() == bad_day and req.instrument == "GBP_USD":
                 raise requests.HTTPError("504 Server Error: Gateway Timeout")
             yield from super().fetch_range(req)
 
@@ -212,7 +229,7 @@ def test_one_failing_window_does_not_stop_the_others(engine, seeds_dir, tmp_path
     prices = next(r for r in results if r.step == "prices")
     assert not prices.ok
     assert f"{oanda.requests} release window(s) fetched, 1 failed" in prices.message
-    assert "US_FOMC 2026-03-18" in prices.message
+    assert "GBP_USD US_FOMC 2026-03-18" in prices.message
     assert results[-1].ok  # reactions still computed
 
     retry = FakeOanda()

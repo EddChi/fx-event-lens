@@ -3,13 +3,15 @@ import type { Health, NewsItem, UpcomingEvent } from "../api";
 import ImpactBadge from "../components/ImpactBadge";
 import { countdown, ukDay, ukTime } from "../time";
 import { useApi, useNow } from "../useApi";
-
-const EVENTS_PATH = "/api/events/upcoming?days=7&ccy=USD,GBP&impact=high";
-const NEWS_PATH = "/api/news?ccy=USD,GBP&hours=24&limit=50";
+import { usePair } from "../pair";
 
 export default function ThisWeek() {
-  const events = useApi<UpcomingEvent[]>(EVENTS_PATH);
-  const news = useApi<NewsItem[]>(NEWS_PATH);
+  // The pair's two currencies, USD first: USD and GBP, or USD and EUR.
+  const { pair } = usePair();
+  const [other, usd] = pair.split("_");
+  const ccy = `${usd},${other}`;
+  const events = useApi<UpcomingEvent[]>(`/api/events/upcoming?days=7&ccy=${ccy}&impact=high`);
+  const news = useApi<NewsItem[]>(`/api/news?ccy=${ccy}&hours=24&limit=50`);
   const health = useApi<Health>("/api/health");
   const now = useNow();
 
@@ -17,7 +19,9 @@ export default function ThisWeek() {
     <div className="this-week">
       <section className="panel">
         <h1>This week</h1>
-        <p className="muted">High impact USD and GBP events for the next 7 days, in UK time.</p>
+        <p className="muted">
+          High impact {usd} and {other} events for the next 7 days, in UK time.
+        </p>
         {events.state === "loading" && <p>Loading events...</p>}
         {events.state === "error" && <p className="error">{events.message}</p>}
         {events.state === "ready" && <EventTable events={events.data} now={now} />}
@@ -25,7 +29,9 @@ export default function ThisWeek() {
       </section>
       <aside className="panel news">
         <h2>Headlines</h2>
-        <p className="muted">Last 24 hours, mentioning USD or GBP.</p>
+        <p className="muted">
+          Last 24 hours, mentioning {usd} or {other}.
+        </p>
         {news.state === "loading" && <p>Loading headlines...</p>}
         {news.state === "error" && <p className="error">{news.message}</p>}
         {news.state === "ready" && <NewsList items={news.data} />}
