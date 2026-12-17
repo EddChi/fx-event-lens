@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import type { EventHistory as History } from "../api";
 import DataState from "../components/DataState";
+import FollowThroughTable from "../components/FollowThroughTable";
 import OutsidePair from "../components/OutsidePair";
 import Panel from "../components/Panel";
 import ReleaseTable from "../components/ReleaseTable";
@@ -9,6 +10,7 @@ import SegmentedControl from "../components/SegmentedControl";
 import SmallChart from "../components/SmallChart";
 import SummaryTable from "../components/SummaryTable";
 import { pairFollows, pairLabel, usePair } from "../pair";
+import { FIRST_MOVE_MINUTES, type FirstMoveMinutes } from "../stats";
 import { useApi } from "../useApi";
 import styles from "./EventHistory.module.css";
 
@@ -18,6 +20,7 @@ type Size = (typeof SIZES)[number];
 export default function EventHistory() {
   const { code = "" } = useParams();
   const [limit, setLimit] = useState<Size>("8");
+  const [firstMove, setFirstMove] = useState<FirstMoveMinutes>("1");
   const { pair } = usePair();
   const history = useApi<History>(
     `/api/events/${encodeURIComponent(code)}/history?limit=${limit}&pair=${pair}`,
@@ -72,11 +75,28 @@ export default function EventHistory() {
                     </p>
                   )}
                 </section>
+                {d.releases.some((r) => r.metrics) && (
+                  <section aria-labelledby="follow-through">
+                    <div className={styles.sectionHead}>
+                      <h2 id="follow-through" className={styles.h2}>
+                        Did the first move hold?
+                      </h2>
+                      <SegmentedControl
+                        label="First move measured at"
+                        options={FIRST_MOVE_MINUTES}
+                        value={firstMove}
+                        onChange={setFirstMove}
+                        format={(n) => `First move at ${n} min`}
+                      />
+                    </div>
+                    <FollowThroughTable releases={d.releases} firstMove={firstMove} />
+                  </section>
+                )}
                 <section aria-labelledby="releases">
                   <h2 id="releases" className={styles.h2}>
                     Releases
                   </h2>
-                  <ReleaseTable releases={d.releases} />
+                  <ReleaseTable releases={d.releases} firstMove={firstMove} />
                 </section>
               </div>
             )

@@ -16,7 +16,7 @@ Event Detail: GBP/USD candles around the 10 Dec 2026 US CPI release, with the re
 
 ![Event Detail page](docs/images/event-detail.png)
 
-Event History: summary stats and a small chart for each of the last eight US CPI releases.
+Event History: summary stats, how often the first move held or reversed, and a small chart for each of the last eight US CPI releases.
 
 ![Event History page](docs/images/event-history.png)
 

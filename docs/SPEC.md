@@ -206,7 +206,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
-3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
+3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 
 ---
 
@@ -373,3 +373,13 @@ Started 16 Dec 2026 from a design brief by the owner: dark, dense and data-first
 - **Linting:** oxlint (`npm run lint`, also in CI) with the TypeScript, React, React hooks, jsx-a11y and import rules. ESLint was the first choice, but typescript-eslint does not support TypeScript 7 yet (its peer range ends below 6.1), so oxlint, which has no TypeScript dependency, was used instead. Two rules are off: jsx-a11y prefer-tag-over-role (ARIA roles such as group and status on a div are the standard pattern here) and import no-unassigned-import (the global stylesheet import).
 - **No sample-data mode:** the pages always read the real API. Sample data lives in the tests, and screenshots were taken against a throwaway database filled with made-up prices.
 
+## 17. v2: did the first move hold?
+
+Started 17 Dec 2026. Event History gains a table that answers a common news-trading question: after a release, does the first move keep going, fade, or reverse?
+
+- **First move:** the close 1 minute after the release against the price just before it (pips_t1), or 5 minutes (pips_t5) with a toggle, since some events have a quiet first minute. It uses closes, not wicks: M1 candles do not say whether the high or the low came first inside the release minute, and the M1 check showed the release-minute wick was not a tradeable price (docs/m1-findings.md).
+- **No clear first move:** a first move under 5 pips. That is about the spread at release time (4.6 pips at 10 Dec 2026 CPI), so a smaller move is treated as noise.
+- **Outcome at 15 and 60 minutes:** kept going (same direction and at least as far), gave some back (same direction but smaller), or reversed (back to or past the price before the release, including exactly back to it).
+- **Display:** per horizon, the number of releases with a clear first move and how many of them kept going, gave some back or reversed, with percentages of the clear ones; plus the count with no clear first move. The release table gets a column with each release's outcome by 60 minutes. A release with a missing value is left out.
+- **No backend change:** computed in the browser from the reaction metrics the history endpoint already returns, like the summary table, over the releases shown (last 8, 16 or 24). With so few releases one more or less moves a percentage a lot; the page says so.
+- **Check:** 10 Dec 2026 US CPI (pips_t1 -9.1, pips_t60 -43.7) comes out as kept going, which is a unit test.

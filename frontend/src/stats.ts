@@ -45,3 +45,78 @@ export function summarise(releases: PastRelease[], key: MetricKey): Summary {
     down: values.filter((v) => v < 0).length,
   };
 }
+
+/** A first move smaller than this, in pips, counts as no clear first move. It is about the
+ * spread at release time (4.6 pips on 10 Dec 2026 CPI), so smaller moves are noise. */
+export const CLEAR_MOVE_PIPS = 5;
+
+export type FollowThrough = "kept" | "gave-back" | "reversed" | "unclear";
+
+export const FOLLOW_THROUGH_LABEL: Record<FollowThrough, string> = {
+  kept: "Kept going",
+  "gave-back": "Gave some back",
+  reversed: "Reversed",
+  unclear: "No clear first move",
+};
+
+/** What happened to the first move by a later horizon. The first move is a close after the
+ * release (pips_t1 or pips_t5), not the wick: M1 candles do not say whether the high
+ * or the low came first inside the release minute. Null when a value is missing.
+ *
+ * - kept: same direction as the first move and at least as far
+ * - gave-back: same direction but smaller
+ * - reversed: back to or past the price before the release */
+export function followThrough(first: number | null, later: number | null): FollowThrough | null {
+  if (first === null || later === null) return null;
+  if (Math.abs(first) < CLEAR_MOVE_PIPS) return "unclear";
+  if (Math.sign(later) !== Math.sign(first)) return "reversed";
+  return Math.abs(later) >= Math.abs(first) ? "kept" : "gave-back";
+}
+
+/** Where the first move is measured: 1 minute after the release by default, or 5 minutes
+ * for events whose first minute is often quiet. */
+export const FIRST_MOVE_MINUTES = ["1", "5"] as const;
+export type FirstMoveMinutes = (typeof FIRST_MOVE_MINUTES)[number];
+
+export function firstMoveKey(minutes: FirstMoveMinutes): "pips_t1" | "pips_t5" {
+  return minutes === "1" ? "pips_t1" : "pips_t5";
+}
+
+export type LaterKey = "pips_t15" | "pips_t60";
+
+export const FOLLOW_THROUGH_ROWS: [LaterKey, string][] = [
+  ["pips_t15", "By 15 min"],
+  ["pips_t60", "By 60 min"],
+];
+
+export interface FollowThroughSummary {
+  clear: number; // releases with a clear first move and a value at the horizon
+  kept: number;
+  gaveBack: number;
+  reversed: number;
+  unclear: number;
+}
+
+/** Counts of each outcome across releases. Releases with a missing value are left out. */
+export function summariseFollowThrough(
+  releases: PastRelease[],
+  first: FirstMoveMinutes,
+  key: LaterKey,
+): FollowThroughSummary {
+  const s: FollowThroughSummary = { clear: 0, kept: 0, gaveBack: 0, reversed: 0, unclear: 0 };
+  for (const r of releases) {
+    const outcome = r.metrics
+      ? followThrough(r.metrics[firstMoveKey(first)], r.metrics[key])
+      : null;
+    if (outcome === null) continue;
+    if (outcome === "unclear") {
+      s.unclear += 1;
+      continue;
+    }
+    s.clear += 1;
+    if (outcome === "kept") s.kept += 1;
+    else if (outcome === "gave-back") s.gaveBack += 1;
+    else s.reversed += 1;
+  }
+  return s;
+}

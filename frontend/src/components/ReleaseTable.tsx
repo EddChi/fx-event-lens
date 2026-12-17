@@ -1,11 +1,18 @@
 import { Link } from "react-router";
 import type { PastRelease } from "../api";
+import { FOLLOW_THROUGH_LABEL, type FirstMoveMinutes, firstMoveKey, followThrough } from "../stats";
 import { ukDateTime } from "../time";
 import PipValue from "./PipValue";
 import ScrollTable from "./ScrollTable";
 
 /** One row per past release, newest first, linking to its chart. */
-export default function ReleaseTable({ releases }: { releases: PastRelease[] }) {
+export default function ReleaseTable({
+  releases,
+  firstMove = "1",
+}: {
+  releases: PastRelease[];
+  firstMove?: FirstMoveMinutes;
+}) {
   return (
     <ScrollTable label="Past releases">
       <table>
@@ -33,11 +40,16 @@ export default function ReleaseTable({ releases }: { releases: PastRelease[] }) 
             <th scope="col" className="num">
               Range
             </th>
+            <th scope="col">First move by 60 min</th>
           </tr>
         </thead>
         <tbody>
           {releases.map((r) => {
             const m = r.metrics;
+            const outcome = followThrough(
+              m ? m[firstMoveKey(firstMove)] : null,
+              m?.pips_t60 ?? null,
+            );
             return (
               <tr key={r.occurrence_id}>
                 <th scope="row">
@@ -59,6 +71,9 @@ export default function ReleaseTable({ releases }: { releases: PastRelease[] }) 
                 </td>
                 <td className="num">
                   <PipValue value={m?.range_60 ?? null} unsigned />
+                </td>
+                <td>
+                  {outcome ? FOLLOW_THROUGH_LABEL[outcome] : <span className="muted">-</span>}
                 </td>
               </tr>
             );

@@ -100,6 +100,11 @@ describe("Event History", () => {
     expect(within(after60).getAllByText("-11.7").length).toBe(2); // average and median
     expect(within(after60).getByText("32.0")).toBeTruthy();
     expect(within(after60).getByText("1 / 1")).toBeTruthy();
+    const by60 = screen.getByRole("row", { name: /^By 60 min/ });
+    expect(within(by60).getByText("2")).toBeTruthy(); // clear first moves
+    expect(within(by60).getAllByText("1 (50%)").length).toBe(2); // kept going, reversed
+    expect(screen.getByText("Kept going", { selector: "td" })).toBeTruthy();
+    expect(screen.getByText("Reversed", { selector: "td" })).toBeTruthy();
     const link = screen.getAllByRole("link", { name: "Thu 10 Dec 2026, 13:30" })[0];
     expect(link.getAttribute("href")).toBe("/occurrences/7");
     expect((await screen.findAllByTestId("chart")).length).toBe(2);
