@@ -15,6 +15,19 @@
   font-size: var(--text-md);
 }
 
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.sectionHead .h2 {
+  margin-bottom: 0;
+}
+
 .multiples {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
