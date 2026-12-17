@@ -32,6 +32,7 @@ from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
 from fxlens.sources.telegram import TelegramClient, TelegramError
+from fxlens.summaries import oanda_bars, summarise
 from fxlens.update import run_update
 
 UK = ZoneInfo("Europe/London")
@@ -359,7 +360,8 @@ def update() -> None:
 
 
 alerts_app = typer.Typer(
-    help="Telegram alerts shortly before high-impact USD and GBP releases.",
+    help="Telegram alerts shortly before high-impact USD and GBP releases, and a summary "
+    "of the GBP/USD move about an hour after each.",
     no_args_is_help=True,
 )
 app.add_typer(alerts_app, name="alerts")
@@ -406,12 +408,24 @@ def alerts_test() -> None:
     typer.echo("Sent. Check Telegram.")
 
 
+def _summary_bars():
+    """Candle fetcher for post-release summaries, or None without an OANDA token."""
+
+    def client() -> OandaClient:
+        s = load_oanda_settings()
+        return OandaClient(s.api_url, s.api_token)
+
+    made = _optional(client)
+    return None if made is None else oanda_bars(made)
+
+
 @alerts_app.command("check")
 def alerts_check(
     lead: Lead = 15,
     dry_run: Annotated[bool, typer.Option(help="Print the messages without sending.")] = False,
 ) -> None:
-    """One pass: send an alert for each release due within the lead time."""
+    """One pass: send an alert for each release due within the lead time, and a summary
+    for each alerted release whose hour has finished."""
     engine = make_engine(load_settings().database_url)
     now = datetime.now(UTC)
     note = refresh_calendar_if_stale(engine, fetch_this_week, raw_data_dir(), now)
@@ -426,6 +440,19 @@ def alerts_check(
     if not messages:
         typer.echo(f"Nothing due in the next {lead} minutes.")
     for text in messages:
+        typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
+    bars = _summary_bars()
+    if bars is None:
+        typer.echo("No OANDA_API_TOKEN, so no post-release summaries.")
+        return
+    try:
+        summaries = summarise(engine, send, bars, now)
+    except TelegramError as err:
+        typer.echo(f"Telegram error: {err}")
+        raise typer.Exit(1) from None
+    if not summaries:
+        typer.echo("No post-release summaries due (each is sent once, about 62 min after).")
+    for text in summaries:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
 
 
@@ -443,7 +470,10 @@ def alerts_watch(
     if not client.chat_id:
         typer.echo("TELEGRAM_CHAT_ID is not set. Run `fxlens alerts chat-id` first.")
         raise typer.Exit(2)
+    bars = _summary_bars()
     typer.echo(f"{_stamp()} watching: alerts {lead} min before high-impact USD/GBP releases")
+    if bars is None:
+        typer.echo(f"{_stamp()} no OANDA_API_TOKEN, so no post-release summaries")
     while True:
         now = datetime.now(UTC)
         try:
@@ -452,6 +482,8 @@ def alerts_watch(
                 typer.echo(f"{_stamp()} {note}")
             for text in check(engine, client.send, now, timedelta(minutes=lead)):
                 typer.echo(f"{_stamp()} sent:\n{text}")
+            for text in summarise(engine, client.send, bars, now) if bars else []:
+                typer.echo(f"{_stamp()} sent summary:\n{text}")
         except Exception as err:  # keep watching whatever went wrong
             typer.echo(f"{_stamp()} error, will retry: {type(err).__name__}: {err}")
         time.sleep(every)

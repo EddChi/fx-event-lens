@@ -141,13 +141,16 @@ class IngestRun(Base):
 
 class AlertSent(Base):
     """One row per release time that `fxlens alerts` has sent a message for, so the same
-    release is never announced twice."""
+    release is never announced twice. The summary columns are filled once the follow-up
+    message about the hour after the release has gone."""
 
     __tablename__ = "alerts_sent"
 
     release_at_utc: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)
     sent_at: Mapped[datetime] = mapped_column(UtcDateTime)
     message: Mapped[str] = mapped_column(Text)
+    summary_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    summary: Mapped[str | None] = mapped_column(Text)
 
 
 class NewsSentiment(Base):

@@ -218,6 +218,20 @@ def test_cli_dry_run(monkeypatch, tmp_path, seeds_dir):
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setattr("fxlens.cli.raw_data_dir", lambda: tmp_path / "raw")
     monkeypatch.setattr("fxlens.cli.fetch_this_week", lambda: json.dumps([]))
+    monkeypatch.delenv("OANDA_API_TOKEN", raising=False)
+    monkeypatch.setattr("fxlens.config._load_env", lambda: None)  # ignore a real .env
+
+    class FixedNow(datetime):  # a Sunday with nothing due, not the real clock
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
+
+    monkeypatch.setattr("fxlens.cli.datetime", FixedNow)
     result = CliRunner().invoke(app, ["alerts", "check", "--dry-run"])
     assert result.exit_code == 0, result.output
     assert "Nothing due in the next 15 minutes." in result.output
+    assert "No OANDA_API_TOKEN, so no post-release summaries." in result.output
+    monkeypatch.setenv("OANDA_API_TOKEN", "test-token")  # nothing is due, so no request
+    result = CliRunner().invoke(app, ["alerts", "check", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "No post-release summaries due" in result.output

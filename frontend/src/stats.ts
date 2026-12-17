@@ -46,7 +46,8 @@ export function summarise(releases: PastRelease[], key: MetricKey): Summary {
   };
 }
 
-/** A first move smaller than this, in pips, counts as no clear first move. It is about the
+/** Same rules as backend/src/fxlens/domain/follow_through.py (Telegram summaries).
+ * A first move smaller than this, in pips, counts as no clear first move. It is about the
  * spread at release time (4.6 pips on 10 Dec 2026 CPI), so smaller moves are noise. */
 export const CLEAR_MOVE_PIPS = 5;
 
