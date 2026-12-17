@@ -450,6 +450,8 @@ def alerts_check(
     except TelegramError as err:
         typer.echo(f"Telegram error: {err}")
         raise typer.Exit(1) from None
+    if not summaries:
+        typer.echo("No post-release summaries due (each is sent once, about 62 min after).")
     for text in summaries:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
 

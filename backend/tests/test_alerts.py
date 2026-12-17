@@ -231,3 +231,7 @@ def test_cli_dry_run(monkeypatch, tmp_path, seeds_dir):
     assert result.exit_code == 0, result.output
     assert "Nothing due in the next 15 minutes." in result.output
     assert "No OANDA_API_TOKEN, so no post-release summaries." in result.output
+    monkeypatch.setenv("OANDA_API_TOKEN", "test-token")  # nothing is due, so no request
+    result = CliRunner().invoke(app, ["alerts", "check", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "No post-release summaries due" in result.output
