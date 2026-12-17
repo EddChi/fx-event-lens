@@ -131,11 +131,18 @@ describe("This Week", () => {
   });
 
   it("marks the next event in words, not only colour", async () => {
-    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
-    renderPage();
-    await screen.findByText("Official Bank Rate");
-    // The fixture event is in December 2026: in the future for this test run.
-    expect(screen.getByText("Next")).toBeTruthy();
-    expect(screen.getByText("High")).toBeTruthy(); // impact as a word
+    // Fix the clock before the fixture event, so the test does not depend on today's date.
+    // Only Date is faked: timers stay real, so findByText still polls.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+    try {
+      mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+      renderPage();
+      await screen.findByText("Official Bank Rate");
+      expect(screen.getByText("Next")).toBeTruthy();
+      expect(screen.getByText("High")).toBeTruthy(); // impact as a word
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
