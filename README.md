@@ -113,7 +113,7 @@ It runs at the same times, opens Docker Desktop if needed and logs to `data/logs
 
 ## Alerts on your phone (optional)
 
-`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event.
+`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too).
 
 1. In Telegram, message @BotFather, send `/newbot` and follow the steps. Put the token it gives you into `.env` as `TELEGRAM_BOT_TOKEN`.
 2. Send your new bot any message, then find your chat id and put it into `.env` as `TELEGRAM_CHAT_ID`:
