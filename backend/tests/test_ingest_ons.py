@@ -82,10 +82,18 @@ def test_title_variants():
             release_row("Retail sales, Great Britain: November 2026", "2026-12-18T07:00:00.000Z"),
             release_row("Retail sales, Great Britain: May 2025", "2025-06-20T06:00:00Z", True),
             release_row("Retail sales in Northern Ireland: 2025", "2026-01-01T09:30:00.000Z"),
+            # Real 2025 and 2026 titles with a semicolon, seen on 18 Dec 2026.
+            release_row("Retail Sales; Great Britain: June 2025", "2025-07-25T06:00:00.000Z"),
+            release_row(
+                "Retail Sales; Great Britain, December 2024 time series", "2025-01-17T07:00:00Z"
+            ),
+            release_row("High streets and retail areas: March 2026", "2026-03-10T09:30:00.000Z"),
         ]
     }
     releases = parse_releases(payload, ONS_EVENTS["UK_RETAIL"])
-    assert [r.month for r in releases] == [date(2025, 4, 1), date(2026, 11, 1)]
+    assert [r.month for r in releases] == [
+        date(2024, 12, 1), date(2025, 4, 1), date(2025, 6, 1), date(2026, 11, 1)
+    ]  # fmt: skip
 
 
 def test_parse_months():
