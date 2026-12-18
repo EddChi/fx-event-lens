@@ -1,0 +1,8 @@
+{
+  "months": [
+    {"date": "2024 SEP", "value": "4.3", "label": "2024 AUG-OCT", "year": "2024", "month": "September", "updateDate": "2025-01-20T00:00:00.000Z"},
+    {"date": "2024 OCT", "value": "4.4", "label": "2024 SEP-NOV", "year": "2024", "month": "October", "updateDate": "2025-01-20T00:00:00.000Z"},
+    {"date": "2026 AUG", "value": "5.0", "label": "2026 JUL-SEP", "year": "2026", "month": "August", "updateDate": "2026-11-16T00:00:00.000Z"},
+    {"date": "2026 SEP", "value": "5.1", "label": "2026 AUG-OCT", "year": "2026", "month": "September", "updateDate": "2026-12-14T00:00:00.000Z"}
+  ]
+}

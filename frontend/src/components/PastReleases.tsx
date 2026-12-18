@@ -75,8 +75,8 @@ function PastReleasesDialog({
               <ul className={`${styles.notes} muted small`}>
                 {!hasActuals && (
                   <li>
-                    No actual figures stored for this event. So far they come from FRED, for US data
-                    only (not rate decisions).
+                    No actual figures stored for this event. They come from FRED for US data and the
+                    ONS for UK data; rate decisions have none yet.
                   </li>
                 )}
                 <li>

@@ -32,6 +32,7 @@ from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
+from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, store_chunks
 from fxlens.pairs import PAIRS
 from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
@@ -39,6 +40,7 @@ from fxlens.sources.finnhub import FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import CandleRequest, OandaClient
+from fxlens.sources.ons import ONS_EVENTS, OnsClient
 
 GRANULARITY = "M1"
 HISTORY_START = date(2025, 1, 1)  # first fetch of an event goes back to here
@@ -126,6 +128,7 @@ def run_update(
     fred: FredClient | None,
     oanda: OandaClient | None,
     sentiment: Callable[[], Scorer] | None = None,
+    ons: OnsClient | None = None,
 ) -> list[StepResult]:
     results: list[StepResult] = []
     started = time.monotonic()
@@ -183,7 +186,25 @@ def run_update(
         except (ValueError, requests.RequestException) as err:
             failed("history", str(err))
 
-    # 3b. forecasts: after history, so releases FRED just added get theirs. Local only.
+    # 3b. UK history from the ONS (no key needed)
+    if ons is None:
+        failed("uk history", "skipped")
+    else:
+        try:
+            with engine.connect() as conn:
+                known = set(conn.scalars(select(EventDefinition.code)))
+            parts = []
+            for code in ONS_EVENTS:
+                if code not in known:  # a new event: added to the seeds after this database
+                    parts.append(f"{code} skipped (run `fxlens seed`)")
+                    continue
+                r = ingest_ons(engine, ons, code, history_start(engine, code), now.date(), raw_dir)
+                parts.append(f"{code} {r.total}")
+            done("uk history", "ingest ons", "releases stored: " + ", ".join(parts))
+        except (ValueError, KeyError, requests.RequestException) as err:
+            failed("uk history", f"{type(err).__name__}: {err}")
+
+    # 3c. forecasts: after history, so releases FRED just added get theirs. Local only.
     r = compute_forecasts(engine)
     counts = f"{r.found} releases with a forecast, {r.updated} updated"
     done("forecasts", "compute forecasts", f"{counts}, {r.no_release} not stored yet")

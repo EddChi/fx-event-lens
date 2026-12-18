@@ -36,7 +36,13 @@ TRANSFORMS: dict[str, tuple[Callable[[Decimal, Decimal], Decimal], str]] = {
 # Decimal places the agencies publish each figure with. FRED gives index levels, so our
 # CPI m/m can be 0.27 where BLS publishes 0.3; comparing with a forecast uses the
 # published figure.
-PUBLISHED_PLACES: dict[str, int] = {"% m/m": 1, "change": 0, "% q/q annualised": 1}
+PUBLISHED_PLACES: dict[str, int] = {
+    "% m/m": 1,
+    "change": 0,
+    "% q/q annualised": 1,
+    "% y/y": 1,  # UK CPI (ONS figures are already rounded as published)
+    "%": 1,  # UK unemployment rate
+}
 
 
 def published(actual: Decimal | None, unit: str | None) -> Decimal | None:

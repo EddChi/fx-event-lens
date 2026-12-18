@@ -83,6 +83,7 @@ fxlens seed                                   # event catalogue and FOMC/BoE dat
 fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision (--instrument EUR_USD for EUR/USD)
 fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
 fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
+fxlens ingest ons --event UK_CPI              # UK release times and figures from the ONS (no key)
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
 fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
@@ -165,7 +166,7 @@ After that, `fxlens update` tags new headlines on every run. Without the install
 
 ## Data sources
 
-OANDA (prices), FRED (US release dates and actuals), Forex Factory weekly feed (forecasts), Finnhub (news). See section 4 of the spec for limits and caveats. No vendor data is committed to this repo.
+OANDA (prices), FRED (US release dates and actuals), ONS (UK release times and actuals), Forex Factory weekly feed (forecasts), Finnhub (news). See section 4 of the spec for limits and caveats. No vendor data is committed to this repo.
 
 ## Design notes
 

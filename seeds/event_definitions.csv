@@ -9,3 +9,4 @@ UK_BOE,BoE Bank Rate decision,GBP,high,12:00,Europe/London,true,https://www.bank
 UK_CPI,UK CPI,GBP,high,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy,,,
 UK_GDP,UK GDP (monthly),GBP,high,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy,,,
 UK_LABOUR,UK labour market (unemployment and wages),GBP,high,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy,,,
+UK_RETAIL,UK retail sales,GBP,medium,07:00,Europe/London,true,https://www.ons.gov.uk/aboutus/transparencyandgovernance/releasepracticepolicy,,,
