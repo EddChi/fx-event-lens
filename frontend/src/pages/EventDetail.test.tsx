@@ -38,6 +38,8 @@ const history: EventHistory = {
       occurrence_id: 7,
       release_at_utc: "2026-12-10T13:30:00Z",
       actual: 0.3,
+      actual_published: 0.3,
+      surprise: null,
       forecast: null,
       previous: 0.2,
       unit: "% m/m",

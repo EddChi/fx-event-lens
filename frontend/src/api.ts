@@ -63,7 +63,12 @@ export interface PastRelease {
   occurrence_id: number;
   release_at_utc: string;
   actual: number | null;
+  /** The actual rounded as the agency publishes it (CPI 0.27 from FRED is 0.3). */
+  actual_published: number | null;
+  /** Saved from the weekly calendar, so only for releases since the snapshots began. */
   forecast: number | null;
+  /** actual_published minus forecast. */
+  surprise: number | null;
   previous: number | null;
   unit: string | null;
   metrics: Metrics | null;

@@ -7,6 +7,8 @@ function release(t60: number | null, metrics = true): PastRelease {
     occurrence_id: 1,
     release_at_utc: "2026-12-10T13:30:00Z",
     actual: null,
+    actual_published: null,
+    surprise: null,
     forecast: null,
     previous: null,
     unit: null,

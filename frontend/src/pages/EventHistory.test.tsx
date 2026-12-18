@@ -15,6 +15,8 @@ function release(id: number, iso: string, t60: number | null): PastRelease {
     occurrence_id: id,
     release_at_utc: iso,
     actual: 0.3,
+    actual_published: 0.3,
+    surprise: null,
     forecast: null,
     previous: 0.2,
     unit: "% m/m",

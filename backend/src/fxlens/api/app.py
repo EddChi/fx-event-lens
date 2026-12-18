@@ -47,6 +47,7 @@ from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
 from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
 from fxlens.domain.news_filter import mentions, region
+from fxlens.domain.transforms import published, surprise
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
@@ -199,7 +200,9 @@ def create_app(engine: Engine | None = None) -> FastAPI:
                     occurrence_id=occ.id,
                     release_at_utc=_utc(occ.release_at_utc),
                     actual=_num(occ.actual),
+                    actual_published=_num(published(occ.actual, occ.unit)),
                     forecast=_num(occ.forecast),
+                    surprise=_num(surprise(occ.actual, occ.forecast, occ.unit)),
                     previous=_num(occ.previous),
                     unit=occ.unit,
                     metrics=metrics,
