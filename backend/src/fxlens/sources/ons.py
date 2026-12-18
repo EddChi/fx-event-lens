@@ -31,10 +31,11 @@ MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "
 @dataclass(frozen=True)
 class OnsEvent:
     query: str  # words for the release calendar search
-    # Titles before "<Month> <Year>". Matched ignoring case, spacing and the colon, with or
-    # without a trailing "time series" (published at the same time), because ONS titles
-    # vary: "UK Labour Market January 2025", "UK labour market: April 2025",
-    # "UK Labour Market:  October 2025".
+    # Titles before "<Month> <Year>". Matched ignoring case, spacing, a semicolon for the
+    # comma and the colon or comma before the month, with or without a trailing "time
+    # series" (published at the same time), because ONS titles vary: "UK Labour Market
+    # January 2025", "UK Labour Market:  October 2025", "Retail Sales; Great Britain:
+    # June 2025", "Retail Sales; Great Britain, June 2025 time series".
     titles: tuple[str, ...]
     series_uri: str
     unit: str
@@ -101,11 +102,12 @@ def parse_releases(payload: dict, event: OnsEvent) -> list[Release]:
     """The event's bulletins, oldest first. Other releases that matched the search words
     (time series files, other statistics) are dropped by their title."""
     names = "|".join(re.escape(t) for t in event.titles)
-    pattern = re.compile(rf"^(?:{names}):? ([a-z]+) (\d{{4}})(?: time series)?$", re.IGNORECASE)
+    pattern = re.compile(rf"^(?:{names})[:,]? ([a-z]+) (\d{{4}})(?: time series)?$", re.IGNORECASE)
     found: dict[date, datetime] = {}
     for row in payload.get("releases", []):
         d = row.get("description", row)
-        match = pattern.match(" ".join(str(d.get("title", "")).split()))
+        title = " ".join(str(d.get("title", "")).replace(";", ",").split())
+        match = pattern.match(title)
         month_name = match.group(1).capitalize() if match else ""
         if match is None or month_name not in MONTH_NAMES or d.get("cancelled"):
             continue
