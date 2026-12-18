@@ -24,12 +24,15 @@ from fxlens.api.schemas import (
     CandleOut,
     EventChoice,
     EventHistory,
+    EventSpread,
     EventSummary,
     Health,
     Metrics,
     NewsOut,
     PastRelease,
     RunOut,
+    SpreadMinute,
+    SpreadRelease,
     UpcomingEvent,
     Window,
 )
@@ -51,6 +54,7 @@ from fxlens.domain.transforms import published, surprise
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
+from fxlens.spread import event_spreads
 from fxlens.upcoming import upcoming_events
 
 PairQuery = Annotated[
@@ -315,6 +319,60 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             if len(out) >= limit:
                 break
         return out
+
+    @app.get("/api/events/{code}/spread", response_model=EventSpread)
+    def spread(
+        code: str,
+        request: Request,
+        conn: Conn,
+        now: Now,
+        limit: Annotated[int, Query(ge=1, le=100)] = 24,
+        pair: PairQuery = DEFAULT_PAIR,
+    ) -> EventSpread:
+        """The bid/ask spread around the latest finished releases, from stored M1 candles
+        (spec section 22). Empty for an event outside the pair's currencies."""
+        pair = _pair(pair)
+        d = conn.get(EventDefinition, code)
+        if d is None:
+            raise HTTPException(404, f"Unknown event code {code!r}")
+        if d.currency not in PAIRS[pair]:
+            result = None
+        else:
+            result = event_spreads(request.app.state.engine, code, pair, now, limit)
+        s = result.summary if result else None
+        return EventSpread(
+            code=code,
+            pair=pair,
+            releases=s.releases if s else 0,
+            normal=_num(s.normal) if s else None,
+            peak=_num(s.peak) if s else None,
+            back_to_normal=_num(s.back_to_normal) if s else None,
+            not_back=s.not_back if s else 0,
+            minutes=[
+                SpreadMinute(
+                    minute=m.minute,
+                    median=_num(m.median),
+                    widest=_num(m.widest),
+                    releases=m.releases,
+                )
+                for m in (s.minutes if s else [])
+            ],  # fmt: skip
+            by_release=[
+                SpreadRelease(
+                    occurrence_id=e.occurrence_id,
+                    release_at_utc=_utc(e.spread.release_at),
+                    normal=_num(e.spread.normal),
+                    at_release=_num(e.spread.at_release),
+                    at_1=_num(e.spread.by_minute[1]),
+                    at_5=_num(e.spread.by_minute[5]),
+                    at_15=_num(e.spread.by_minute[15]),
+                    peak=_num(e.spread.peak),
+                    peak_minute=e.spread.peak_minute,
+                    back_to_normal=e.spread.back_to_normal,
+                )
+                for e in (result.releases if result else [])
+            ],
+        )
 
     @app.get("/api/backtest", response_model=Backtest)
     def backtest(

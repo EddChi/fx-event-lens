@@ -165,3 +165,36 @@ export interface EventSummary {
   median_size_t60: number | null; // pips, ignoring direction
   median_range_60: number | null;
 }
+
+export interface SpreadMinute {
+  minute: number;
+  median: number | null;
+  widest: number | null;
+  releases: number;
+}
+
+export interface SpreadRelease {
+  occurrence_id: number;
+  release_at_utc: string;
+  normal: number | null;
+  at_release: number | null;
+  at_1: number | null;
+  at_5: number | null;
+  at_15: number | null;
+  peak: number | null;
+  peak_minute: number | null;
+  back_to_normal: number | null;
+}
+
+/** GET /api/events/{code}/spread: the bid/ask spread around past releases. */
+export interface EventSpread {
+  code: string;
+  pair: string;
+  releases: number;
+  normal: number | null;
+  peak: number | null;
+  back_to_normal: number | null;
+  not_back: number;
+  minutes: SpreadMinute[];
+  by_release: SpreadRelease[];
+}

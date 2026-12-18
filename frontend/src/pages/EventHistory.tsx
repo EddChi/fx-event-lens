@@ -8,6 +8,7 @@ import Panel from "../components/Panel";
 import ReleaseTable from "../components/ReleaseTable";
 import SegmentedControl from "../components/SegmentedControl";
 import SmallChart from "../components/SmallChart";
+import SpreadPanel from "../components/SpreadPanel";
 import SummaryTable from "../components/SummaryTable";
 import { pairFollows, pipNote, usePair } from "../pair";
 import { FIRST_MOVE_MINUTES, type FirstMoveMinutes } from "../stats";
@@ -103,6 +104,9 @@ export default function EventHistory() {
           }
         </DataState>
       </Panel>
+      {h && h.releases.length > 0 && !outside && (
+        <SpreadPanel code={code} pair={pair} limit={limit} />
+      )}
       {h && h.releases.length > 0 && !outside && (
         <Panel
           title="Price around each release"

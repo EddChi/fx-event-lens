@@ -188,6 +188,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/events?pair=GBP_USD` | Every tracked event for the pair, with release count and typical move (section 19) |
 | GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
 | GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
+| GET | `/api/events/{code}/spread?limit=24&pair=GBP_USD` | Bid/ask spread around each past release (section 22) |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
@@ -208,7 +209,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
-3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
+3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17), then the spread around the release (section 22). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
 5. **Backtest** (section 18). Address `/backtest`.
 
@@ -437,3 +438,18 @@ Started 18 Dec 2026 (Eddy's pick). Until then UK data events (CPI, labour market
 - **Commands:** `fxlens ingest ons --event UK_CPI --since 2025-01-01`. `fxlens update` runs it for all four events as the "uk history" step, after FRED history and before forecasts, prices and reactions, so the new releases get their forecasts, price windows and reactions in the same run. It starts from 1 Jan 2025 for an event with no releases, otherwise 40 days before the newest.
 - **Not covered:** wages (Average Earnings Index) are on the same labour market release but only the unemployment rate is stored as its actual.
 
+## 22. v2: spread at release
+
+Started 18 Dec 2026 (Eddy's pick). The question is when it is sensible to get in: how wide the bid/ask spread gets around a release, and how long it takes to settle. The M1 check showed the idea (m1-findings.md: 0.3 to 0.5 pips before 10 Dec CPI, 4.6 pips at the close of the 13:29 candle, back to 0.5 a minute later).
+
+- **What is measured:** ask minus bid in pips of the pair, from the stored M1 bid and ask closes (OANDA practice prices). The spread at a minute uses the same rule as the reactions and the backtest: the newest candle stamped at or before t minus 1 minute, none if it is 5 minutes or more old. So "T" is the close of the candle just before the release and "T+1" the close of the first minute after it.
+- **Per release** (`domain/spread.py`):
+  - **Usual:** the median spread from T-29 to T-5, before any widening ahead of the release.
+  - **Just before:** the spread at T.
+  - **At T+1, T+5, T+15:** the spread at those minutes.
+  - **Widest:** the widest spread from T+1 to T+15, and the minute it was seen.
+  - **Back to usual:** the first minute from T+1 at which the spread is at most 1.25 times usual, if that happens by T+60; otherwise "not by T+60".
+- **Across releases:** the usual spread, widest spread and back-to-usual minutes are medians over releases that have a usual spread; releases still wide at T+60 are counted, not averaged. Per minute from T-10 to T+30, the median and the widest spread across releases.
+- **Caution:** only minute closes are stored, so the spread inside a minute (often the first seconds after a release) can be much wider than any figure shown. Practice account spreads may differ from a live account or another broker. It describes cost, not direction.
+- **API:** `GET /api/events/{code}/spread?limit=24&pair=GBP_USD` reads only. It uses the latest `limit` releases whose T+60 has passed, newest first; 404 for an unknown event, and an empty result when the event's currency is not in the pair.
+- **Page:** a "Spread around the release" panel on Event History, following the page's Last 8, 16 or 24 choice and the pair switch: a sentence with the typical figures, a chart of the median and widest spread from T-10 to T+30 with the usual level dashed, and a table per release linking to Event Detail. The side switch (section 19) does not change it, because a spread is a size.

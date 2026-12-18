@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
 import type { PastRelease } from "../api";
 import { formatPips } from "../chartData";
 import { viewLabel } from "../pair";
 import { formatFigure } from "../figures";
+import { useWidth } from "../useWidth";
 import styles from "./PastReleasesChart.module.css";
 
 // Two small charts on the same release axis (oldest on the left): the figure against its
@@ -46,17 +46,7 @@ function BarChart({
   colour: (v: number) => string;
   format: (v: number) => string;
 }) {
-  const box = useRef<HTMLElement>(null);
-  const [W, setWidth] = useState(DEFAULT_WIDTH);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return; // not in test browsers
-    const watch = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width > 0) setWidth(Math.round(entry.contentRect.width));
-    });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
+  const [box, W] = useWidth<HTMLElement>(DEFAULT_WIDTH);
   const values = bars.flatMap((b) => [b.value, b.tick ?? null]).filter((v) => v !== null);
   const y = scale(values);
   const slot = (W - PAD_LEFT) / Math.max(bars.length, 1);
