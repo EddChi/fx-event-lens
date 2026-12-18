@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router";
 import AppHeader from "./components/AppHeader";
 import Footer from "./components/Footer";
+import Backtest from "./pages/Backtest";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
 import EventHistory from "./pages/EventHistory";
 import NotFound from "./pages/NotFound";
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/occurrences/:id" element={<EventDetail />} />
           <Route path="/events/:code" element={<EventHistory />} />
           <Route path="/events/:code/latest" element={<LatestRelease />} />
+          <Route path="/backtest" element={<Backtest />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

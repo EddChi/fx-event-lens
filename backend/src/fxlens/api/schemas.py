@@ -94,3 +94,52 @@ class RunOut(BaseModel):
 class Health(BaseModel):
     database: str
     last_runs: list[RunOut]
+
+
+class EventChoice(BaseModel):
+    code: str
+    name: str
+    currency: str
+
+
+class BacktestRule(BaseModel):
+    entry: int
+    exit: int
+    mode: str  # follow or fade
+    min_move: float
+
+
+class BacktestTrade(BaseModel):
+    event_code: str
+    release_at_utc: datetime
+    side: str | None  # long, short, or None when no trade was taken
+    signal: float | None  # mid move at entry, pips
+    entry_price: float | None
+    exit_price: float | None
+    gross: float | None  # pips before costs
+    net: float | None  # pips after the spread
+    skipped: str | None
+
+
+class BacktestSummary(BaseModel):
+    releases: int
+    trades: int
+    wins: int
+    total_net: float | None
+    mean_net: float | None
+    median_net: float | None
+    mean_gross: float | None
+    mean_cost: float | None
+    best: float | None
+    worst: float | None
+    t_score: float | None  # mean net / standard error; under about 2 could well be luck
+
+
+class Backtest(BaseModel):
+    pair: str
+    event: str | None  # None means every event in the pair's currencies
+    events: list[EventChoice]  # what can be chosen for this pair
+    rule: BacktestRule
+    trades: list[BacktestTrade]
+    summary: BacktestSummary
+    no_candles: int

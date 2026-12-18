@@ -16,7 +16,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from fxlens.api.schemas import (
+    Backtest,
+    BacktestRule,
+    BacktestSummary,
+    BacktestTrade,
     CandleOut,
+    EventChoice,
     EventHistory,
     Health,
     Metrics,
@@ -26,6 +31,7 @@ from fxlens.api.schemas import (
     UpcomingEvent,
     Window,
 )
+from fxlens.backtest import run_backtest
 from fxlens.config import load_settings
 from fxlens.db.models import (
     Candle,
@@ -37,6 +43,7 @@ from fxlens.db.models import (
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
+from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
 from fxlens.domain.news_filter import mentions, region
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
@@ -261,6 +268,81 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             if len(out) >= limit:
                 break
         return out
+
+    @app.get("/api/backtest", response_model=Backtest)
+    def backtest(
+        request: Request,
+        conn: Conn,
+        now: Now,
+        event: Annotated[str | None, Query(description="Event code. Empty: all events.")] = None,
+        entry: Annotated[int, Query(ge=1, le=MAX_EXIT_MINUTES - 1)] = 1,
+        exit: Annotated[int, Query(ge=2, le=MAX_EXIT_MINUTES)] = 60,  # noqa: A002
+        mode: Annotated[str, Query(pattern="^(follow|fade)$")] = "follow",
+        min_move: Annotated[float, Query(ge=0, le=500)] = 5.0,
+        pair: PairQuery = DEFAULT_PAIR,
+    ) -> Backtest:
+        """Test one rule over past releases, after the real bid/ask spread (spec section 18).
+        Computed on each request from stored candles; nothing is written."""
+        pair = _pair(pair)
+        try:
+            rule = Rule(entry, exit, mode, Decimal(str(min_move)))  # type: ignore[arg-type]
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+        choices = [
+            EventChoice(code=c, name=n, currency=ccy)
+            for c, n, ccy in conn.execute(
+                select(EventDefinition.code, EventDefinition.name, EventDefinition.currency)
+                .where(
+                    EventDefinition.currency.in_(PAIRS[pair]),
+                    EventDefinition.code.in_(select(EventOccurrence.event_code)),
+                )
+                .order_by(EventDefinition.name)
+            ).all()
+        ]
+        code = event.upper() if event else None
+        if code is not None and code not in {c.code for c in choices}:
+            raise HTTPException(404, f"No releases of {code!r} for {pair}")
+        result = run_backtest(request.app.state.engine, rule, pair, [code] if code else None, now)
+        s = result.summary
+        return Backtest(
+            pair=pair,
+            event=code,
+            events=choices,
+            rule=BacktestRule(entry=entry, exit=exit, mode=mode, min_move=min_move),
+            trades=[
+                BacktestTrade(
+                    event_code=t.event_code,
+                    release_at_utc=t.trade.release_at,
+                    side=t.trade.side,
+                    signal=_num(t.trade.signal),
+                    entry_price=_num(t.trade.entry_price),
+                    exit_price=_num(t.trade.exit_price),
+                    gross=_num(t.trade.gross),
+                    net=_num(t.trade.net),
+                    skipped=t.trade.skipped,
+                )
+                for t in reversed(result.trades)  # newest first, like the history page
+            ],
+            summary=BacktestSummary(
+                releases=s.releases,
+                trades=s.trades,
+                wins=s.wins,
+                **{
+                    k: _num(getattr(s, k))
+                    for k in (
+                        "total_net",
+                        "mean_net",
+                        "median_net",
+                        "mean_gross",
+                        "mean_cost",
+                        "best",
+                        "worst",
+                        "t_score",
+                    )
+                },
+            ),
+            no_candles=result.no_candles,
+        )
 
     @app.get("/api/health", response_model=Health)
     def health(request: Request):

@@ -106,3 +106,45 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   }
   return (await resp.json()) as T;
 }
+
+export interface EventChoice {
+  code: string;
+  name: string;
+  currency: string;
+}
+
+export interface BacktestTrade {
+  event_code: string;
+  release_at_utc: string;
+  side: "long" | "short" | null; // null when no trade was taken
+  signal: number | null; // mid move at entry, pips
+  entry_price: number | null;
+  exit_price: number | null;
+  gross: number | null; // pips before costs
+  net: number | null; // pips after the spread
+  skipped: string | null;
+}
+
+export interface BacktestSummary {
+  releases: number;
+  trades: number;
+  wins: number;
+  total_net: number | null;
+  mean_net: number | null;
+  median_net: number | null;
+  mean_gross: number | null;
+  mean_cost: number | null;
+  best: number | null;
+  worst: number | null;
+  t_score: number | null; // under about 2 in size: could well be luck
+}
+
+export interface Backtest {
+  pair: string;
+  event: string | null;
+  events: EventChoice[];
+  rule: { entry: number; exit: number; mode: "follow" | "fade"; min_move: number };
+  trades: BacktestTrade[]; // newest first
+  summary: BacktestSummary;
+  no_candles: number;
+}

@@ -88,6 +88,7 @@ fxlens update                                 # everything above that is due, in
 fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
 fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)
 fxlens compute sentiment                      # tag headlines with FinBERT (optional install, see below)
+fxlens backtest --event US_CPI --entry 1 --exit 60 --mode follow   # test a simple rule on past releases, after the real spread
 fxlens --help                                 # everything else
 ```
 

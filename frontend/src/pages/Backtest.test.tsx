@@ -1,0 +1,91 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Backtest as Result } from "../api";
+import Backtest from "./Backtest";
+import { PairProvider } from "../pair";
+
+const result: Result = {
+  pair: "GBP_USD",
+  event: null,
+  events: [
+    { code: "US_CPI", name: "CPI (headline and core)", currency: "USD" },
+    { code: "UK_BOE", name: "BoE Bank Rate decision", currency: "GBP" },
+  ],
+  rule: { entry: 1, exit: 60, mode: "follow", min_move: 5 },
+  trades: [
+    { event_code: "US_CPI", release_at_utc: "2026-12-10T13:30:00Z", side: "short", signal: -9.1, entry_price: 1.2995, exit_price: 1.2961, gross: 34.6, net: 34.2, skipped: null },
+    { event_code: "US_CPI", release_at_utc: "2026-06-10T12:30:00Z", side: null, signal: 2.1, entry_price: null, exit_price: null, gross: null, net: null, skipped: "move under 5 pips at entry" },
+  ], // prettier-ignore
+  summary: {
+    releases: 2, trades: 1, wins: 1, total_net: 34.2, mean_net: 34.2, median_net: 34.2,
+    mean_gross: 34.6, mean_cost: 0.4, best: 34.2, worst: 34.2, t_score: null,
+  }, // prettier-ignore
+  no_candles: 0,
+};
+
+function mockApi(body: unknown = result) {
+  const fetchMock = vi.fn<(path: string) => Promise<Response>>(
+    async () => new Response(JSON.stringify(body), { status: 200 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderPage(path = "/backtest") {
+  render(
+    <PairProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Backtest />
+      </MemoryRouter>
+    </PairProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("Backtest", () => {
+  it("asks the API with the default rule and shows trades and the summary", async () => {
+    const fetchMock = mockApi();
+    renderPage();
+    expect(await screen.findByText("Sell")).toBeTruthy();
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "/api/backtest?pair=GBP_USD&mode=follow&entry=1&exit=60&min_move=5",
+    );
+    expect(screen.getByText("No trade")).toBeTruthy();
+    expect(screen.getByText("move under 5 pips at entry")).toBeTruthy();
+    const won = screen.getByText("Won").closest("div")!;
+    expect(within(won).getByText("(100%)")).toBeTruthy();
+    expect(screen.getByText("Too few trades to tell.")).toBeTruthy();
+  });
+
+  it("changes the rule and the event through the address", async () => {
+    const fetchMock = mockApi();
+    renderPage();
+    await screen.findByText("Sell");
+    fireEvent.click(screen.getByRole("button", { name: "Fade the move" }));
+    fireEvent.change(screen.getByLabelText("Event"), { target: { value: "US_CPI" } });
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([p]) => String(p))).toContain(
+        "/api/backtest?pair=GBP_USD&mode=fade&entry=1&exit=60&min_move=5&event=US_CPI",
+      ),
+    );
+  });
+
+  it("drops an event chosen for the other pair", async () => {
+    const fetchMock = mockApi();
+    renderPage("/backtest?pair=EUR_USD&event=UK_BOE");
+    await screen.findByText("Sell");
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain("event=");
+  });
+
+  it("says when there is nothing to test", async () => {
+    mockApi({ ...result, trades: [] });
+    renderPage();
+    expect(await screen.findByText(/No finished releases with stored prices/)).toBeTruthy();
+  });
+});
