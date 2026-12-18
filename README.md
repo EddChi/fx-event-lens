@@ -20,7 +20,7 @@ Event History: summary stats, how often the first move held or reversed, how wid
 
 ![Event History page](docs/images/event-history.png)
 
-The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) and the Backtest page. Event Detail has links to the previous and next release of the same event. A "Past releases" button on This Week and Events opens a chart of that event's past figures against forecast and the GBP/USD move after each.
+The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) the Backtest page and Paper trading (rules saved from the Backtest page, tracked on new releases with each result sent to Telegram). Event Detail has links to the previous and next release of the same event. A "Past releases" button on This Week and Events opens a chart of that event's past figures against forecast and the GBP/USD move after each.
 
 ## Status
 
@@ -89,10 +89,12 @@ fxlens ingest news                            # latest Finnhub forex and general
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
 fxlens compute forecasts                      # copy forecasts from stored calendar snapshots onto releases
 fxlens update                                 # everything above that is due, in order
-fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
+fxlens serve                                  # the API, docs at http://127.0.0.1:8000/docs
 fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)
 fxlens compute sentiment                      # tag headlines with FinBERT (optional install, see below)
 fxlens backtest --event US_CPI --entry 1 --exit 60 --mode follow   # test a simple rule on past releases, after the real spread
+fxlens paper add --event US_CPI --mode fade   # paper trade a rule on new releases (also a button on the Backtest page)
+fxlens paper list                             # saved rules and their records
 fxlens --help                                 # everything else
 ```
 
@@ -118,7 +120,7 @@ It runs at the same times, opens Docker Desktop if needed and logs to `data/logs
 
 ## Alerts on your phone (optional)
 
-`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too).
+`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too). If you paper trade any rules (the Paper trading page), it also sends each rule's result about 2 minutes after its exit. Save those rules on the computer that runs the alerts.
 
 1. In Telegram, message @BotFather, send `/newbot` and follow the steps. Put the token it gives you into `.env` as `TELEGRAM_BOT_TOKEN`.
 2. Send your new bot any message, then find your chat id and put it into `.env` as `TELEGRAM_CHAT_ID`:

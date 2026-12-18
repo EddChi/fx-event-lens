@@ -25,12 +25,23 @@ from fxlens.config import (
 from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
 from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
+from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.paper import (
+    add_rule,
+    describe,
+    list_rules,
+    oanda_quotes,
+    run_paper,
+    stop_rule,
+    stored_quotes,
+    trades_for,
+)
 from fxlens.seed import run_seed
 from fxlens.sentiment import SentimentNotInstalled, compute_sentiment, finbert_scorer
 from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
@@ -514,8 +525,8 @@ def update() -> None:
 
 
 alerts_app = typer.Typer(
-    help="Telegram alerts shortly before high-impact USD and GBP releases, and a summary "
-    "of the GBP/USD move about an hour after each.",
+    help="Telegram alerts shortly before high-impact USD and GBP releases, a summary "
+    "of the GBP/USD move about an hour after each, and paper trading results.",
     no_args_is_help=True,
 )
 app.add_typer(alerts_app, name="alerts")
@@ -573,13 +584,25 @@ def _summary_bars():
     return None if made is None else oanda_bars(made)
 
 
+def _paper_quotes(engine):
+    """Prices for paper trading: OANDA when there is a token, else stored candles."""
+
+    def client() -> OandaClient:
+        s = load_oanda_settings()
+        return OandaClient(s.api_url, s.api_token)
+
+    made = _optional(client)
+    return stored_quotes(engine) if made is None else oanda_quotes(made)
+
+
 @alerts_app.command("check")
 def alerts_check(
     lead: Lead = 15,
     dry_run: Annotated[bool, typer.Option(help="Print the messages without sending.")] = False,
 ) -> None:
-    """One pass: send an alert for each release due within the lead time, and a summary
-    for each alerted release whose hour has finished."""
+    """One pass: send an alert for each release due within the lead time, a summary for
+    each alerted release whose hour has finished, and the result of each paper trading
+    rule whose exit has passed."""
     engine = make_engine(load_settings().database_url)
     now = datetime.now(UTC)
     note = refresh_calendar_if_stale(engine, fetch_this_week, raw_data_dir(), now)
@@ -596,17 +619,25 @@ def alerts_check(
     for text in messages:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
     bars = _summary_bars()
+    summaries: list[str] = []
     if bars is None:
         typer.echo("No OANDA_API_TOKEN, so no post-release summaries.")
-        return
+    else:
+        try:
+            summaries = summarise(engine, send, bars, now)
+        except TelegramError as err:
+            typer.echo(f"Telegram error: {err}")
+            raise typer.Exit(1) from None
+    if bars is not None and not summaries:
+        typer.echo("No post-release summaries due (each is sent once, about 62 min after).")
+    for text in summaries:
+        typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
     try:
-        summaries = summarise(engine, send, bars, now)
+        paper = run_paper(engine, send, _paper_quotes(engine), now)
     except TelegramError as err:
         typer.echo(f"Telegram error: {err}")
         raise typer.Exit(1) from None
-    if not summaries:
-        typer.echo("No post-release summaries due (each is sent once, about 62 min after).")
-    for text in summaries:
+    for text in paper:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
 
 
@@ -625,6 +656,7 @@ def alerts_watch(
         typer.echo("TELEGRAM_CHAT_ID is not set. Run `fxlens alerts chat-id` first.")
         raise typer.Exit(2)
     bars = _summary_bars()
+    quotes = _paper_quotes(engine)
     typer.echo(f"{_stamp()} watching: alerts {lead} min before high-impact USD/GBP releases")
     if bars is None:
         typer.echo(f"{_stamp()} no OANDA_API_TOKEN, so no post-release summaries")
@@ -638,6 +670,92 @@ def alerts_watch(
                 typer.echo(f"{_stamp()} sent:\n{text}")
             for text in summarise(engine, client.send, bars, now) if bars else []:
                 typer.echo(f"{_stamp()} sent summary:\n{text}")
+            for text in run_paper(engine, client.send, quotes, now):
+                typer.echo(f"{_stamp()} paper trading:\n{text}")
         except Exception as err:  # keep watching whatever went wrong
             typer.echo(f"{_stamp()} error, will retry: {type(err).__name__}: {err}")
         time.sleep(every)
+
+
+paper_app = typer.Typer(
+    help="Paper trading: save a backtest rule and track it on new releases. Results are "
+    "worked out and sent to Telegram by `fxlens alerts watch`.",
+    no_args_is_help=True,
+)
+app.add_typer(paper_app, name="paper")
+
+
+@paper_app.command("add")
+def paper_add(
+    event: Annotated[str, typer.Option(help="Event code, e.g. US_CPI.")],
+    entry: Annotated[
+        int,
+        typer.Option(min=1, max=MAX_EXIT_MINUTES - 1, help="Minutes after the release to enter."),
+    ] = 1,
+    exit_: Annotated[
+        int,
+        typer.Option(
+            "--exit", min=2, max=MAX_EXIT_MINUTES, help="Minutes after the release to exit."
+        ),
+    ] = 60,
+    mode: Annotated[
+        str,
+        typer.Option(help="follow: trade in the direction of the move at entry. fade: against it."),
+    ] = "follow",
+    min_move: Annotated[
+        float,
+        typer.Option(min=0, help="Only trade if the move at entry is at least this many pips."),
+    ] = 5.0,
+    pair: Annotated[str, typer.Option(help="GBP_USD or EUR_USD.")] = "GBP_USD",
+) -> None:
+    """Start paper trading a rule. Only releases from now on count."""
+    try:
+        rule = Rule(entry, exit_, mode, Decimal(str(min_move)))  # type: ignore[arg-type]
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(2) from None
+    engine = make_engine(load_settings().database_url)
+    try:
+        saved, created = add_rule(engine, event, pair, rule, datetime.now(UTC))
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(2) from None
+    if created:
+        typer.echo(f"Rule {saved.id} saved: {describe(saved)}")
+    else:
+        typer.echo(f"Already watching this rule as rule {saved.id}: {describe(saved)}")
+
+
+@paper_app.command("list")
+def paper_list() -> None:
+    """Show every saved rule and its record so far."""
+    engine = make_engine(load_settings().database_url)
+    with engine.connect() as conn:
+        rules = list_rules(conn)
+        if not rules:
+            typer.echo("No rules yet. Save one with `fxlens paper add --event US_CPI ...`.")
+            return
+        for r in rules:
+            s = summarise_trades(trades_for(conn, r.id))
+            since = r.created_at.astimezone(UK)
+            status = (
+                "watching"
+                if r.stopped_at is None
+                else f"stopped {r.stopped_at.astimezone(UK):%Y-%m-%d}"
+            )
+            typer.echo(f"{r.id}  {describe(r)}")
+            typer.echo(
+                f"   since {since:%Y-%m-%d %H:%M}, {status}. {s.releases} releases, "
+                f"{s.trades} trades, {s.wins} won, net {_fmt(s.total_net)} pips"
+            )
+
+
+@paper_app.command("stop")
+def paper_stop(rule_id: Annotated[int, typer.Argument(help="Rule number from `paper list`.")]):
+    """Stop watching a rule. Its past trades are kept."""
+    engine = make_engine(load_settings().database_url)
+    stopped = stop_rule(engine, rule_id, datetime.now(UTC))
+    if stopped is None:
+        typer.echo(f"No rule {rule_id}.")
+        raise typer.Exit(2)
+    typer.echo(f"Stopped rule {rule_id}: {describe(stopped)}")

@@ -88,4 +88,36 @@ describe("Backtest", () => {
     renderPage();
     expect(await screen.findByText(/No finished releases with stored prices/)).toBeTruthy();
   });
+
+  it("saves the chosen rule for paper trading", async () => {
+    const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(
+      async (path) =>
+        new Response(
+          JSON.stringify(
+            String(path).startsWith("/api/paper") ? { created: true, rule: {} } : result,
+          ),
+          { status: String(path).startsWith("/api/paper") ? 201 : 200 },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage("/backtest?pair=GBP_USD&event=US_CPI&mode=fade&exit=30");
+    await screen.findByText("Sell");
+    fireEvent.click(screen.getByRole("button", { name: "Paper trade this rule" }));
+    expect(await screen.findByText(/Saved. It counts from the next release./)).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([p]) => p === "/api/paper/rules")!;
+    expect(post[1]?.method).toBe("POST");
+    expect(JSON.parse(String(post[1]?.body))).toEqual({
+      event: "US_CPI", pair: "GBP_USD", mode: "fade", entry: 1, exit: 30, min_move: 5,
+    }); // prettier-ignore
+    expect(screen.getByRole("link", { name: "See paper trading" })).toBeTruthy();
+  });
+
+  it("needs one event to paper trade", async () => {
+    mockApi();
+    renderPage();
+    await screen.findByText("Sell");
+    const button = screen.getByRole("button", { name: "Paper trade this rule" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Pick one event/)).toBeTruthy();
+  });
 });

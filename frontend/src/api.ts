@@ -1,4 +1,5 @@
-// Types and fetch helpers for the read-only API (spec section 6.3).
+// Types and fetch helpers for the API (spec section 6.3). It only reads, except for
+// saving and stopping paper trading rules (spec section 23).
 
 export interface UpcomingEvent {
   release_at_utc: string;
@@ -112,6 +113,31 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   return (await resp.json()) as T;
 }
 
+/** POST a JSON body. The API answers 422 with a `detail` message for a bad request. */
+export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  let resp: Response;
+  try {
+    resp = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Could not reach the API. Is `fxlens serve` running?");
+  }
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const data = (await resp.json()) as { detail?: unknown };
+      if (typeof data.detail === "string") detail = `: ${data.detail}`;
+    } catch {
+      // no JSON body
+    }
+    throw new ApiError(`The API answered ${resp.status}${detail}`);
+  }
+  return (await resp.json()) as T;
+}
+
 export interface EventChoice {
   code: string;
   name: string;
@@ -197,4 +223,35 @@ export interface EventSpread {
   not_back: number;
   minutes: SpreadMinute[];
   by_release: SpreadRelease[];
+}
+
+export interface PaperTrade {
+  release_at_utc: string;
+  side: "long" | "short" | null; // null when no trade was taken
+  signal: number | null;
+  entry_price: number | null;
+  exit_price: number | null;
+  gross: number | null;
+  net: number | null;
+  skipped: string | null;
+  message_sent_at: string | null; // null: recorded too late to announce
+}
+
+/** One saved rule from GET /api/paper (spec section 23). */
+export interface PaperRule {
+  id: number;
+  event_code: string;
+  event_name: string;
+  pair: string;
+  rule: Backtest["rule"];
+  description: string;
+  created_at: string;
+  stopped_at: string | null;
+  summary: BacktestSummary;
+  trades: PaperTrade[]; // newest first
+}
+
+export interface PaperSaved {
+  created: boolean; // false: the same rule was already being watched
+  rule: PaperRule;
 }

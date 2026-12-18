@@ -1,0 +1,338 @@
+"""Paper trading: saved backtest rules tracked on new releases (spec section 23).
+
+A rule is the backtest's rule (domain/backtest.py) for one event and one pair. After each
+release of that event that comes after the rule was saved, once the exit minute has passed,
+a pass works out the trade the rule would have taken, at the real bid and ask, stores it in
+paper_trades and sends one Telegram message per release time with the result and the
+rule's running record. No order is ever placed.
+
+`fxlens alerts check` and `watch` run a pass, so on the alerts machine it happens about two
+minutes after each exit. Prices come straight from OANDA (or, without an OANDA token, from
+stored candles, which `fxlens update` fills). A release whose candles are not there yet is
+left for the next pass. A trade recorded more than LATE after its exit (the machine was off)
+is stored without a message, so a pile of old results does not arrive at once.
+
+Releases are found the same way as on This Week: the newest Forex Factory snapshot plus
+stored releases. Each rule gets at most one trade per release time.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import Engine, and_, insert, select, update
+from sqlalchemy.engine import Connection
+
+from fxlens.backtest import load_quotes
+from fxlens.db.models import EventDefinition, PaperRule, PaperTrade
+from fxlens.domain.backtest import Quote, Rule, Summary, Trade, simulate, summarise
+from fxlens.pairs import PAIRS
+from fxlens.sources.oanda import CandleRequest, OandaClient, parse_candles
+from fxlens.upcoming import upcoming_events
+
+UK = ZoneInfo("Europe/London")
+DELAY = timedelta(minutes=2)  # after the exit minute, so OANDA has marked the candle complete
+LATE = timedelta(hours=6)
+LOOKBACK = timedelta(minutes=10)
+IMPACTS = {"high", "medium", "low"}
+
+FetchQuotes = Callable[[str, datetime, datetime], list[Quote]]
+
+
+def _utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)  # SQLite drops the zone
+
+
+@dataclass(frozen=True)
+class SavedRule:
+    id: int
+    event_code: str
+    event_name: str
+    pair: str
+    rule: Rule
+    created_at: datetime
+    stopped_at: datetime | None
+
+
+def _saved(row: Any, names: dict[str, str]) -> SavedRule:
+    return SavedRule(
+        id=row.id,
+        event_code=row.event_code,
+        event_name=names.get(row.event_code, row.event_code),
+        pair=row.pair,
+        rule=Rule(row.entry_minutes, row.exit_minutes, row.mode, row.min_move),  # type: ignore[arg-type]
+        created_at=_utc(row.created_at),
+        stopped_at=None if row.stopped_at is None else _utc(row.stopped_at),
+    )
+
+
+def _names(conn: Connection) -> dict[str, str]:
+    return dict(conn.execute(select(EventDefinition.code, EventDefinition.name)).all())  # type: ignore[arg-type]
+
+
+def list_rules(conn: Connection, active_only: bool = False) -> list[SavedRule]:
+    """Saved rules, oldest first."""
+    query = select(*PaperRule.__table__.c).order_by(PaperRule.id)
+    if active_only:
+        query = query.where(PaperRule.stopped_at.is_(None))
+    names = _names(conn)
+    return [_saved(row, names) for row in conn.execute(query)]
+
+
+def get_rule(conn: Connection, rule_id: int) -> SavedRule | None:
+    row = conn.execute(select(*PaperRule.__table__.c).where(PaperRule.id == rule_id)).one_or_none()
+    return None if row is None else _saved(row, _names(conn))
+
+
+def add_rule(
+    engine: Engine, event_code: str, pair: str, rule: Rule, now: datetime
+) -> tuple[SavedRule, bool]:
+    """Save a rule. Returns (rule, True), or (the existing rule, False) when the same rule
+    is already being watched. Raises ValueError for an unknown event or pair, or an event
+    whose currency is not in the pair."""
+    code, pair = event_code.upper(), pair.upper()
+    if pair not in PAIRS:
+        raise ValueError(f"Unknown pair {pair!r}, expected one of {', '.join(PAIRS)}")
+    with engine.begin() as conn:
+        currency = conn.scalar(select(EventDefinition.currency).where(EventDefinition.code == code))
+        if currency is None:
+            raise ValueError(f"Unknown event {code!r}")
+        if currency not in PAIRS[pair]:
+            raise ValueError(f"{code} is a {currency} event, so it does not move {pair}")
+        same = conn.scalar(
+            select(PaperRule.id).where(
+                and_(
+                    PaperRule.stopped_at.is_(None),
+                    PaperRule.event_code == code,
+                    PaperRule.pair == pair,
+                    PaperRule.mode == rule.mode,
+                    PaperRule.entry_minutes == rule.entry,
+                    PaperRule.exit_minutes == rule.exit,
+                    PaperRule.min_move == rule.min_move,
+                )
+            )
+        )
+        if same is not None:
+            existing = get_rule(conn, same)
+            assert existing is not None
+            return existing, False
+        new_id = conn.execute(
+            insert(PaperRule)
+            .values(
+                event_code=code,
+                pair=pair,
+                mode=rule.mode,
+                entry_minutes=rule.entry,
+                exit_minutes=rule.exit,
+                min_move=rule.min_move,
+                created_at=now,
+            )
+            .returning(PaperRule.id)
+        ).scalar_one()
+        saved = get_rule(conn, new_id)
+        assert saved is not None
+        return saved, True
+
+
+def stop_rule(engine: Engine, rule_id: int, now: datetime) -> SavedRule | None:
+    """Stop watching a rule. Its trades are kept. None if there is no such rule."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(PaperRule)
+            .where(PaperRule.id == rule_id, PaperRule.stopped_at.is_(None))
+            .values(stopped_at=now)
+        )
+        return get_rule(conn, rule_id)
+
+
+def describe(r: SavedRule) -> str:
+    """One line, e.g. 'US CPI: fade the move at T+1 (5 pips or more), exit at T+60, GBP/USD'."""
+    pair = r.pair.replace("_", "/")
+    size = f" ({float(r.rule.min_move):g} pips or more)" if r.rule.min_move > 0 else ""
+    return (
+        f"{r.event_name}: {r.rule.mode} the move at T+{r.rule.entry}{size}, "
+        f"exit at T+{r.rule.exit}, {pair}"
+    )
+
+
+def trades_for(conn: Connection, rule_id: int) -> list[Trade]:
+    """A rule's stored results, oldest first."""
+    rows = conn.execute(
+        select(*PaperTrade.__table__.c)
+        .where(PaperTrade.rule_id == rule_id)
+        .order_by(PaperTrade.release_at_utc)
+    )
+    return [
+        Trade(
+            release_at=_utc(t.release_at_utc),
+            side=t.side,  # type: ignore[arg-type]
+            signal=t.signal,
+            entry_price=t.entry_price,
+            exit_price=t.exit_price,
+            gross=t.gross,
+            net=t.net,
+            skipped=t.skipped,
+        )
+        for t in rows
+    ]
+
+
+def due_releases(conn: Connection, r: SavedRule, now: datetime) -> list[datetime]:
+    """Release times of the rule's event after it was saved, whose exit minute has passed
+    (plus DELAY), that have no stored result yet. Oldest first."""
+    wait = timedelta(minutes=r.rule.exit) + DELAY
+    if now - wait <= r.created_at:
+        return []
+    currency = conn.scalar(
+        select(EventDefinition.currency).where(EventDefinition.code == r.event_code)
+    )
+    found = {
+        e.release_at_utc
+        for e in upcoming_events(conn, r.created_at, now, {currency}, IMPACTS)  # type: ignore[arg-type]
+        if e.event_code == r.event_code
+        and e.release_at_utc > r.created_at
+        and e.release_at_utc + wait <= now
+    }
+    done = {
+        _utc(t)
+        for t in conn.scalars(select(PaperTrade.release_at_utc).where(PaperTrade.rule_id == r.id))
+    }
+    return sorted(found - done)
+
+
+def oanda_quotes(client: OandaClient) -> FetchQuotes:
+    """Complete M1 candles with bid and ask, straight from OANDA, for [start, end)."""
+
+    def fetch(pair: str, start: datetime, end: datetime) -> list[Quote]:
+        rows = parse_candles(client.fetch(CandleRequest(pair, "M1", start, end)), pair, "M1")
+        return [Quote(r["ts_utc"], r["c"], r["bid_c"], r["ask_c"]) for r in rows if r["complete"]]
+
+    return fetch
+
+
+def stored_quotes(engine: Engine) -> FetchQuotes:
+    """The same from stored candles, for a machine without an OANDA token."""
+
+    def fetch(pair: str, start: datetime, end: datetime) -> list[Quote]:
+        with engine.connect() as conn:
+            return load_quotes(conn, pair, start, end)
+
+    return fetch
+
+
+def _signed(value: Decimal | None) -> str:
+    return "-" if value is None else f"{value:+.1f}"
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def record_line(r: SavedRule, s: Summary) -> str:
+    since = r.created_at.astimezone(UK)
+    head = f"Record since {since.day} {since:%b}: "
+    if s.trades == 0:
+        return head + f"no trades yet from {_plural(s.releases, 'release')}."
+    line = (
+        f"{_plural(s.trades, 'trade')} from {_plural(s.releases, 'release')}, "
+        f"{s.wins} won, net {_signed(s.total_net)} pips"
+    )
+    if s.trades > 1:
+        line += f", average {_signed(s.mean_net)}"
+    return head + line + "."
+
+
+def trade_lines(r: SavedRule, t: Trade) -> list[str]:
+    pair = r.pair.replace("_", "/")
+    if t.side is None:
+        reason = t.skipped or "no trade"
+        if t.signal is not None:
+            reason += f" ({_signed(t.signal)} at T+{r.rule.entry})"
+        return [f"No trade: {reason}."]
+    e, x = f"T+{r.rule.entry}", f"T+{r.rule.exit}"
+    if t.side == "long":
+        how = f"Bought at {t.entry_price:.5f} (ask) at {e}, sold at {t.exit_price:.5f} (bid) at {x}"
+    else:
+        how = (
+            f"Sold at {t.entry_price:.5f} (bid) at {e}, "
+            f"bought back at {t.exit_price:.5f} (ask) at {x}"
+        )
+    return [
+        f"{pair} moved {_signed(t.signal)} pips by {e}. {how}.",
+        f"Result {_signed(t.net)} pips after the spread ({_signed(t.gross)} before).",
+    ]
+
+
+def compose(release_at: datetime, results: Sequence[tuple[SavedRule, Trade, Summary]]) -> str:
+    local = release_at.astimezone(UK)
+    events = ", ".join(dict.fromkeys(r.event_name for r, _, _ in results))
+    lines = [f"Paper trading: {events}, {local:%H:%M} UK time, {local:%a} {local.day} {local:%b}"]
+    for r, trade, summary in results:
+        lines += ["", describe(r), *trade_lines(r, trade), record_line(r, summary)]
+    return "\n".join(lines)
+
+
+def run_paper(
+    engine: Engine, send: Callable[[str], None] | None, fetch: FetchQuotes, now: datetime
+) -> list[str]:
+    """One pass. Records each due result and sends one message per release time. With
+    send=None nothing is recorded or sent; the messages are only returned (a dry run).
+
+    A send that fails raises before anything is recorded, so the next pass retries.
+    """
+    with engine.connect() as conn:
+        rules = list_rules(conn, active_only=True)
+        due = {r.id: due_releases(conn, r, now) for r in rules}
+    by_time: dict[datetime, list[SavedRule]] = {}
+    for r in rules:
+        for t0 in due[r.id]:
+            by_time.setdefault(t0, []).append(r)
+
+    cache: dict[tuple[str, datetime, int], list[Quote]] = {}
+    texts = []
+    for t0 in sorted(by_time):
+        results: list[tuple[SavedRule, Trade, Summary]] = []
+        for r in by_time[t0]:
+            exit_at = t0 + timedelta(minutes=r.rule.exit)
+            key = (r.pair, t0, r.rule.exit)
+            if key not in cache:
+                cache[key] = fetch(r.pair, t0 - LOOKBACK, exit_at)
+            quotes = cache[key]
+            if not quotes:
+                continue  # nothing yet: try again on the next pass
+            if quotes[-1].ts < exit_at - timedelta(minutes=1) and now - exit_at < LATE:
+                continue  # the exit candle is not complete yet
+            trade = simulate(quotes, t0, r.rule)
+            with engine.connect() as conn:
+                summary = summarise([*trades_for(conn, r.id), trade])
+            results.append((r, trade, summary))
+        if not results:
+            continue
+        text = compose(t0, results)
+        texts.append(text)
+        if send is None:
+            continue
+        announce = all(now - (t0 + timedelta(minutes=r.rule.exit)) < LATE for r, _, _ in results)
+        if announce:
+            send(text)
+        with engine.begin() as conn:
+            for r, trade, _ in results:
+                conn.execute(
+                    insert(PaperTrade).values(
+                        rule_id=r.id,
+                        release_at_utc=t0,
+                        side=trade.side,
+                        signal=trade.signal,
+                        entry_price=trade.entry_price,
+                        exit_price=trade.exit_price,
+                        gross=trade.gross,
+                        net=trade.net,
+                        skipped=trade.skipped,
+                        recorded_at=now,
+                        message_sent_at=now if announce else None,
+                    )
+                )
+    return texts
