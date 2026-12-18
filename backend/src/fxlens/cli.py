@@ -315,7 +315,10 @@ def compute_forecasts_cmd() -> None:
     engine = make_engine(load_settings().database_url)
     r = compute_forecasts(engine)
     summary = f"{r.found} releases with a forecast, {r.updated} updated"
-    typer.echo(f"{summary}, {r.no_release} not stored yet (added once FRED has them)")
+    typer.echo(
+        f"{summary}, {r.no_release} for releases not in the database (US ones are added once "
+        "FRED has them; UK data releases are not stored yet, but the snapshots are kept)"
+    )
     _done(engine, "compute forecasts", summary)
 
 
