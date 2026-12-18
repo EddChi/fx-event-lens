@@ -8,6 +8,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import typer
+from sqlalchemy.exc import OperationalError
 
 from fxlens.alerts import check, refresh_calendar_if_stale
 from fxlens.backtest import run_backtest
@@ -40,7 +41,24 @@ from fxlens.update import run_update
 
 UK = ZoneInfo("Europe/London")
 
-app = typer.Typer(help="FX Event Lens command line.", no_args_is_help=True)
+
+class _App(typer.Typer):
+    """The CLI, with a short message instead of a long traceback when the database is down."""
+
+    def __call__(self, *args, **kwargs):
+        try:
+            return super().__call__(*args, **kwargs)
+        except OperationalError as err:
+            first = str(err.orig or err).strip().splitlines()[0]
+            typer.echo(f"Cannot reach the database: {first}", err=True)
+            typer.echo(
+                "Is it running? Start it from the repo root with: docker compose up -d --wait",
+                err=True,
+            )
+            raise SystemExit(1) from None
+
+
+app = _App(help="FX Event Lens command line.", no_args_is_help=True)
 ingest_app = typer.Typer(help="Fetch data from vendors into the database.", no_args_is_help=True)
 app.add_typer(ingest_app, name="ingest")
 compute_app = typer.Typer(help="Compute results from stored data.", no_args_is_help=True)

@@ -91,3 +91,20 @@ def test_ingest_news_fetches_each_category(monkeypatch, tmp_path):
     assert result.exit_code == 0, _output(result)
     assert calls == ["forex", "general"]
     assert "Finnhub general news: 1 items received, 1 new, 2 news rows" in _output(result)
+
+
+def test_database_down_is_a_short_message(monkeypatch, capsys):
+    import pytest
+
+    from fxlens.cli import app
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@127.0.0.1:1/nope")
+    monkeypatch.setattr("fxlens.config._load_env", lambda: None)
+    monkeypatch.setattr("sys.argv", ["fxlens", "backtest", "--event", "US_CPI"])
+    with pytest.raises(SystemExit) as exit_info:
+        app()
+    assert exit_info.value.code == 1
+    err = capsys.readouterr().err
+    assert "Cannot reach the database" in err
+    assert "docker compose up -d --wait" in err
+    assert "Traceback" not in err
