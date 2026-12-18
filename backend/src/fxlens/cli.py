@@ -376,7 +376,7 @@ def backtest(
     s = result.summary
     which = ", ".join(event) if event else f"all {pair} events"
     typer.echo(
-        f"{which}: {mode} the move at T+{entry} if at least {rule.min_move} pips, "
+        f"{which}: {mode} the move at T+{entry} if at least {float(rule.min_move):g} pips, "
         f"exit at T+{exit_}. Pips per trade, after the spread. UK time."
     )
     typer.echo("  release           event        side    signal    gross      net")
@@ -405,6 +405,14 @@ def backtest(
         f"Before costs the average was {_fmt(s.mean_gross)}; the spread cost "
         f"{s.mean_cost:.1f} pips a trade on average."
     )
+    if s.t_score is not None:
+        if abs(s.t_score) < 2:
+            typer.echo(f"t-score {s.t_score}: could well be luck (rough rule: needs about 2).")
+        else:
+            typer.echo(
+                f"t-score {s.t_score}: less likely to be luck alone, but check nearby "
+                "settings and newer releases."
+            )
 
 
 @app.command()

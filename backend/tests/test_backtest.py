@@ -77,6 +77,17 @@ def test_summary():
     assert (s.total_net, s.mean_net, s.median_net) == (D("17.5"), D("5.8"), D(2))
     assert (s.mean_gross, s.mean_cost, s.best, s.worst) == (D("8.0"), D("2.2"), D("27.5"), D(-12))
     assert summarise([skipped]).trades == 0
+    assert s.t_score == D("0.50")  # mean 5.83, sample sd 20.03, n 3
+    assert summarise([trade(1, 1), trade(1, 1)]).t_score is None
+
+
+def test_t_score_matches_a_real_run():
+    # US_CPI fade, entry 1, exit 60 on real data (18 Dec 2026): 22 trades, t about 0.84
+    nets = [-20.1, 9.5, 17.8, 43.5, -13.3, 24.1, 21.0, 6.8, -6.3, -3.2, 3.7, 9.4, -0.3,
+            -8.7, -16.4, 3.6, 32.0, 16.5, 31.2, -30.3, -5.6, -35.0]  # fmt: skip
+    trades = [Trade(T, "long", D(10), D(1), D(1), D(str(v)), D(str(v)), None) for v in nets]
+    s = summarise(trades)
+    assert (s.total_net, s.mean_net, s.t_score) == (D("79.9"), D("3.6"), D("0.84"))
 
 
 @pytest.fixture

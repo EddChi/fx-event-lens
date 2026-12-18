@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from statistics import median
+from statistics import median, stdev
 from typing import Literal
 
 from fxlens.domain.reactions import MAX_GAP, ONE_DP, ONE_MIN, PIP
@@ -101,7 +101,7 @@ def simulate(quotes: Sequence[Quote], t0: datetime, rule: Rule) -> Trade:
         return _skip(t0, f"no price at T+{rule.entry}")
     signal = _pips(at_entry.mid - base.mid)
     if abs(signal) < rule.min_move or signal == 0:
-        return _skip(t0, f"move under {rule.min_move} pips at entry", signal)
+        return _skip(t0, f"move under {float(rule.min_move):g} pips at entry", signal)
     if at_exit is None:
         return _skip(t0, f"no price at T+{rule.exit}", signal)
     if None in (at_entry.bid, at_entry.ask, at_exit.bid, at_exit.ask):
@@ -133,6 +133,9 @@ class Summary:
     mean_cost: Decimal | None  # gross minus net: the spread paid per trade
     best: Decimal | None
     worst: Decimal | None
+    # Average net divided by its standard error. Roughly, under 2 means the average could
+    # well be luck; None with fewer than 3 trades or no spread in the results.
+    t_score: Decimal | None = None
 
 
 def summarise(trades: Sequence[Trade]) -> Summary:
@@ -157,4 +160,15 @@ def summarise(trades: Sequence[Trade]) -> Summary:
         mean_cost=q(sum((g - v for g, v in zip(grosses, nets, strict=True)), Decimal(0)) / n),
         best=max(nets),
         worst=min(nets),
+        t_score=_t_score(nets),
     )
+
+
+def _t_score(values: list[Decimal]) -> Decimal | None:
+    if len(values) < 3:
+        return None
+    sd = Decimal(stdev(values))
+    if sd == 0:
+        return None
+    mean = sum(values, Decimal(0)) / len(values)
+    return (mean / (sd / Decimal(len(values)).sqrt())).quantize(Decimal("0.01"))

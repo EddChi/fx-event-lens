@@ -208,5 +208,34 @@ def test_openapi_docs(client):
         "/api/events/{code}/history",
         "/api/occurrences/{occurrence_id}/window",
         "/api/news",
+        "/api/backtest",
         "/api/health",
     }
+
+
+def test_backtest(client):
+    # Candles fall 1 pip a minute from T, bid = mid, ask = mid + 1 pip. At T+6 the mid is
+    # 5 pips down (candle stamped T+5), so follow goes short at the bid 1.29950 and buys back
+    # at T+60 at the ask 1.29420 (candle stamped T+59: mid 1.29410).
+    r = client.get("/api/backtest?event=us_cpi&entry=6&exit=60&mode=follow")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["pair"] == "GBP_USD" and body["event"] == "US_CPI"
+    assert body["rule"] == {"entry": 6, "exit": 60, "mode": "follow", "min_move": 5.0}
+    [trade] = body["trades"]
+    assert trade["side"] == "short"
+    assert (trade["signal"], trade["entry_price"], trade["exit_price"]) == (-5.0, 1.2995, 1.2942)
+    assert (trade["gross"], trade["net"]) == (54.0, 53.0)
+    assert body["summary"]["trades"] == 1 and body["summary"]["t_score"] is None
+    codes = {e["code"] for e in body["events"]}
+    assert "US_CPI" in codes and all(e["currency"] in ("USD", "GBP") for e in body["events"])
+
+
+def test_backtest_skips_small_moves_and_checks_input(client):
+    body = client.get("/api/backtest?event=US_CPI&entry=2&exit=60").json()
+    assert body["trades"][0]["side"] is None
+    assert body["trades"][0]["skipped"] == "move under 5 pips at entry"
+    assert client.get("/api/backtest?entry=60&exit=60").status_code == 422
+    assert client.get("/api/backtest?mode=up").status_code == 422
+    assert client.get("/api/backtest?pair=USD_JPY").status_code == 422
+    assert client.get("/api/backtest?event=NOPE").status_code == 404
