@@ -148,3 +148,15 @@ export interface Backtest {
   summary: BacktestSummary;
   no_candles: number;
 }
+
+export interface EventSummary {
+  code: string;
+  name: string;
+  currency: string;
+  impact: string;
+  releases: number; // past releases stored
+  last_release_at_utc: string | null;
+  reactions: number; // releases with a 60 minute move for the pair
+  median_size_t60: number | null; // pips, ignoring direction
+  median_range_60: number | null;
+}

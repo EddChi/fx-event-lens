@@ -9,7 +9,7 @@ import ReleaseTable from "../components/ReleaseTable";
 import SegmentedControl from "../components/SegmentedControl";
 import SmallChart from "../components/SmallChart";
 import SummaryTable from "../components/SummaryTable";
-import { pairFollows, pairLabel, usePair } from "../pair";
+import { pairFollows, pipNote, usePair } from "../pair";
 import { FIRST_MOVE_MINUTES, type FirstMoveMinutes } from "../stats";
 import { useApi } from "../useApi";
 import styles from "./EventHistory.module.css";
@@ -21,7 +21,7 @@ export default function EventHistory() {
   const { code = "" } = useParams();
   const [limit, setLimit] = useState<Size>("8");
   const [firstMove, setFirstMove] = useState<FirstMoveMinutes>("1");
-  const { pair } = usePair();
+  const { pair, flipped } = usePair();
   const history = useApi<History>(
     `/api/events/${encodeURIComponent(code)}/history?limit=${limit}&pair=${pair}`,
   );
@@ -35,7 +35,7 @@ export default function EventHistory() {
         level={1}
         description={
           h &&
-          `${h.currency}, usually ${h.release_time_local.slice(0, 5)} ${h.release_tz}. Moves in pips for ${pairLabel(pair)}.`
+          `${h.currency}, usually ${h.release_time_local.slice(0, 5)} ${h.release_tz}. ${pipNote(pair, flipped)}`
         }
         actions={
           <SegmentedControl

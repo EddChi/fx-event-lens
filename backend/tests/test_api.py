@@ -204,6 +204,7 @@ def test_health(client):
 def test_openapi_docs(client):
     paths = client.get("/openapi.json").json()["paths"]
     assert set(paths) == {
+        "/api/events",
         "/api/events/upcoming",
         "/api/events/{code}/history",
         "/api/occurrences/{occurrence_id}/window",
@@ -239,3 +240,17 @@ def test_backtest_skips_small_moves_and_checks_input(client):
     assert client.get("/api/backtest?mode=up").status_code == 422
     assert client.get("/api/backtest?pair=USD_JPY").status_code == 422
     assert client.get("/api/backtest?event=NOPE").status_code == 404
+
+
+def test_events_list(client):
+    body = client.get("/api/events").json()
+    cpi = next(e for e in body if e["code"] == "US_CPI")
+    # one past release; candles fall 1 pip a minute, so 59 pips after 60 min and in range
+    assert (cpi["releases"], cpi["reactions"]) == (1, 1)
+    assert cpi["last_release_at_utc"] == "2026-12-10T13:30:00Z"
+    assert (cpi["median_size_t60"], cpi["median_range_60"]) == (59.0, 59.0)
+    assert {e["currency"] for e in body} == {"USD", "GBP"}
+    assert [e["currency"] for e in body] == sorted((e["currency"] for e in body), reverse=True)
+    eur = client.get("/api/events?pair=EUR_USD").json()
+    assert {e["currency"] for e in eur} <= {"USD", "EUR"}
+    assert client.get("/api/events?pair=USD_JPY").status_code == 422

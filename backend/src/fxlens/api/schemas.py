@@ -143,3 +143,15 @@ class Backtest(BaseModel):
     trades: list[BacktestTrade]
     summary: BacktestSummary
     no_candles: int
+
+
+class EventSummary(BaseModel):
+    code: str
+    name: str
+    currency: str
+    impact: str
+    releases: int  # past releases stored
+    last_release_at_utc: datetime | None
+    reactions: int  # past releases with a 60 minute move for the pair
+    median_size_t60: float | None  # median of the 60 minute move ignoring direction, pips
+    median_range_60: float | None

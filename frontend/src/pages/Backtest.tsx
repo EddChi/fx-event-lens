@@ -6,7 +6,7 @@ import Panel from "../components/Panel";
 import PipValue from "../components/PipValue";
 import ScrollTable from "../components/ScrollTable";
 import SegmentedControl from "../components/SegmentedControl";
-import { pairLabel, usePair } from "../pair";
+import { usePair, viewLabel } from "../pair";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
 import styles from "./Backtest.module.css";
@@ -24,7 +24,7 @@ function pick<T extends string>(value: string | null, options: readonly T[], fal
 /** Test one rule over past releases, after the real spread (spec section 18). The
  * choices live in the address, so a result can be bookmarked or shared. */
 export default function Backtest() {
-  const { pair } = usePair();
+  const { pair, flipped } = usePair();
   const [params, setParams] = useSearchParams();
   const mode = pick(params.get("mode"), MODES, "follow");
   const entry = pick(params.get("entry"), ENTRIES, "1");
@@ -60,7 +60,7 @@ export default function Backtest() {
       <Panel
         title="Backtest"
         level={1}
-        description={`Test a simple rule on past releases for ${pairLabel(pair)}, paying the real bid/ask spread. Past data only: no orders are placed.`}
+        description={`Test a simple rule on past releases for ${viewLabel(pair, flipped)}, paying the real bid/ask spread. Past data only: no orders are placed.`}
       >
         <div className={styles.controls}>
           <div className={styles.control}>
@@ -196,31 +196,31 @@ function SummaryList({ s }: { s: BacktestSummary }) {
       <div>
         <dt>Net total</dt>
         <dd>
-          <PipValue value={s.total_net} />
+          <PipValue value={s.total_net} kind="result" />
         </dd>
       </div>
       <div>
         <dt>Average</dt>
         <dd>
-          <PipValue value={s.mean_net} />
+          <PipValue value={s.mean_net} kind="result" />
         </dd>
       </div>
       <div>
         <dt>Median</dt>
         <dd>
-          <PipValue value={s.median_net} />
+          <PipValue value={s.median_net} kind="result" />
         </dd>
       </div>
       <div>
         <dt>Best / worst</dt>
         <dd>
-          <PipValue value={s.best} /> / <PipValue value={s.worst} />
+          <PipValue value={s.best} kind="result" /> / <PipValue value={s.worst} kind="result" />
         </dd>
       </div>
       <div>
         <dt>Average before costs</dt>
         <dd>
-          <PipValue value={s.mean_gross} />
+          <PipValue value={s.mean_gross} kind="result" />
         </dd>
       </div>
       <div>
@@ -239,6 +239,8 @@ function SummaryList({ s }: { s: BacktestSummary }) {
 }
 
 function TradeTable({ trades }: { trades: BacktestTrade[] }) {
+  // A buy of GBP/USD is a sell of USD/GBP, so the side follows the way the pair is shown.
+  const { pair, flipped } = usePair();
   return (
     <ScrollTable label="Backtest trades">
       <table>
@@ -246,7 +248,7 @@ function TradeTable({ trades }: { trades: BacktestTrade[] }) {
           <tr>
             <th scope="col">Release</th>
             <th scope="col">Event</th>
-            <th scope="col">Side</th>
+            <th scope="col">Side ({viewLabel(pair, flipped)})</th>
             <th scope="col" className="num">
               Move at entry
             </th>
@@ -277,15 +279,15 @@ function TradeTable({ trades }: { trades: BacktestTrade[] }) {
                 </>
               ) : (
                 <>
-                  <td>{t.side === "long" ? "Buy" : "Sell"}</td>
+                  <td>{(t.side === "long") !== flipped ? "Buy" : "Sell"}</td>
                   <td className="num">
                     <PipValue value={t.signal} />
                   </td>
                   <td className="num">
-                    <PipValue value={t.gross} />
+                    <PipValue value={t.gross} kind="result" />
                   </td>
                   <td className="num">
-                    <PipValue value={t.net} />
+                    <PipValue value={t.net} kind="result" />
                   </td>
                 </>
               )}

@@ -4,6 +4,7 @@ import Footer from "./components/Footer";
 import Backtest from "./pages/Backtest";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
 import EventHistory from "./pages/EventHistory";
+import Events from "./pages/Events";
 import NotFound from "./pages/NotFound";
 import ThisWeek from "./pages/ThisWeek";
 import styles from "./App.module.css";
@@ -19,6 +20,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<ThisWeek />} />
           <Route path="/occurrences/:id" element={<EventDetail />} />
+          <Route path="/events" element={<Events />} />
           <Route path="/events/:code" element={<EventHistory />} />
           <Route path="/events/:code/latest" element={<LatestRelease />} />
           <Route path="/backtest" element={<Backtest />} />
