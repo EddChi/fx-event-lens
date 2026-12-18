@@ -29,7 +29,9 @@ FF_TITLES: dict[tuple[str, str], str] = {
     ("GBP", "GDP m/m"): "UK_GDP",
     ("GBP", "Unemployment Rate"): "UK_LABOUR",  # seen
     ("GBP", "Claimant Count Change"): "UK_LABOUR",
-    ("GBP", "Average Earnings Index 3m/y"): "UK_LABOUR",
+    ("GBP", "Average Earnings Index 3m/y"): "UK_LABOUR",  # seen
+    ("GBP", "Retail Sales m/m"): "UK_RETAIL",  # seen
+    ("GBP", "Core Retail Sales m/m"): "UK_RETAIL",
 }
 
 
@@ -52,6 +54,7 @@ HEADLINE_TITLES: dict[str, tuple[str, str]] = {
     "UK_CPI": ("GBP", "CPI y/y"),
     "UK_GDP": ("GBP", "GDP m/m"),
     "UK_LABOUR": ("GBP", "Unemployment Rate"),
+    "UK_RETAIL": ("GBP", "Retail Sales m/m"),
 }
 
 _HEADLINE_CODES = {line: code for code, line in HEADLINE_TITLES.items()}

@@ -1,0 +1,11 @@
+{
+  "took": 12,
+  "breakdown": {"total": 5, "published": 5},
+  "releases": [
+    {"uri": "/releases/consumerpriceinflationukoctober2026", "description": {"title": "Consumer price inflation, UK: October 2026", "release_date": "2026-11-18T07:00:00.000Z", "published": true, "cancelled": false}},
+    {"uri": "/releases/consumerpriceinflationukoctober2026timeseries", "description": {"title": "Consumer price inflation, UK: October 2026 time series", "release_date": "2026-11-18T07:00:00.000Z", "published": true, "cancelled": false}},
+    {"uri": "/releases/producerpriceinflationukoctober2026", "description": {"title": "Producer price inflation, UK: October 2026", "release_date": "2026-11-18T07:00:00.000Z", "published": true, "cancelled": false}},
+    {"uri": "/releases/consumerpriceinflationuknovember2026", "description": {"title": "Consumer price inflation, UK: November 2026", "release_date": "2026-12-16T07:00:00.000Z", "published": true, "cancelled": false}},
+    {"uri": "/releases/consumerpriceinflationukaugust2026", "description": {"title": "Consumer price inflation, UK: August 2026", "release_date": "2026-09-16T06:00:00.000Z", "published": true, "cancelled": false}}
+  ]
+}

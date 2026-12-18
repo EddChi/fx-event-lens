@@ -1,0 +1,39 @@
+{
+  "releases": [
+    {
+      "description": {
+        "title": "UK Labour Market January 2025",
+        "release_date": "2025-01-21T07:00:00.000Z",
+        "cancelled": false
+      }
+    },
+    {
+      "description": {
+        "title": "Labour market statistics time series: January 2025",
+        "release_date": "2025-01-21T07:00:00.000Z",
+        "cancelled": false
+      }
+    },
+    {
+      "description": {
+        "title": "Sickness absence in the UK labour market: 2025",
+        "release_date": "2026-05-01T08:30:00.000Z",
+        "cancelled": false
+      }
+    },
+    {
+      "description": {
+        "title": "Labour market in the regions of the UK: December 2026",
+        "release_date": "2026-12-15T07:00:00.000Z",
+        "cancelled": false
+      }
+    },
+    {
+      "description": {
+        "title": "UK Labour Market:  December 2026",
+        "release_date": "2026-12-15T07:00:00.000Z",
+        "cancelled": false
+      }
+    }
+  ]
+}

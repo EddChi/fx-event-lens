@@ -18,7 +18,7 @@ def test_seed_is_idempotent(engine, seeds_dir):
     first = run_seed(engine, seeds_dir)
     second = run_seed(engine, seeds_dir)
     assert first == second
-    assert first.event_definitions == 10
+    assert first.event_definitions == 11
     assert first.event_occurrences == len(_rows(seeds_dir / "fomc_dates.csv")) + len(
         _rows(seeds_dir / "boe_mpc_dates.csv")
     )

@@ -29,6 +29,7 @@ from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
+from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, ingest_range
 from fxlens.seed import run_seed
 from fxlens.sentiment import SentimentNotInstalled, compute_sentiment, finbert_scorer
@@ -36,6 +37,7 @@ from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
+from fxlens.sources.ons import ONS_EVENTS, OnsClient
 from fxlens.sources.telegram import TelegramClient, TelegramError
 from fxlens.summaries import oanda_bars, summarise
 from fxlens.update import run_update
@@ -202,6 +204,31 @@ def ingest_history_cmd(
     )
     typer.echo(summary)
     _done(engine, "ingest history", summary)
+
+
+@ingest_app.command("ons")
+def ingest_ons_cmd(
+    event: Annotated[str, typer.Option(help=f"UK event code: {', '.join(ONS_EVENTS)}.")],
+    since: Annotated[str, typer.Option(help="First release day, e.g. 2025-01-01.")] = "2025-01-01",
+) -> None:
+    """Fetch past UK release times and figures from the ONS (no key needed)."""
+    try:
+        start = date.fromisoformat(since)
+    except ValueError as err:
+        raise typer.BadParameter("Dates must look like 2025-01-01.") from err
+    engine = make_engine(load_settings().database_url)
+    end = datetime.now(UTC).date()
+    try:
+        r = ingest_ons(engine, OnsClient(), event, start, end, raw_data_dir())
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(1) from err
+    summary = (
+        f"{event} {start} to {end}: {r.releases} ONS releases, {r.added} added, "
+        f"{r.filled} filled, {r.total} {event} rows in total"
+    )
+    typer.echo(summary)
+    _done(engine, "ingest ons", summary)
 
 
 @ingest_app.command("calendar")
@@ -476,6 +503,7 @@ def update() -> None:
         fred=_optional(lambda: FredClient(load_fred_api_key())),
         oanda=_optional(oanda_client),
         sentiment=finbert_scorer,
+        ons=OnsClient(),
     )
     for r in results:
         status = "ok    " if r.ok else "FAILED"
