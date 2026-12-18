@@ -2,6 +2,7 @@
 
 import time
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ from zoneinfo import ZoneInfo
 import typer
 
 from fxlens.alerts import check, refresh_calendar_if_stale
+from fxlens.backtest import run_backtest
 from fxlens.compute_reactions import compute_reactions
 from fxlens.config import (
     find_seeds_dir,
@@ -21,6 +23,7 @@ from fxlens.config import (
 )
 from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
+from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
@@ -305,6 +308,85 @@ def compute_sentiment_cmd(
     summary = f"{result.scored} headlines scored ({counts})"
     typer.echo(summary)
     _done(engine, "compute sentiment", summary)
+
+
+@app.command()
+def backtest(
+    event: Annotated[
+        list[str] | None,
+        typer.Option(
+            help="Event code, e.g. US_CPI. Repeat for several. Default: all events "
+            "in the pair's currencies."
+        ),
+    ] = None,
+    entry: Annotated[
+        int,
+        typer.Option(min=1, max=MAX_EXIT_MINUTES - 1, help="Minutes after the release to enter."),
+    ] = 1,
+    exit_: Annotated[
+        int,
+        typer.Option(
+            "--exit", min=2, max=MAX_EXIT_MINUTES, help="Minutes after the release to exit."
+        ),
+    ] = 60,
+    mode: Annotated[
+        str,
+        typer.Option(help="follow: trade in the direction of the move at entry. fade: against it."),
+    ] = "follow",
+    min_move: Annotated[
+        float,
+        typer.Option(min=0, help="Only trade if the move at entry is at least this many pips."),
+    ] = 5.0,
+    pair: Annotated[str, typer.Option(help="GBP_USD or EUR_USD.")] = "GBP_USD",
+) -> None:
+    """Test a simple rule over past releases, paying the real bid/ask spread.
+
+    Reads stored candles only. Results are in pips per trade, not money, and do not
+    include slippage beyond the candle close or any delay before an order fills.
+    """
+    try:
+        rule = Rule(entry, exit_, mode, Decimal(str(min_move)))  # type: ignore[arg-type]
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(2) from None
+    engine = make_engine(load_settings().database_url)
+    try:
+        result = run_backtest(engine, rule, pair, event, now=datetime.now(UTC))
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(2) from None
+    s = result.summary
+    which = ", ".join(event) if event else f"all {pair} events"
+    typer.echo(
+        f"{which}: {mode} the move at T+{entry} if at least {rule.min_move} pips, "
+        f"exit at T+{exit_}. Pips per trade, after the spread. UK time."
+    )
+    typer.echo("  release           event        side    signal    gross      net")
+    for et in result.trades:
+        t = et.trade
+        when = f"{t.release_at.astimezone(UK):%Y-%m-%d %H:%M}"
+        if t.side is None:
+            typer.echo(f"  {when}  {et.event_code:<11}  no trade ({t.skipped})")
+            continue
+        typer.echo(
+            f"  {when}  {et.event_code:<11}  {t.side:<5}  {_fmt(t.signal):>7}  "
+            f"{_fmt(t.gross):>7}  {_fmt(t.net):>7}"
+        )
+    if result.no_candles:
+        typer.echo(f"  {result.no_candles} releases have no stored candles: run `fxlens update`.")
+    if s.trades == 0:
+        typer.echo("No trades.")
+        return
+    typer.echo(
+        f"{s.trades} trades from {s.releases} releases, {s.wins} won "
+        f"({round(100 * s.wins / s.trades)}%). Net total {_fmt(s.total_net)}, "
+        f"average {_fmt(s.mean_net)}, median {_fmt(s.median_net)}, "
+        f"best {_fmt(s.best)}, worst {_fmt(s.worst)}."
+    )
+    typer.echo(
+        f"Before costs the average was {_fmt(s.mean_gross)}; the spread cost "
+        f"{s.mean_cost:.1f} pips a trade on average."
+    )
 
 
 @app.command()

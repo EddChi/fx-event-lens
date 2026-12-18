@@ -384,3 +384,16 @@ Started 17 Dec 2026. Event History gains a table that answers a common news-trad
 - **Display:** per horizon, the number of releases with a clear first move and how many of them kept going, gave some back or reversed, with percentages of the clear ones; plus the count with no clear first move. The release table gets a column with each release's outcome by 60 minutes. A release with a missing value is left out.
 - **No backend change:** computed in the browser from the reaction metrics the history endpoint already returns, like the summary table, over the releases shown (last 8, 16 or 24). With so few releases one more or less moves a percentage a lot; the page says so.
 - **Check:** 10 Dec 2026 US CPI (pips_t1 -9.1, pips_t60 -43.7) comes out as kept going, which is a unit test.
+
+## 18. v2: backtest with real spreads
+
+Started 18 Dec 2026. Answers the question the project builds towards: after paying the spread, would a simple rule have made money on past releases? It is a test on stored history only and places no orders.
+
+- **The rule:** wait `entry` minutes after the release (1 by default). If the mid price has moved at least `min_move` pips from the baseline (5 by default, as in section 17), trade in that direction (`follow`) or against it (`fade`). Close `exit` minutes after the release (60 by default, at most 120 because stored windows end there).
+- **Prices:** the same rules as the reaction metrics (section 6.2): the price at instant t is the close of the newest candle stamped at or before t - 1 min, stale after 5 minutes; the baseline is the mid price at the release.
+- **Costs:** a long buys at the ask and sells at the bid; a short sells at the bid and buys back at the ask. These are the bid and ask closes OANDA returns with each M1 candle (price=MBA), so the spread at entry and at exit is paid in full. Results are reported both before costs (mid to mid) and after, with the average cost per trade.
+- **Not modelled:** slippage beyond the candle close, a delay before the order fills, stop losses (they need bid and ask highs and lows, which are not stored), position size and money. OANDA practice account prices may differ from a live account; this has not been checked.
+- **Counting:** one trade per release time, so two events at the same minute (for example retail sales and CPI) count once. Releases with no stored candles are reported and left out; releases whose exit time has not passed are skipped. No trade when the baseline or a price is missing or stale, or when bid or ask is missing.
+- **Command:** `fxlens backtest --event US_CPI --entry 1 --exit 60 --mode follow --min-move 5 --pair GBP_USD`. `--event` can be repeated; without it, every event in the pair's currencies is used. Prints each release (side, move at entry, pips before and after costs) and a summary: trades, wins, net total, average, median, best, worst, and the average spread cost. Read-only.
+- **Caution:** with 8 to 24 releases per event, a result can swing on one or two trades. A rule that looks good on one event and one set of minutes is likely to be fitted to noise; try neighbouring settings before trusting it.
+- **Next:** a Backtest page in the app (second PR), using the same engine through the API.
