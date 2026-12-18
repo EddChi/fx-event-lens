@@ -1,6 +1,6 @@
 # FX Event Lens
 
-A local tool for a discretionary GBP/USD trader, with EUR/USD as a second pair (switch at the top of every page). It shows the week's high-impact USD and GBP economic events and headlines, and charts how GBP/USD moved in the minutes around past releases of the same event.
+A local tool for a discretionary GBP/USD trader, with EUR/USD as a second pair (switch at the top of every page). A second switch shows every move from the USD side instead, for someone holding dollars against pounds. It shows the week's high-impact USD and GBP economic events and headlines, and charts how GBP/USD moved in the minutes around past releases of the same event.
 
 It reads and analyses data only. It does not place trades or give signals.
 
@@ -19,6 +19,8 @@ Event Detail: GBP/USD candles around the 10 Dec 2026 US CPI release, with the re
 Event History: summary stats, how often the first move held or reversed, and a small chart for each of the last eight US CPI releases.
 
 ![Event History page](docs/images/event-history.png)
+
+The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) and the Backtest page. Event Detail has links to the previous and next release of the same event.
 
 ## Status
 

@@ -114,3 +114,20 @@ describe("Event Detail", () => {
     expect(await screen.findByTestId("chart")).toBeTruthy();
   });
 });
+
+describe("Event Detail, other releases", () => {
+  it("links to the previous release and has no next one for the newest", async () => {
+    const older = { ...history.releases[0], occurrence_id: 6, release_at_utc: "2026-11-10T13:30:00Z" }; // prettier-ignore
+    const twoReleases = { ...history, releases: [history.releases[0], older] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        path.startsWith("/api/events/US_CPI/history") ? json(twoReleases) : fetchMock(path),
+      ),
+    );
+    renderAt("/occurrences/7");
+    const prev = await screen.findByRole("link", { name: /^Previous:/ });
+    expect(prev.getAttribute("href")).toBe("/occurrences/6");
+    expect(screen.queryByRole("link", { name: /^Next:/ })).toBeNull();
+  });
+});

@@ -1,10 +1,12 @@
 import type { PastRelease } from "../api";
 import { STAT_ROWS, summarise } from "../stats";
+import { usePair } from "../pair";
 import PipValue from "./PipValue";
 import ScrollTable from "./ScrollTable";
 
 /** Average, median and direction counts across releases, per horizon. */
 export default function SummaryTable({ releases }: { releases: PastRelease[] }) {
+  const { flipped } = usePair();
   return (
     <ScrollTable label="Summary of past reactions">
       <table>
@@ -43,7 +45,9 @@ export default function SummaryTable({ releases }: { releases: PastRelease[] }) 
                   <PipValue value={s.median} unsigned={range} />
                 </td>
                 <td className="num">{range || s.meanAbs === null ? "-" : s.meanAbs.toFixed(1)}</td>
-                <td className="num">{range ? "-" : `${s.up} / ${s.down}`}</td>
+                <td className="num">
+                  {range ? "-" : flipped ? `${s.down} / ${s.up}` : `${s.up} / ${s.down}`}
+                </td>
               </tr>
             );
           })}

@@ -184,6 +184,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 
 | Method | Path | Returns |
 |---|---|---|
+| GET | `/api/events?pair=GBP_USD` | Every tracked event for the pair, with release count and typical move (section 19) |
 | GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
 | GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
@@ -207,6 +208,8 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
 3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
+4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
+5. **Backtest** (section 18). Address `/backtest`.
 
 ---
 
@@ -398,3 +401,15 @@ Started 18 Dec 2026. Answers the question the project builds towards: after payi
 - **Caution:** with 8 to 24 releases per event, a result can swing on one or two trades. A rule that looks good on one event and one set of minutes is likely to be fitted to noise; try neighbouring settings before trusting it.
 - **Could it be luck?** The summary includes a t-score: the average net result divided by its standard error (sample standard deviation over the square root of the number of trades), shown when there are at least 3 trades. Under about 2 in size, the average could well be luck. It is a rough guide only: trades are not independent of the settings chosen, and trying many settings on the same releases makes a high score more likely by chance. First real run (18 Dec 2026, US CPI, fade, entry 1, exit 60): 22 trades, average +3.6 pips, t-score 0.84.
 - **Backtest page** (`/backtest`, linked from the header): pick the event (or all events of the pair), follow or fade, entry after 1, 2, 5 or 10 minutes, exit after 15, 30, 60 or 120 minutes, and a minimum move of 3, 5 or 10 pips. The choices are kept in the address, so a result can be bookmarked; switching pair drops an event chosen for the other pair. Shows the summary (trades, wins, net total, average, median, best and worst, average before costs, spread paid per trade, t-score) and every release, newest first, with the reason when no trade was taken. It calls `GET /api/backtest` (same query parameters as the command, `exit` instead of `--exit`), which computes on each request and writes nothing.
+
+## 19. v2: USD side view and navigation
+
+Started 18 Dec 2026. Eddy holds USD (USDC) against GBP, so a fall in GBP/USD is a gain for him. The pages showed every move from the GBP side only, and the only ways between pages were the This Week links.
+
+- **Side switch** in the header: "GBP side" (default) or "USD side" ("EUR side" or "USD side" on EUR/USD). The choice is kept in localStorage under `fxlens.flipped` (`1` or `0`), beside the pair choice, so it survives a reload. It changes the display only: the database, the API and the Telegram messages stay in the pair as quoted.
+- **What flips on the USD side:** every pip move changes sign and colour (a GBP/USD fall shows as a green gain); the "Highest in 60 min" and "Lowest in 60 min" rows swap (the GBP/USD low is the USD/GBP high); the up and down counts in the summary swap; charts show 1 / price, with each candle's high and low swapped, and the baseline line too; labels read USD/GBP. Range is a size, so it does not change.
+- **What does not flip:** pip sizes. They stay in pips of the pair as quoted, because one GBP/USD pip is not one USD/GBP pip (at 1.30, one GBP/USD pip is about 0.59 USD/GBP pips). The pages say "Moves in GBP/USD pips, signs flipped for the USD side" so this is not hidden. Backtest results are profit or loss of the trade, so they keep their sign; only the Buy and Sell labels change to read from the chosen side.
+- **Header navigation:** This week, Events and Backtest on every page, with the pair and side switches beside them. On narrow screens the switches wrap onto a second row.
+- **Events page** (`/events`): one row per tracked event in the pair's currencies (USD first, then GBP or EUR, by name): impact, number of stored past releases, date of the last one, typical move (median size after 60 minutes, ignoring direction) and typical range (median 60-minute range), both over the releases that have reaction metrics. The name opens Event History when there is at least one release; a Backtest link opens the backtest page with that event chosen. It calls `GET /api/events?pair=`, which reads only, counts releases up to now and rounds medians to 0.1 pip.
+- **Previous and next release** on Event Detail: links to the older and newer release of the same event (with its UK date and time), from the event's history list. The newest release has no "Next" link and the oldest no "Previous".
+

@@ -10,13 +10,15 @@ export interface Bar {
   close: number;
 }
 
-export function toBars(candles: Candle[]): Bar[] {
+/** Chart bars. Flipped shows the pair the other way round (USD/GBP = 1 / GBP/USD), so
+ * the old low becomes the new high. */
+export function toBars(candles: Candle[], flipped = false): Bar[] {
   return candles.map((c) => ({
     time: Date.parse(c.ts_utc) / 1000,
-    open: c.o,
-    high: c.h,
-    low: c.l,
-    close: c.c,
+    open: flipped ? 1 / c.o : c.o,
+    high: flipped ? 1 / c.l : c.h,
+    low: flipped ? 1 / c.h : c.l,
+    close: flipped ? 1 / c.c : c.c,
   }));
 }
 
@@ -26,11 +28,13 @@ export function baseline(
   candles: Candle[],
   releaseIso: string,
   granularity: string,
+  flipped = false,
 ): number | null {
   if (granularity !== "M1") return null;
   const target = Date.parse(releaseIso) - 60_000;
   const candle = candles.find((c) => Date.parse(c.ts_utc) === target);
-  return candle ? candle.c : null;
+  if (!candle) return null;
+  return flipped ? 1 / candle.c : candle.c;
 }
 
 /** "+19.3", "-44.7" or "-" for a missing value. */

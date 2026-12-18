@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { PastRelease, Window } from "../api";
 import { baseline, toBars } from "../chartData";
-import { pairLabel, type Pair } from "../pair";
+import { usePair, viewLabel, type Pair } from "../pair";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
 import CandleChart from "./CandleChart";
@@ -15,6 +15,7 @@ export default function SmallChart({ release, pair }: { release: PastRelease; pa
     `/api/occurrences/${release.occurrence_id}/window?before=10&after=60&gran=M1&pair=${pair}`,
   );
   const when = ukDateTime(release.release_at_utc);
+  const { flipped } = usePair();
   return (
     <li className={styles.card}>
       <div className={styles.head}>
@@ -34,12 +35,12 @@ export default function SmallChart({ release, pair }: { release: PastRelease; pa
       >
         {(w) => (
           <CandleChart
-            bars={toBars(w.candles)}
+            bars={toBars(w.candles, flipped)}
             releaseTime={Date.parse(w.release_at_utc) / 1000}
-            baseline={baseline(w.candles, w.release_at_utc, "M1")}
+            baseline={baseline(w.candles, w.release_at_utc, "M1", flipped)}
             showSeconds={false}
             height={180}
-            label={`${pairLabel(pair)} around the release at ${when} UK time`}
+            label={`${viewLabel(pair, flipped)} around the release at ${when} UK time`}
           />
         )}
       </DataState>

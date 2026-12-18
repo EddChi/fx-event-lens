@@ -36,3 +36,20 @@ describe("chart data", () => {
     expect(formatPips(null)).toBe("-");
   });
 });
+
+describe("chart data from the USD side", () => {
+  const c: Candle = { ts_utc: "2026-12-10T13:30:00Z", o: 1.25, h: 1.28, l: 1.24, c: 1.26, bid_c: null, ask_c: null, volume: 1, complete: true }; // prettier-ignore
+
+  it("shows 1 / price, so the old low becomes the high", () => {
+    const [bar] = toBars([c], true);
+    expect(bar.open).toBeCloseTo(0.8, 10);
+    expect(bar.high).toBeCloseTo(1 / 1.24, 10);
+    expect(bar.low).toBeCloseTo(1 / 1.28, 10);
+    expect(bar.close).toBeCloseTo(1 / 1.26, 10);
+    expect(bar.high).toBeGreaterThan(bar.low);
+  });
+
+  it("flips the baseline too", () => {
+    expect(baseline(candles, "2026-12-10T13:30:00Z", "M1", true)).toBeCloseTo(1 / 1.30239, 10);
+  });
+});

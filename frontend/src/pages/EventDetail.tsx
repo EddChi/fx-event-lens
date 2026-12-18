@@ -8,7 +8,7 @@ import OutsidePair from "../components/OutsidePair";
 import Panel from "../components/Panel";
 import SegmentedControl from "../components/SegmentedControl";
 import { baseline, toBars } from "../chartData";
-import { pairFollows, pairLabel, usePair } from "../pair";
+import { pairFollows, usePair, viewLabel } from "../pair";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
 import styles from "./EventDetail.module.css";
@@ -38,7 +38,7 @@ export function LatestRelease() {
 export default function EventDetail() {
   const { id = "" } = useParams();
   const [gran, setGran] = useState<Granularity>("M1");
-  const { pair } = usePair();
+  const { pair, flipped } = usePair();
   const win = useApi<Window>(
     `/api/occurrences/${encodeURIComponent(id)}/window?gran=${gran}&pair=${pair}`,
   );
@@ -52,6 +52,11 @@ export default function EventDetail() {
       ? history.data.releases.find((r) => r.occurrence_id === win.data.occurrence_id)
       : undefined;
   const title = history.state === "ready" ? history.data.name : (code ?? "Release");
+  // History is newest first, so the older release is the next one in the list.
+  const list = history.state === "ready" ? history.data.releases : [];
+  const at = release ? list.indexOf(release) : -1;
+  const older = at >= 0 ? list[at + 1] : undefined;
+  const newer = at > 0 ? list[at - 1] : undefined;
 
   return (
     <div className={styles.layout}>
@@ -61,7 +66,7 @@ export default function EventDetail() {
         description={
           win.state === "ready" ? (
             <>
-              {ukDateTime(win.data.release_at_utc)} UK time, {pairLabel(pair)} mid prices.{" "}
+              {ukDateTime(win.data.release_at_utc)} UK time, {viewLabel(pair, flipped)} mid prices.{" "}
               <Link to={`/events/${win.data.event_code}`}>All releases of this event</Link>
             </>
           ) : null
@@ -98,11 +103,11 @@ export default function EventDetail() {
         >
           {(w) => (
             <CandleChart
-              bars={toBars(w.candles)}
+              bars={toBars(w.candles, flipped)}
               releaseTime={Date.parse(w.release_at_utc) / 1000}
-              baseline={baseline(w.candles, w.release_at_utc, w.granularity)}
+              baseline={baseline(w.candles, w.release_at_utc, w.granularity, flipped)}
               showSeconds={gran === "S5"}
-              label={`${pairLabel(pair)} ${gran} candles around the release at ${ukDateTime(w.release_at_utc)} UK time`}
+              label={`${viewLabel(pair, flipped)} ${gran} candles around the release at ${ukDateTime(w.release_at_utc)} UK time`}
             />
           )}
         </DataState>
@@ -110,6 +115,22 @@ export default function EventDetail() {
           Candles are stamped with their start time. B is the close of the minute before the
           release.
         </p>
+        {(older || newer) && (
+          <nav aria-label="Other releases of this event" className={styles.steps}>
+            {older ? (
+              <Link to={`/occurrences/${older.occurrence_id}`} rel="prev">
+                Previous: {ukDateTime(older.release_at_utc)}
+              </Link>
+            ) : (
+              <span />
+            )}
+            {newer && (
+              <Link to={`/occurrences/${newer.occurrence_id}`} rel="next">
+                Next: {ukDateTime(newer.release_at_utc)}
+              </Link>
+            )}
+          </nav>
+        )}
       </Panel>
       <Panel as="aside" title="Reaction (pips)">
         {outside ? (

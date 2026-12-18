@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router";
 import PairSwitch from "./PairSwitch";
+import SideSwitch from "./SideSwitch";
 import styles from "./AppHeader.module.css";
 
 export default function AppHeader() {
@@ -13,9 +14,13 @@ export default function AppHeader() {
           <NavLink to="/" end>
             This week
           </NavLink>
+          <NavLink to="/events">Events</NavLink>
           <NavLink to="/backtest">Backtest</NavLink>
         </nav>
-        <PairSwitch />
+        <div className={styles.switches}>
+          <PairSwitch />
+          <SideSwitch />
+        </div>
       </div>
     </header>
   );

@@ -2,6 +2,7 @@
 is a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
+import statistics
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -11,7 +12,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import Engine, and_, select, text
+from sqlalchemy import Engine, and_, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ from fxlens.api.schemas import (
     CandleOut,
     EventChoice,
     EventHistory,
+    EventSummary,
     Health,
     Metrics,
     NewsOut,
@@ -70,6 +72,10 @@ def _num(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
 
 
+def _median(values: list[Decimal]) -> Decimal | None:
+    return statistics.median(values).quantize(Decimal("0.1")) if values else None
+
+
 def _csv(value: str | None) -> set[str]:
     return {v.strip().upper() for v in (value or "").split(",") if v.strip()}
 
@@ -98,6 +104,44 @@ def create_app(engine: Engine | None = None) -> FastAPI:
 
     Conn = Annotated[Session, Depends(get_session)]
     Now = Annotated[datetime, Depends(get_now)]
+
+    @app.get("/api/events", response_model=list[EventSummary])
+    def events(conn: Conn, now: Now, pair: PairQuery = DEFAULT_PAIR) -> list[EventSummary]:
+        """Every tracked event in the pair's currencies, with how many releases are stored
+        and how big the move usually is (median size after 60 minutes, median range)."""
+        pair = _pair(pair)
+        defs = conn.scalars(
+            select(EventDefinition)
+            .where(EventDefinition.currency.in_(PAIRS[pair]))
+            .order_by(EventDefinition.currency.desc(), EventDefinition.name)
+        ).all()
+        out = []
+        for d in defs:
+            past = (EventOccurrence.event_code == d.code) & (EventOccurrence.release_at_utc <= now)
+            count, last = conn.execute(
+                select(func.count(), func.max(EventOccurrence.release_at_utc)).where(past)
+            ).one()
+            moves = conn.execute(
+                select(ReactionMetric.pips_t60, ReactionMetric.range_60)
+                .join(EventOccurrence, EventOccurrence.id == ReactionMetric.occurrence_id)
+                .where(past, ReactionMetric.instrument == pair)
+            ).all()
+            sizes = [abs(t60) for t60, _ in moves if t60 is not None]
+            ranges = [r for _, r in moves if r is not None]
+            out.append(
+                EventSummary(
+                    code=d.code,
+                    name=d.name,
+                    currency=d.currency,
+                    impact=d.impact,
+                    releases=count,
+                    last_release_at_utc=_utc(last) if last else None,
+                    reactions=len(sizes),
+                    median_size_t60=_num(_median(sizes)),
+                    median_range_60=_num(_median(ranges)),
+                )
+            )
+        return out
 
     @app.get("/api/events/upcoming", response_model=list[UpcomingEvent])
     def upcoming(
