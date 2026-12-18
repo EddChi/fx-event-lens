@@ -34,7 +34,9 @@ class PastRelease(BaseModel):
     occurrence_id: int
     release_at_utc: datetime
     actual: float | None
-    forecast: float | None
+    actual_published: float | None  # actual rounded as the agency publishes it
+    forecast: float | None  # from the calendar snapshots, only since they began (spec 20)
+    surprise: float | None  # actual_published minus forecast
     previous: float | None
     unit: str | None
     metrics: Metrics | None  # None until `fxlens compute reactions` has run

@@ -3,6 +3,7 @@ import type { EventSummary } from "../api";
 import DataState from "../components/DataState";
 import ImpactBadge from "../components/ImpactBadge";
 import Panel from "../components/Panel";
+import PastReleasesButton from "../components/PastReleases";
 import ScrollTable from "../components/ScrollTable";
 import { pairLabel, usePair } from "../pair";
 import { ukDateTime } from "../time";
@@ -61,6 +62,7 @@ export default function Events() {
                   <tr key={e.code}>
                     <th scope="row">
                       {e.releases > 0 ? <Link to={`/events/${e.code}`}>{e.name}</Link> : e.name}
+                      {e.releases > 0 && <PastReleasesButton code={e.code} title={e.name} />}
                     </th>
                     <td>{e.currency}</td>
                     <td>

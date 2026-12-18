@@ -4,6 +4,9 @@ its history. Matching is on (currency, title). Titles seen in a real snapshot on
 be checked when they first appear. A row that matches nothing simply has no event code.
 """
 
+import re
+from decimal import Decimal
+
 FF_TITLES: dict[tuple[str, str], str] = {
     ("USD", "Non-Farm Employment Change"): "US_NFP",
     ("USD", "Unemployment Rate"): "US_NFP",
@@ -32,3 +35,41 @@ FF_TITLES: dict[tuple[str, str], str] = {
 
 def event_code_for(currency: str, title: str) -> str | None:
     return FF_TITLES.get((currency.upper(), title.strip()))
+
+
+# The one Forex Factory line per event whose forecast is saved on our releases: the line
+# whose figure matches the actual we store (spec section 20). US_CPI stores CPI m/m from
+# FRED, so its forecast is the "CPI m/m" line, not core or y/y. Events with no stored
+# actual still get a forecast, so it can be shown beside the move.
+HEADLINE_TITLES: dict[str, tuple[str, str]] = {
+    "US_NFP": ("USD", "Non-Farm Employment Change"),
+    "US_CPI": ("USD", "CPI m/m"),
+    "US_FOMC": ("USD", "Federal Funds Rate"),
+    "US_PCE": ("USD", "Core PCE Price Index m/m"),
+    "US_GDP": ("USD", "Advance GDP q/q"),
+    "US_RETAIL": ("USD", "Retail Sales m/m"),
+    "UK_BOE": ("GBP", "Official Bank Rate"),
+    "UK_CPI": ("GBP", "CPI y/y"),
+    "UK_GDP": ("GBP", "GDP m/m"),
+    "UK_LABOUR": ("GBP", "Unemployment Rate"),
+}
+
+_HEADLINE_CODES = {line: code for code, line in HEADLINE_TITLES.items()}
+
+# A figure as Forex Factory writes it: "0.3%", "-0.1%", "50K", "1.2M", "4.25%".
+_FIGURE = re.compile(r"^(-?\d+(?:\.\d+)?)([%KMB]?)$")
+# Payrolls are stored in thousands of jobs, so K is the unit and M is a thousand of them.
+_SCALE = {"": 1, "%": 1, "K": 1, "M": 1000, "B": 1_000_000}
+
+
+def headline_code(currency: str, title: str) -> str | None:
+    """The event code if this calendar line is that event's headline line."""
+    return _HEADLINE_CODES.get((currency.upper(), title.strip()))
+
+
+def parse_figure(text: str) -> Decimal | None:
+    """ "0.3%" -> 0.3, "50K" -> 50. None for anything else ("", "5-0-4", "<0.1%")."""
+    match = _FIGURE.match(text.strip().replace(",", ""))
+    if match is None:
+        return None
+    return Decimal(match.group(1)) * _SCALE[match.group(2)]

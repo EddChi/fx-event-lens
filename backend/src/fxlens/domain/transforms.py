@@ -32,3 +32,23 @@ TRANSFORMS: dict[str, tuple[Callable[[Decimal, Decimal], Decimal], str]] = {
     "diff": (diff, "change"),
     "annualised_pct_change": (annualised_pct_change, "% q/q annualised"),
 }
+
+# Decimal places the agencies publish each figure with. FRED gives index levels, so our
+# CPI m/m can be 0.27 where BLS publishes 0.3; comparing with a forecast uses the
+# published figure.
+PUBLISHED_PLACES: dict[str, int] = {"% m/m": 1, "change": 0, "% q/q annualised": 1}
+
+
+def published(actual: Decimal | None, unit: str | None) -> Decimal | None:
+    """The actual rounded the way the agency publishes it (unchanged for unknown units)."""
+    if actual is None or unit not in PUBLISHED_PLACES:
+        return actual
+    return _round(actual, str(Decimal(1).scaleb(-PUBLISHED_PLACES[unit])))
+
+
+def surprise(actual: Decimal | None, forecast: Decimal | None, unit: str | None) -> Decimal | None:
+    """Published actual minus forecast, or None when either is missing."""
+    shown = published(actual, unit)
+    if shown is None or forecast is None:
+        return None
+    return shown - forecast

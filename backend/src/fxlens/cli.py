@@ -25,6 +25,7 @@ from fxlens.config import (
 from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
 from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
+from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
@@ -302,6 +303,20 @@ def compute_reactions_cmd(
             line += f"  ({x.null_reason})"
         typer.echo(line)
     _done(engine, "compute reactions", summary)
+
+
+@compute_app.command("forecasts")
+def compute_forecasts_cmd() -> None:
+    """Copy forecasts from stored Forex Factory snapshots onto past and coming releases.
+
+    Uses each event's headline line and the newest snapshot fetched before the release.
+    Reads only the database, so it is safe to run any time. `fxlens update` runs it too.
+    """
+    engine = make_engine(load_settings().database_url)
+    r = compute_forecasts(engine)
+    summary = f"{r.found} releases with a forecast, {r.updated} updated"
+    typer.echo(f"{summary}, {r.no_release} not stored yet (added once FRED has them)")
+    _done(engine, "compute forecasts", summary)
 
 
 @compute_app.command("sentiment")

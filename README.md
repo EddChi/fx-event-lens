@@ -20,7 +20,7 @@ Event History: summary stats, how often the first move held or reversed, and a s
 
 ![Event History page](docs/images/event-history.png)
 
-The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) and the Backtest page. Event Detail has links to the previous and next release of the same event.
+The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) and the Backtest page. Event Detail has links to the previous and next release of the same event. A "Past releases" button on This Week and Events opens a chart of that event's past figures against forecast and the GBP/USD move after each.
 
 ## Status
 
@@ -86,6 +86,7 @@ fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and
 fxlens ingest calendar                        # snapshot this week's Forex Factory calendar
 fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
+fxlens compute forecasts                      # copy forecasts from stored calendar snapshots onto releases
 fxlens update                                 # everything above that is due, in order
 fxlens serve                                  # read-only API, docs at http://127.0.0.1:8000/docs
 fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)

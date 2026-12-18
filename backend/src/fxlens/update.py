@@ -28,6 +28,7 @@ from sqlalchemy import Engine, and_, func, select
 from fxlens.compute_reactions import compute_reactions
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence
 from fxlens.db.runs import record_run
+from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
@@ -181,6 +182,11 @@ def run_update(
             done("history", "ingest history", "releases stored: " + ", ".join(parts))
         except (ValueError, requests.RequestException) as err:
             failed("history", str(err))
+
+    # 3b. forecasts: after history, so releases FRED just added get theirs. Local only.
+    r = compute_forecasts(engine)
+    counts = f"{r.found} releases with a forecast, {r.updated} updated"
+    done("forecasts", "compute forecasts", f"{counts}, {r.no_release} not stored yet")
 
     # 4. prices
     if oanda is None:

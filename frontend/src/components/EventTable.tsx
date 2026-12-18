@@ -3,6 +3,7 @@ import type { UpcomingEvent } from "../api";
 import { ukDay, ukTime } from "../time";
 import Countdown from "./Countdown";
 import ImpactBadge from "./ImpactBadge";
+import PastReleasesButton from "./PastReleases";
 import styles from "./EventTable.module.css";
 
 interface Props {
@@ -79,6 +80,7 @@ export default function EventTable({ events, now }: Props) {
                       History
                     </Link>
                   )}
+                  {e.event_code && <PastReleasesButton code={e.event_code} title={e.title} />}
                 </td>
                 <td data-label="Forecast" className="num">
                   {e.forecast ?? "-"}

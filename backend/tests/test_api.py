@@ -30,7 +30,8 @@ def client(engine, seeds_dir):
             insert(EventOccurrence).values(
                 event_code="US_CPI",
                 release_at_utc=CPI_T,
-                actual=D("0.30"),
+                actual=D("0.27"),  # FRED index levels; BLS publishes 0.3
+                forecast=D("0.2"),
                 previous=D("0.20"),
                 unit="% m/m",
                 source="fred",
@@ -129,7 +130,8 @@ def test_history_with_metrics(client):
     assert len(body["releases"]) == 1
     rel = body["releases"][0]
     assert rel["release_at_utc"] == "2026-12-10T13:30:00Z"
-    assert (rel["actual"], rel["previous"], rel["unit"]) == (0.3, 0.2, "% m/m")
+    assert (rel["actual"], rel["previous"], rel["unit"]) == (0.27, 0.2, "% m/m")
+    assert (rel["actual_published"], rel["forecast"], rel["surprise"]) == (0.3, 0.2, 0.1)
     m = rel["metrics"]
     assert (m["pips_t1"], m["pips_t5"], m["pips_t60"]) == (0.0, -4.0, -59.0)
     assert (m["max_up_60"], m["max_down_60"], m["range_60"]) == (0.0, -59.0, 59.0)

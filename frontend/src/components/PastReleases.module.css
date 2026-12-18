@@ -1,0 +1,91 @@
+.open {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  min-height: 24px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--color-surface-2);
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(760px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100vh - 2 * var(--space-5));
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  overflow: hidden auto; /* wide tables scroll inside ScrollTable, never the dialog */
+}
+
+.dialog::backdrop {
+  background: rgb(1 4 9 / 70%);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.head > div {
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-lg);
+  margin: 0 0 var(--space-1);
+}
+
+.close {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-surface-2);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* the wide table scrolls instead of widening */
+  gap: var(--space-4);
+}
+
+.notes {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+
+@media (max-width: 639px) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}

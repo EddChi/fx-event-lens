@@ -90,14 +90,17 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     oanda = FakeOanda()
     results = run(engine, tmp_path, oanda=oanda)
     assert [(r.step, r.ok) for r in results] == [
-        ("calendar", True), ("news", True), ("history", True), ("prices", True),
-        ("reactions", True), ("sentiment", True),
+        ("calendar", True), ("news", True), ("history", True), ("forecasts", True),
+        ("prices", True), ("reactions", True), ("sentiment", True),
     ]  # fmt: skip
-    assert results[5].message == "skipped: optional install not present"
+    assert results[6].message == "skipped: optional install not present"
     first_fetches = oanda.requests
     assert first_fetches > 30  # past FOMC and BoE decisions from the seeds, plus 3 CPI
-    assert results[3].message == f"{first_fetches} release window(s) fetched"
+    assert results[4].message == f"{first_fetches} release window(s) fetched"
     assert "US_CPI 3" in results[2].message
+    # The canned feed has the 17 Dec BoE rate (seeded, so stored) and a FOMC line on a date
+    # with no seeded meeting.
+    assert results[3].message == "2 releases with a forecast, 1 updated, 1 not stored yet"
     assert count(engine, ReactionMetric) == first_fetches
     with engine.connect() as conn:
         by_pair = dict(
@@ -114,21 +117,21 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     # EUR/USD follows the US events only, so it has the BoE decisions fewer.
     assert by_pair["GBP_USD"] - by_pair["EUR_USD"] == 15
     assert boe_on_eurusd == 0
-    assert "GBP_USD: UK_BOE 15" in results[4].message
-    assert "EUR_USD: US_CPI 3, US_FOMC 16" in results[4].message
+    assert "GBP_USD: UK_BOE 15" in results[5].message
+    assert "EUR_USD: US_CPI 3, US_FOMC 16" in results[5].message
 
     later = FakeOanda()
     again = run(engine, tmp_path, oanda=later, now=NOW + timedelta(hours=6))
     assert all(r.ok for r in again[1:])  # calendar may be refused by the 5 minute guard: it is not
     assert later.requests == 0
-    assert again[3].message == "0 release window(s) fetched"
+    assert again[4].message == "0 release window(s) fetched"
     assert count(engine, ReactionMetric) == first_fetches
 
     with engine.connect() as conn:
         commands = set(conn.scalars(select(IngestRun.command)))
     assert commands == {
         "ingest calendar", "ingest news", "ingest history", "ingest prices",
-        "compute reactions", "update",
+        "compute forecasts", "compute reactions", "update",
     }  # fmt: skip
 
 
@@ -152,7 +155,8 @@ def test_failed_steps_do_not_stop_the_rest(engine, seeds_dir, tmp_path):
         summary = conn.scalar(select(IngestRun.summary).where(IngestRun.command == "update"))
     assert (
         summary
-        == "calendar FAILED; news FAILED; history FAILED; prices ok; reactions ok; sentiment ok"
+        == "calendar FAILED; news FAILED; history FAILED; forecasts ok; prices ok; reactions ok; "
+        "sentiment ok"
     )
 
 

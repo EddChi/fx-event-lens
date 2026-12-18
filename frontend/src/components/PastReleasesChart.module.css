@@ -1,0 +1,71 @@
+.charts {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.figure {
+  margin: 0;
+}
+
+.caption {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-1);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.zero {
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+.tick {
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+.axis {
+  fill: var(--color-text-muted);
+  font-size: 12px;
+  text-anchor: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.swatchBar,
+.swatchTick {
+  display: inline-block;
+  width: 10px;
+}
+
+.swatchBar {
+  height: 10px;
+  border-radius: 2px;
+  background: var(--chart-baseline);
+}
+
+.swatchTick {
+  height: 2px;
+  background: var(--color-text);
+  margin-left: var(--space-2);
+}
+
+.range {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 52px; /* lines up with the plot, which starts 52px in (PAD_LEFT) */
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
