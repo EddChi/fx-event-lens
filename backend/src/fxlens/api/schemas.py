@@ -157,3 +157,35 @@ class EventSummary(BaseModel):
     reactions: int  # past releases with a 60 minute move for the pair
     median_size_t60: float | None  # median of the 60 minute move ignoring direction, pips
     median_range_60: float | None
+
+
+class SpreadMinute(BaseModel):
+    minute: int  # minutes from the release
+    median: float | None  # pips, over the releases with a spread at that minute
+    widest: float | None
+    releases: int
+
+
+class SpreadRelease(BaseModel):
+    occurrence_id: int
+    release_at_utc: datetime
+    normal: float | None  # median spread T - 29 to T - 5 minutes
+    at_release: float | None  # close of the minute before the release
+    at_1: float | None
+    at_5: float | None
+    at_15: float | None
+    peak: float | None  # widest T + 1 to T + 15
+    peak_minute: int | None
+    back_to_normal: int | None  # minutes after the release, None if not by T + 60
+
+
+class EventSpread(BaseModel):
+    code: str
+    pair: str
+    releases: int  # releases with enough data
+    normal: float | None  # medians over those releases
+    peak: float | None
+    back_to_normal: float | None
+    not_back: int  # releases still wide at T + 60
+    minutes: list[SpreadMinute]
+    by_release: list[SpreadRelease]  # newest first

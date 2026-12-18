@@ -209,6 +209,7 @@ def test_openapi_docs(client):
         "/api/events",
         "/api/events/upcoming",
         "/api/events/{code}/history",
+        "/api/events/{code}/spread",
         "/api/occurrences/{occurrence_id}/window",
         "/api/news",
         "/api/backtest",
@@ -242,6 +243,25 @@ def test_backtest_skips_small_moves_and_checks_input(client):
     assert client.get("/api/backtest?mode=up").status_code == 422
     assert client.get("/api/backtest?pair=USD_JPY").status_code == 422
     assert client.get("/api/backtest?event=NOPE").status_code == 404
+
+
+def test_spread(client):
+    body = client.get("/api/events/US_CPI/spread").json()
+    # The fixture's candles all have a 1 pip spread.
+    assert (body["releases"], body["normal"], body["peak"], body["back_to_normal"]) == (
+        1, 1.0, 1.0, 1.0,
+    )  # fmt: skip
+    assert body["not_back"] == 0
+    assert [m["minute"] for m in body["minutes"]][:2] == [-10, -9]
+    (r,) = body["by_release"]
+    assert r["release_at_utc"] == "2026-12-10T13:30:00Z"
+    assert (r["at_release"], r["at_1"], r["peak_minute"], r["back_to_normal"]) == (1.0, 1.0, 1, 1)
+    # Outside the pair's currencies: nothing, not an error.
+    assert (
+        client.get("/api/events/UK_BOE/spread", params={"pair": "EUR_USD"}).json()["by_release"]
+        == []
+    )
+    assert client.get("/api/events/NOPE/spread").status_code == 404
 
 
 def test_events_list(client):
