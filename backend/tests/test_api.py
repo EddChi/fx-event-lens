@@ -11,7 +11,7 @@ from sqlalchemy import insert, select
 
 from fxlens.api.app import create_app, get_now
 from fxlens.compute_reactions import compute_reactions
-from fxlens.db.models import CalendarSnapshot, Candle, EventOccurrence, NewsItem
+from fxlens.db.models import CalendarSnapshot, Candle, EventOccurrence, NewsItem, PaperTrade
 from fxlens.db.runs import record_run
 from fxlens.seed import run_seed
 
@@ -213,6 +213,10 @@ def test_openapi_docs(client):
         "/api/occurrences/{occurrence_id}/window",
         "/api/news",
         "/api/backtest",
+        "/api/paper",
+        "/api/paper/rules",
+        "/api/paper/rules/{rule_id}",
+        "/api/paper/rules/{rule_id}/stop",
         "/api/health",
     }
 
@@ -276,3 +280,68 @@ def test_events_list(client):
     eur = client.get("/api/events?pair=EUR_USD").json()
     assert {e["currency"] for e in eur} <= {"USD", "EUR"}
     assert client.get("/api/events?pair=USD_JPY").status_code == 422
+
+
+def test_paper_rules(client, engine):
+    assert client.get("/api/paper").json() == []
+    body = {"event": "us_cpi", "pair": "GBP_USD", "mode": "fade", "entry": 1, "exit": 60}
+    r = client.post("/api/paper/rules", json=body)
+    assert r.status_code == 201, r.text
+    saved = r.json()
+    assert saved["created"] is True
+    rule = saved["rule"]
+    assert rule["event_code"] == "US_CPI" and rule["pair"] == "GBP_USD"
+    assert rule["rule"] == {"entry": 1, "exit": 60, "mode": "fade", "min_move": 5.0}
+    assert rule["description"].startswith("CPI (headline and core): fade the move at T+1")
+    assert rule["created_at"] == "2026-12-14T12:00:00Z" and rule["stopped_at"] is None
+    assert rule["trades"] == [] and rule["summary"]["trades"] == 0
+
+    again = client.post("/api/paper/rules", json=body)
+    assert again.status_code == 200 and again.json()["created"] is False
+    assert again.json()["rule"]["id"] == rule["id"]
+
+    # A stored result shows up with the rule's record.
+    with engine.begin() as conn:
+        conn.execute(
+            insert(PaperTrade).values(
+                rule_id=rule["id"], release_at_utc=NOW + timedelta(days=1), side="short",
+                signal=D("8.0"), entry_price=D("1.30000"), exit_price=D("1.29900"),
+                gross=D("11.0"), net=D("10.0"), skipped=None, recorded_at=NOW,
+                message_sent_at=NOW,
+            )
+        )  # fmt: skip
+    listed = client.get("/api/paper").json()
+    assert [x["id"] for x in listed] == [rule["id"]]
+    assert listed[0]["summary"]["trades"] == 1 and listed[0]["summary"]["total_net"] == 10.0
+    assert listed[0]["trades"][0]["net"] == 10.0
+    assert listed[0]["trades"][0]["release_at_utc"] == "2026-12-15T12:00:00Z"
+
+    stopped = client.post(f"/api/paper/rules/{rule['id']}/stop")
+    assert stopped.status_code == 200 and stopped.json()["stopped_at"] == "2026-12-14T12:00:00Z"
+    assert client.post("/api/paper/rules/999/stop").status_code == 404
+
+    assert client.delete(f"/api/paper/rules/{rule['id']}").status_code == 204
+    assert client.get("/api/paper").json() == []
+    assert client.delete(f"/api/paper/rules/{rule['id']}").status_code == 404
+    running = client.post("/api/paper/rules", json=body).json()["rule"]
+    r = client.delete(f"/api/paper/rules/{running['id']}")
+    assert r.status_code == 409 and "stop it first" in r.text
+
+
+def test_paper_rules_rejects_bad_input(client):
+    def post(**changes):
+        body = {"event": "US_CPI", "pair": "GBP_USD", "mode": "follow", "entry": 1, "exit": 60}
+        return client.post("/api/paper/rules", json=body | changes)
+
+    assert post(event="NOPE").status_code == 422
+    assert "does not move EUR_USD" in post(event="UK_CPI", pair="EUR_USD").text
+    assert post(pair="USD_JPY").status_code == 422
+    assert post(mode="both").status_code == 422
+    assert post(entry=60, exit=30).status_code == 422
+    assert post(exit=500).status_code == 422
+    # A web page can send a form or text/plain post without the browser asking first, so
+    # only a JSON body is accepted.
+    raw = json.dumps({"event": "US_CPI"})
+    for kind in ("application/x-www-form-urlencoded", "text/plain"):
+        r = client.post("/api/paper/rules", content=raw, headers={"content-type": kind})
+        assert r.status_code == 422, kind

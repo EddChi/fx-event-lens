@@ -1,11 +1,18 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import type { Backtest as Result, BacktestSummary, BacktestTrade, EventChoice } from "../api";
+import {
+  postJson,
+  type Backtest as Result,
+  type BacktestTrade,
+  type EventChoice,
+  type PaperSaved,
+} from "../api";
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
 import PipValue from "../components/PipValue";
 import ScrollTable from "../components/ScrollTable";
 import SegmentedControl from "../components/SegmentedControl";
+import TradeSummary from "../components/TradeSummary";
 import { usePair, viewLabel } from "../pair";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
@@ -122,6 +129,15 @@ export default function Backtest() {
           after the release. Buys pay the ask and sells get the bid, so every trade pays the spread
           at entry and at exit.
         </p>
+        <WatchRule
+          key={query.toString()}
+          event={event}
+          pair={pair}
+          mode={mode}
+          entry={Number(entry)}
+          exit={Number(exit)}
+          minMove={Number(minMove)}
+        />
       </Panel>
 
       <DataState
@@ -140,7 +156,10 @@ export default function Backtest() {
         {(d) => (
           <>
             <Panel title="Result" description="Pips per trade, after the spread unless stated.">
-              <SummaryList s={d.summary} />
+              <TradeSummary
+                s={d.summary}
+                empty="No trades: every release was skipped. Try a smaller minimum move."
+              />
               {d.no_candles > 0 && (
                 <p className="muted small">
                   {d.no_candles} releases have no stored prices and are left out. Run{" "}
@@ -158,83 +177,77 @@ export default function Backtest() {
   );
 }
 
+interface WatchProps {
+  event: string;
+  pair: string;
+  mode: Mode;
+  entry: number;
+  exit: number;
+  minMove: number;
+}
+
+/** Save the chosen rule for paper trading (spec section 23). Keyed by the choices, so
+ * changing any of them clears the message. */
+function WatchRule({ event, pair, mode, entry, exit, minMove }: WatchProps) {
+  const [status, setStatus] = useState<
+    | { state: "idle" }
+    | { state: "saving" }
+    | { state: "done"; created: boolean }
+    | { state: "error"; message: string }
+  >({ state: "idle" });
+
+  async function save() {
+    setStatus({ state: "saving" });
+    try {
+      const saved = await postJson<PaperSaved>("/api/paper/rules", {
+        event,
+        pair,
+        mode,
+        entry,
+        exit,
+        min_move: minMove,
+      });
+      setStatus({ state: "done", created: saved.created });
+    } catch (err) {
+      setStatus({ state: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  return (
+    <div className={styles.watch}>
+      <button
+        type="button"
+        className={styles.watchButton}
+        onClick={save}
+        disabled={!event || status.state === "saving" || status.state === "done"}
+      >
+        {status.state === "saving" ? "Saving..." : "Paper trade this rule"}
+      </button>
+      <p className="muted small" role="status">
+        {!event && "Pick one event to paper trade this rule on its next releases."}
+        {event &&
+          status.state === "idle" &&
+          "Track it on new releases, with the result sent to Telegram."}
+        {status.state === "done" && (
+          <>
+            {status.created
+              ? "Saved. It counts from the next release."
+              : "Already paper trading this rule."}{" "}
+            <Link to="/paper">See paper trading</Link>
+          </>
+        )}
+        {status.state === "error" && status.message}
+      </p>
+    </div>
+  );
+}
+
 function Control({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className={styles.control}>
       <span aria-hidden="true">{label}</span>
       {children}
     </div>
-  );
-}
-
-function luck(t: number | null): string {
-  if (t === null) return "Too few trades to tell.";
-  return Math.abs(t) < 2
-    ? "Could well be luck (a rough rule needs about 2)."
-    : "Less likely to be luck alone. Check nearby settings and newer releases.";
-}
-
-function SummaryList({ s }: { s: BacktestSummary }) {
-  if (s.trades === 0) {
-    return <p>No trades: every release was skipped. Try a smaller minimum move.</p>;
-  }
-  const pct = Math.round((100 * s.wins) / s.trades);
-  return (
-    <dl className={styles.summary}>
-      <div>
-        <dt>Trades</dt>
-        <dd>
-          {s.trades} <span className="muted">of {s.releases} releases</span>
-        </dd>
-      </div>
-      <div>
-        <dt>Won</dt>
-        <dd>
-          {s.wins} <span className="muted">({pct}%)</span>
-        </dd>
-      </div>
-      <div>
-        <dt>Net total</dt>
-        <dd>
-          <PipValue value={s.total_net} kind="result" />
-        </dd>
-      </div>
-      <div>
-        <dt>Average</dt>
-        <dd>
-          <PipValue value={s.mean_net} kind="result" />
-        </dd>
-      </div>
-      <div>
-        <dt>Median</dt>
-        <dd>
-          <PipValue value={s.median_net} kind="result" />
-        </dd>
-      </div>
-      <div>
-        <dt>Best / worst</dt>
-        <dd>
-          <PipValue value={s.best} kind="result" /> / <PipValue value={s.worst} kind="result" />
-        </dd>
-      </div>
-      <div>
-        <dt>Average before costs</dt>
-        <dd>
-          <PipValue value={s.mean_gross} kind="result" />
-        </dd>
-      </div>
-      <div>
-        <dt>Spread paid per trade</dt>
-        <dd>{s.mean_cost === null ? "-" : s.mean_cost.toFixed(1)}</dd>
-      </div>
-      <div className={styles.wide}>
-        <dt>Could it be luck?</dt>
-        <dd>
-          {s.t_score === null ? "" : `t-score ${s.t_score.toFixed(2)}. `}
-          <span className="muted">{luck(s.t_score)}</span>
-        </dd>
-      </div>
-    </dl>
   );
 }
 

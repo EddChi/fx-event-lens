@@ -2,7 +2,7 @@
 
 from datetime import datetime, time
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class UpcomingEvent(BaseModel):
@@ -189,3 +189,42 @@ class EventSpread(BaseModel):
     not_back: int  # releases still wide at T + 60
     minutes: list[SpreadMinute]
     by_release: list[SpreadRelease]  # newest first
+
+
+class PaperRuleIn(BaseModel):
+    event: str
+    pair: str = "GBP_USD"
+    mode: str = Field("follow", pattern="^(follow|fade)$")
+    entry: int = Field(1, ge=1)
+    exit: int = Field(60, ge=2)
+    min_move: float = Field(5.0, ge=0, le=500)
+
+
+class PaperTradeOut(BaseModel):
+    release_at_utc: datetime
+    side: str | None  # long, short, or None when no trade was taken
+    signal: float | None
+    entry_price: float | None
+    exit_price: float | None
+    gross: float | None
+    net: float | None
+    skipped: str | None
+    message_sent_at: datetime | None  # None: recorded too late to announce, or not sent
+
+
+class PaperRuleOut(BaseModel):
+    id: int
+    event_code: str
+    event_name: str
+    pair: str
+    rule: BacktestRule
+    description: str
+    created_at: datetime
+    stopped_at: datetime | None
+    summary: BacktestSummary
+    trades: list[PaperTradeOut]  # newest first
+
+
+class PaperSaved(BaseModel):
+    created: bool  # False: the same rule was already being watched
+    rule: PaperRuleOut

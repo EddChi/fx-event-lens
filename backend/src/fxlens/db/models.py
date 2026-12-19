@@ -164,3 +164,43 @@ class NewsSentiment(Base):
     label: Mapped[str] = mapped_column(String(16))  # positive, negative or neutral
     score: Mapped[Decimal] = mapped_column(Numeric(5, 4))  # the model's probability, 0 to 1
     computed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class PaperRule(Base):
+    """A backtest rule saved for paper trading (spec section 23). Only releases after
+    created_at count, so the record is a test on new data. A stopped rule keeps its trades
+    and gets no new ones."""
+
+    __tablename__ = "paper_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_code: Mapped[str] = mapped_column(ForeignKey("event_definitions.code"))
+    pair: Mapped[str] = mapped_column(String(16))
+    mode: Mapped[str] = mapped_column(String(8))  # follow or fade
+    entry_minutes: Mapped[int] = mapped_column(Integer)
+    exit_minutes: Mapped[int] = mapped_column(Integer)
+    min_move: Mapped[Decimal] = mapped_column(Pips)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    stopped_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class PaperTrade(Base):
+    """What one paper rule did around one release: a trade, or no trade and why. Written
+    once by the paper trading pass of `fxlens alerts`; message_sent_at is set when the
+    Telegram message has gone (left empty for a release recorded too late to announce)."""
+
+    __tablename__ = "paper_trades"
+    __table_args__ = (UniqueConstraint("rule_id", "release_at_utc"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("paper_rules.id"))
+    release_at_utc: Mapped[datetime] = mapped_column(UtcDateTime)
+    side: Mapped[str | None] = mapped_column(String(8))  # long, short, or None: no trade
+    signal: Mapped[Decimal | None] = mapped_column(Pips)
+    entry_price: Mapped[Decimal | None] = mapped_column(Price)
+    exit_price: Mapped[Decimal | None] = mapped_column(Price)
+    gross: Mapped[Decimal | None] = mapped_column(Pips)
+    net: Mapped[Decimal | None] = mapped_column(Pips)
+    skipped: Mapped[str | None] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    message_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

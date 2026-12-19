@@ -37,34 +37,32 @@
   margin-top: var(--space-3);
 }
 
-.summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: var(--space-3) var(--space-4);
+.watch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.watch p {
   margin: 0;
 }
 
-.summary dt {
+.watchButton {
+  min-height: 34px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.watchButton:disabled {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-2);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.summary dd {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-lg);
-  font-variant-numeric: tabular-nums;
-}
-
-.summary .wide {
-  grid-column: 1 / -1;
-}
-
-.summary .wide dd {
-  font-size: var(--text-sm);
-}
-
-@media (min-width: 768px) {
-  .layout {
-    gap: var(--space-5);
-  }
+  cursor: default;
 }

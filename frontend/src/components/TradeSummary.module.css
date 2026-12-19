@@ -1,0 +1,31 @@
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.summary dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.summary dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary .wide {
+  grid-column: 1 / -1;
+}
+
+.summary .wide dd {
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 768px) {
+  .layout {
+    gap: var(--space-5);
+  }
+}

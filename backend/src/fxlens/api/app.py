@@ -1,5 +1,6 @@
-"""Read-only REST API (spec section 6.3). It only reads the database; every data change
-is a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
+"""REST API (spec section 6.3). It reads the database and never calls a vendor. The only
+writes are saving, stopping and deleting paper trading rules (spec section 23); every data change is
+a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
 import statistics
@@ -10,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, and_, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -29,6 +30,10 @@ from fxlens.api.schemas import (
     Health,
     Metrics,
     NewsOut,
+    PaperRuleIn,
+    PaperRuleOut,
+    PaperSaved,
+    PaperTradeOut,
     PastRelease,
     RunOut,
     SpreadMinute,
@@ -44,14 +49,26 @@ from fxlens.db.models import (
     EventOccurrence,
     NewsItem,
     NewsSentiment,
+    PaperTrade,
     ReactionMetric,
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
-from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
+from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule, Summary
+from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.transforms import published, surprise
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
+from fxlens.paper import (
+    NotStopped,
+    SavedRule,
+    add_rule,
+    delete_rule,
+    describe,
+    list_rules,
+    stop_rule,
+    trades_for,
+)
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
@@ -98,7 +115,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
 
     app = FastAPI(
         title="FX Event Lens",
-        description="GBP/USD and EUR/USD price reactions around economic releases. Read-only.",
+        description="GBP/USD and EUR/USD price reactions around economic releases. Reads only, "
+        "except saving, stopping and deleting paper trading rules.",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -428,26 +446,91 @@ def create_app(engine: Engine | None = None) -> FastAPI:
                 )
                 for t in reversed(result.trades)  # newest first, like the history page
             ],
-            summary=BacktestSummary(
-                releases=s.releases,
-                trades=s.trades,
-                wins=s.wins,
-                **{
-                    k: _num(getattr(s, k))
-                    for k in (
-                        "total_net",
-                        "mean_net",
-                        "median_net",
-                        "mean_gross",
-                        "mean_cost",
-                        "best",
-                        "worst",
-                        "t_score",
-                    )
-                },
-            ),
+            summary=_summary_out(s),
             no_candles=result.no_candles,
         )
+
+    def _rule_out(conn, r: SavedRule) -> PaperRuleOut:
+        rows = conn.execute(
+            select(*PaperTrade.__table__.c)
+            .where(PaperTrade.rule_id == r.id)
+            .order_by(PaperTrade.release_at_utc.desc())
+        )
+        trades = [
+            PaperTradeOut(
+                release_at_utc=_utc(t.release_at_utc),
+                side=t.side,
+                signal=_num(t.signal),
+                entry_price=_num(t.entry_price),
+                exit_price=_num(t.exit_price),
+                gross=_num(t.gross),
+                net=_num(t.net),
+                skipped=t.skipped,
+                message_sent_at=None if t.message_sent_at is None else _utc(t.message_sent_at),
+            )
+            for t in rows
+        ]
+        return PaperRuleOut(
+            id=r.id,
+            event_code=r.event_code,
+            event_name=r.event_name,
+            pair=r.pair,
+            rule=BacktestRule(
+                entry=r.rule.entry,
+                exit=r.rule.exit,
+                mode=r.rule.mode,
+                min_move=float(r.rule.min_move),
+            ),
+            description=describe(r),
+            created_at=r.created_at,
+            stopped_at=r.stopped_at,
+            summary=_summary_out(summarise_trades(trades_for(conn, r.id))),
+            trades=trades,
+        )
+
+    @app.get("/api/paper", response_model=list[PaperRuleOut])
+    def paper(conn: Conn) -> list[PaperRuleOut]:
+        """Saved paper trading rules, the ones being watched first, newest first, each with
+        its record and trades (spec section 23)."""
+        rules = sorted(list_rules(conn), key=lambda r: (r.stopped_at is not None, -r.id))
+        return [_rule_out(conn, r) for r in rules]
+
+    @app.post("/api/paper/rules", response_model=PaperSaved)
+    def paper_add(body: PaperRuleIn, request: Request, now: Now, response: Response) -> PaperSaved:
+        """Save a rule for paper trading. Only releases from now on count. Answers 201 for a
+        new rule, 200 with the existing one when the same rule is already watched."""
+        pair = _pair(body.pair)
+        try:
+            rule = Rule(body.entry, body.exit, body.mode, Decimal(str(body.min_move)))  # type: ignore[arg-type]
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+        try:
+            saved, created = add_rule(request.app.state.engine, body.event, pair, rule, now)
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+        response.status_code = 201 if created else 200
+        with Session(request.app.state.engine) as conn:
+            return PaperSaved(created=created, rule=_rule_out(conn, saved))
+
+    @app.post("/api/paper/rules/{rule_id}/stop", response_model=PaperRuleOut)
+    def paper_stop(rule_id: int, request: Request, now: Now) -> PaperRuleOut:
+        """Stop watching a rule. Its trades are kept."""
+        stopped = stop_rule(request.app.state.engine, rule_id, now)
+        if stopped is None:
+            raise HTTPException(404, f"No rule {rule_id}")
+        with Session(request.app.state.engine) as conn:
+            return _rule_out(conn, stopped)
+
+    @app.delete("/api/paper/rules/{rule_id}", status_code=204)
+    def paper_delete(rule_id: int, request: Request) -> Response:
+        """Delete a stopped rule and its trades. 409 if the rule is still running."""
+        try:
+            deleted = delete_rule(request.app.state.engine, rule_id)
+        except NotStopped as err:
+            raise HTTPException(409, str(err)) from None
+        if deleted is None:
+            raise HTTPException(404, f"No rule {rule_id}")
+        return Response(status_code=204)
 
     @app.get("/api/health", response_model=Health)
     def health(request: Request):
@@ -467,6 +550,27 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         return Health(database="ok", last_runs=runs)
 
     return app
+
+
+def _summary_out(s: Summary) -> BacktestSummary:
+    return BacktestSummary(
+        releases=s.releases,
+        trades=s.trades,
+        wins=s.wins,
+        **{
+            k: _num(getattr(s, k))
+            for k in (
+                "total_net",
+                "mean_net",
+                "median_net",
+                "mean_gross",
+                "mean_cost",
+                "best",
+                "worst",
+                "t_score",
+            )
+        },
+    )
 
 
 def _metric_values(m: ReactionMetric) -> dict[str, Decimal | None]:

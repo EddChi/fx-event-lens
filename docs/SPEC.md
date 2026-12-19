@@ -146,7 +146,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 ```
 
 ### Design principles
-- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load.
+- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving, stopping and deleting paper trading rules (section 23, decided 18 Dec 2026).
 - **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
 - **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file. Calendar and news fetches are not ranges, so each fetch gets its own file named by the UTC fetch time (for example `data/raw/forexfactory/thisweek/20261214T090000Z.json`). A Forex Factory block page is archived too, as `.txt`, so it counts as a fetch for the 5 minute guard.
 - **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA to Dukascopy) without touching analysis code.
@@ -181,7 +181,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
   - Only complete candles are used. A NULL metric is stored with `null_reason` saying why, for example `5 missing minutes from 13:50 UTC`. It's never filled in.
 - `fxlens compute reactions --event CODE` computes these for every release whose hour has finished and upserts one row per release and instrument. Releases with no stored candles are skipped and listed, not stored.
 
-### 6.3 REST API (FastAPI, read-only)
+### 6.3 REST API (FastAPI, reads only except paper trading rules)
 
 | Method | Path | Returns |
 |---|---|---|
@@ -189,6 +189,10 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
 | GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
 | GET | `/api/events/{code}/spread?limit=24&pair=GBP_USD` | Bid/ask spread around each past release (section 22) |
+| GET | `/api/paper` | Paper trading rules with their records and trades (section 23) |
+| POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
+| POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
+| DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
@@ -196,7 +200,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens serve` (http://127.0.0.1:8000).
 
 How the endpoints behave (decided 14 Dec 2026):
-- The API only reads the database. It never calls a vendor, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
+- The API reads the database and never calls a vendor. The paper trading endpoints (section 23) are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
 - `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded central bank dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
 - `/api/events/{code}/history` returns past releases newest first, with `metrics` set once `fxlens compute reactions` has run.
 - `/api/news?ccy=GBP` keeps headlines whose headline or summary mentions the currency, by keyword (`domain/news_filter.py`). Finnhub's own tags are too loose for this.
@@ -212,6 +216,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17), then the spread around the release (section 22). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
 5. **Backtest** (section 18). Address `/backtest`.
+6. **Paper trading** (section 23). Address `/paper`.
 
 ---
 
@@ -318,6 +323,7 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
 
 8. Headline sentiment model: FinBERT (`ProsusAI/finbert`), chosen on 16 Dec 2026 over the IMDb DistilBERT model, which was trained on film reviews and would misread finance wording such as "cut", "hike" or "fall". A DistilBERT fine-tuned on financial text can be compared later.
+9. Paper trading rules are saved with a button on the Backtest page, through the API, rather than by a command only (decided by Eddy on 18 Dec 2026). Saving, stopping and deleting rules are the API's only writes. It accepts a JSON body only, so another web page cannot save or stop a rule through a plain form post, and it listens on 127.0.0.1 only.
 
 ---
 
@@ -453,3 +459,16 @@ Started 18 Dec 2026 (Eddy's pick). The question is when it is sensible to get in
 - **Caution:** only minute closes are stored, so the spread inside a minute (often the first seconds after a release) can be much wider than any figure shown. Practice account spreads may differ from a live account or another broker. It describes cost, not direction.
 - **API:** `GET /api/events/{code}/spread?limit=24&pair=GBP_USD` reads only. It uses the latest `limit` releases whose T+60 has passed, newest first; 404 for an unknown event, and an empty result when the event's currency is not in the pair.
 - **Page:** a "Spread around the release" panel on Event History, following the page's Last 8, 16 or 24 choice and the pair switch: a sentence with the typical figures, a chart of the median and widest spread from T-10 to T+30 with the usual level dashed, and a table per release linking to Event Detail. The side switch (section 19) does not change it, because a spread is a size.
+
+## 23. v2: paper trading
+
+Started 18 Dec 2026 (Eddy's pick). A backtest (section 18) shows how a rule did on past releases, but with 8 to 24 releases a good result can be luck, and choosing the best settings from many tries makes that more likely. Paper trading tests a saved rule on new releases only: the honest check. No order is ever placed.
+
+- **A rule** is the backtest's rule for one event and one pair: follow or fade, entry and exit minutes, minimum move. Saved with the "Paper trade this rule" button on the Backtest page (it needs one event chosen) or `fxlens paper add --event US_CPI --mode fade --entry 1 --exit 60 --min-move 5 --pair GBP_USD`. Saving the same rule twice keeps the first. `fxlens paper list` shows every rule with its record; `fxlens paper stop <id>` stops one, keeping its trades (a stopped rule saved again starts a new record). `fxlens paper delete <id>` deletes a stopped rule and its trades for good; a running rule must be stopped first, so a record is never lost by one click (added 19 Dec 2026 at Eddy's request). Each rule's settings are fixed: to compare exits, save one rule per exit.
+- **Which releases count:** releases of the rule's event after the moment it was saved, found the same way as on This Week (the newest Forex Factory snapshot plus stored releases), one result per release time.
+- **When:** `fxlens alerts check` and `watch` run a paper trading pass after the alerts and summaries, so on the alerts machine each result is worked out about 2 minutes after the exit minute (the exit candle must be complete). Prices come straight from OANDA (M1 with bid and ask); without an OANDA token, from stored candles, which `fxlens update` fills. A release with no candles yet, or no complete exit candle, is left for the next pass.
+- **Result:** the same simulation as the backtest (`domain/backtest.py` simulate), so a long buys at the ask and sells at the bid. A release where the rule takes no trade (move too small, a price missing) is stored too, with the reason. Stored in `paper_trades` (rule, release time, side, move at entry, entry and exit prices, pips before and after costs, reason, recorded and sent times; migration b9a019dd92d5); rules in `paper_rules`.
+- **Telegram:** one message per release time, covering every rule with that release: what the rule did (move at entry, prices, result after and before the spread) and its record so far (trades, releases, wins, net and average pips). A result recorded more than 6 hours after its exit (the machine was off) is stored without a message, so old results do not arrive in a pile. A failed send records nothing, so the next pass retries.
+- **One machine:** each machine has its own database. Save rules on the machine that runs `fxlens alerts watch` (the Mac, section 13); rules saved on the PC are never checked there.
+- **Page** (`/paper`, in the header): each rule, watched ones first, with its settings, when it started, the record (as on the Backtest page, t-score included) and every release newest first. Links to the event's history and to the Backtest page with the same settings. "Stop" asks once before stopping; a stopped rule has "Delete" instead, which also asks once. Sides read from the chosen side (section 19), like the Backtest page.
+- **Caution:** with a few releases a month per event, a meaningful record takes months. The t-score (section 18) applies here too.
