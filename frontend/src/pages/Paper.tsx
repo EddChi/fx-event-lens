@@ -8,6 +8,7 @@ import ScrollTable from "../components/ScrollTable";
 import TradeSummary from "../components/TradeSummary";
 import { usePair, viewLabel } from "../pair";
 import { ukDateTime } from "../time";
+import { isFixed, ruleSentence } from "../rules";
 import { useApi } from "../useApi";
 import styles from "./Paper.module.css";
 
@@ -56,8 +57,7 @@ export default function Paper() {
 
 function ruleText(r: PaperRule): string {
   const { mode, entry, exit, min_move } = r.rule;
-  const size = min_move > 0 ? ` if at least ${min_move} pips` : "";
-  return `${mode === "follow" ? "Follow" : "Fade"} the move at T+${entry}${size}, exit at T+${exit}. ${r.pair.replace("_", "/")}.`;
+  return `${ruleSentence(mode, entry, exit, min_move, r.pair)} ${viewLabel(r.pair, false)}.`;
 }
 
 function backtestLink(r: PaperRule): string {
@@ -177,6 +177,7 @@ function ConfirmButton({ label, question, yes, act, onDone }: ConfirmProps) {
 function PaperTable({ rule, trades }: { rule: PaperRule; trades: PaperTrade[] }) {
   // A buy of GBP/USD is a sell of USD/GBP, so the side follows the way the pair is shown.
   const { flipped } = usePair();
+  const showMove = !isFixed(rule.rule.mode);
   return (
     <ScrollTable label={`Paper trades, ${rule.event_name}`}>
       <table>
@@ -184,9 +185,11 @@ function PaperTable({ rule, trades }: { rule: PaperRule; trades: PaperTrade[] })
           <tr>
             <th scope="col">Release (UK time)</th>
             <th scope="col">Side ({viewLabel(rule.pair, flipped)})</th>
-            <th scope="col" className="num">
-              Move at T+{rule.rule.entry}
-            </th>
+            {showMove && (
+              <th scope="col" className="num">
+                Move at T+{rule.rule.entry}
+              </th>
+            )}
             <th scope="col" className="num">
               Before costs
             </th>
@@ -202,9 +205,11 @@ function PaperTable({ rule, trades }: { rule: PaperRule; trades: PaperTrade[] })
               {t.side === null ? (
                 <>
                   <td className="muted">No trade</td>
-                  <td className="num">
-                    <PipValue value={t.signal} />
-                  </td>
+                  {showMove && (
+                    <td className="num">
+                      <PipValue value={t.signal} />
+                    </td>
+                  )}
                   <td colSpan={2} className="muted">
                     {t.skipped}
                   </td>
@@ -212,9 +217,11 @@ function PaperTable({ rule, trades }: { rule: PaperRule; trades: PaperTrade[] })
               ) : (
                 <>
                   <td>{(t.side === "long") !== flipped ? "Buy" : "Sell"}</td>
-                  <td className="num">
-                    <PipValue value={t.signal} />
-                  </td>
+                  {showMove && (
+                    <td className="num">
+                      <PipValue value={t.signal} />
+                    </td>
+                  )}
                   <td className="num">
                     <PipValue value={t.gross} kind="result" />
                   </td>

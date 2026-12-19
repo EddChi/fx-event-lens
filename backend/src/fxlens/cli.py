@@ -24,7 +24,7 @@ from fxlens.config import (
 )
 from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
-from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule
+from fxlens.domain.backtest import MAX_EXIT_MINUTES, MIN_ENTRY_MINUTES, Rule, minute_label
 from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
@@ -397,7 +397,12 @@ def backtest(
     ] = None,
     entry: Annotated[
         int,
-        typer.Option(min=1, max=MAX_EXIT_MINUTES - 1, help="Minutes after the release to enter."),
+        typer.Option(
+            min=MIN_ENTRY_MINUTES,
+            max=MAX_EXIT_MINUTES - 1,
+            help="Minutes after the release to enter. buy_usd and sell_usd can also enter "
+            "before it (negative, down to -20).",
+        ),
     ] = 1,
     exit_: Annotated[
         int,
@@ -407,7 +412,10 @@ def backtest(
     ] = 60,
     mode: Annotated[
         str,
-        typer.Option(help="follow: trade in the direction of the move at entry. fade: against it."),
+        typer.Option(
+            help="follow: trade in the direction of the move at entry. fade: against it. "
+            "buy_usd or sell_usd: always that way, whatever the move (min-move is not used)."
+        ),
     ] = "follow",
     min_move: Annotated[
         float,
@@ -433,10 +441,11 @@ def backtest(
         raise typer.Exit(2) from None
     s = result.summary
     which = ", ".join(event) if event else f"all {pair} events"
-    typer.echo(
-        f"{which}: {mode} the move at T+{entry} if at least {float(rule.min_move):g} pips, "
-        f"exit at T+{exit_}. Pips per trade, after the spread. UK time."
-    )
+    if rule.fixed:
+        how = f"{'buy' if mode == 'buy_usd' else 'sell'} USD at {minute_label(entry)}"
+    else:
+        how = f"{mode} the move at T+{entry} if at least {float(rule.min_move):g} pips"
+    typer.echo(f"{which}: {how}, exit at T+{exit_}. Pips per trade, after the spread. UK time.")
     typer.echo("  release           event        side    signal    gross      net")
     for et in result.trades:
         t = et.trade
@@ -692,7 +701,12 @@ def paper_add(
     event: Annotated[str, typer.Option(help="Event code, e.g. US_CPI.")],
     entry: Annotated[
         int,
-        typer.Option(min=1, max=MAX_EXIT_MINUTES - 1, help="Minutes after the release to enter."),
+        typer.Option(
+            min=MIN_ENTRY_MINUTES,
+            max=MAX_EXIT_MINUTES - 1,
+            help="Minutes after the release to enter. buy_usd and sell_usd can also enter "
+            "before it (negative, down to -20).",
+        ),
     ] = 1,
     exit_: Annotated[
         int,
@@ -702,7 +716,10 @@ def paper_add(
     ] = 60,
     mode: Annotated[
         str,
-        typer.Option(help="follow: trade in the direction of the move at entry. fade: against it."),
+        typer.Option(
+            help="follow: trade in the direction of the move at entry. fade: against it. "
+            "buy_usd or sell_usd: always that way, whatever the move (min-move is not used)."
+        ),
     ] = "follow",
     min_move: Annotated[
         float,

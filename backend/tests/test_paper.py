@@ -14,6 +14,7 @@ from fxlens.paper import (
     NotStopped,
     add_rule,
     delete_rule,
+    describe,
     due_releases,
     get_rule,
     list_rules,
@@ -138,7 +139,7 @@ def test_run_paper_records_and_sends_once(db):
         in text
     )
     assert "GBP/USD moved -6.0 pips by T+6." in text
-    assert "Sold at 1.29940 (bid) at T+6, bought back at 1.29410 (ask) at T+60." in text
+    assert "Sold GBP/USD at 1.29940 (bid) at T+6, bought back at 1.29410 (ask) at T+60." in text
     assert "Result +53.0 pips after the spread (+54.0 before)." in text
     assert "Record since 9 Dec: 1 trade from 1 release, 1 won, net +53.0 pips." in text
     with db.connect() as conn:
@@ -191,8 +192,20 @@ def test_two_rules_on_one_release_share_a_message(db):
     run_paper(db, sent.append, quotes, NOW)
     assert len(sent) == 1
     assert "+53.0 pips after the spread" in sent[0]
-    assert "Bought at 1.29950 (ask) at T+6, sold at 1.29400 (bid) at T+60." in sent[0]
+    assert "Bought GBP/USD at 1.29950 (ask) at T+6, sold at 1.29400 (bid) at T+60." in sent[0]
     assert "Result -55.0 pips after the spread (-54.0 before)." in sent[0]
+
+
+def test_buy_usd_rule_enters_before_the_release(db):
+    """The test candles are flat before T, so buying USD (selling GBP/USD) at T-1 gets the
+    bid 1.30000 and buys back at T+60 at the ask 1.29410: 59.0 after the spread."""
+    saved, _ = add_rule(db, "US_CPI", "GBP_USD", Rule(-1, 60, "buy_usd"), SAVED)
+    assert describe(saved) == "CPI (headline and core): buy USD at T-1, exit at T+60, GBP/USD"
+    sent: list[str] = []
+    run_paper(db, sent.append, quotes, NOW)
+    assert "Sold GBP/USD at 1.30000 (bid) at T-1, bought back at 1.29410 (ask) at T+60." in sent[0]
+    assert "moved" not in sent[0]
+    assert "Result +59.0 pips after the spread (+60.0 before)." in sent[0]
 
 
 def test_stopped_rule_gets_no_new_trades(db):

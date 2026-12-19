@@ -14,15 +14,26 @@ import ScrollTable from "../components/ScrollTable";
 import SegmentedControl from "../components/SegmentedControl";
 import TradeSummary from "../components/TradeSummary";
 import { usePair, viewLabel } from "../pair";
+import { isFixed, minuteLabel, ruleSentence } from "../rules";
 import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
 import styles from "./Backtest.module.css";
 
-const MODES = ["follow", "fade"] as const;
-const ENTRIES = ["1", "2", "5", "10"] as const;
+const MODES = ["follow", "fade", "buy_usd", "sell_usd"] as const;
+const MOVE_ENTRIES = ["1", "2", "5", "10"] as const;
+// Fixed-direction modes need no first move, so they can enter before the release.
+const FIXED_ENTRIES = ["-10", "-5", "-1", "0", "1", "5"] as const;
 const EXITS = ["15", "30", "60", "120"] as const;
 const MIN_MOVES = ["3", "5", "10"] as const;
 type Mode = (typeof MODES)[number];
+
+const MODE_LABEL: Record<Mode, string> = {
+  // Short, so the four fit on a phone; the sentence under the controls spells it out.
+  follow: "Follow",
+  fade: "Fade",
+  buy_usd: "Buy USD",
+  sell_usd: "Sell USD",
+};
 
 function pick<T extends string>(value: string | null, options: readonly T[], fallback: T): T {
   return options.includes(value as T) ? (value as T) : fallback;
@@ -34,7 +45,9 @@ export default function Backtest() {
   const { pair, flipped } = usePair();
   const [params, setParams] = useSearchParams();
   const mode = pick(params.get("mode"), MODES, "follow");
-  const entry = pick(params.get("entry"), ENTRIES, "1");
+  const fixed = isFixed(mode);
+  const entries = fixed ? FIXED_ENTRIES : MOVE_ENTRIES;
+  const entry = pick<string>(params.get("entry"), entries, fixed ? "-1" : "1");
   const exit = pick(params.get("exit"), EXITS, "60");
   const minMove = pick(params.get("min_move"), MIN_MOVES, "5");
   // An event only applies to the pair it was chosen for, so switching pair resets it.
@@ -88,20 +101,20 @@ export default function Backtest() {
           </div>
           <Control label="Trade">
             <SegmentedControl
-              label="Trade with or against the first move"
+              label="Which way to trade"
               options={MODES}
               value={mode}
               onChange={(v: Mode) => set("mode", v)}
-              format={(v) => (v === "follow" ? "Follow the move" : "Fade the move")}
+              format={(v) => MODE_LABEL[v]}
             />
           </Control>
-          <Control label="Enter after">
+          <Control label={fixed ? "Enter at (minutes from the release)" : "Enter after"}>
             <SegmentedControl
-              label="Minutes after the release to enter"
-              options={ENTRIES}
+              label="When to enter"
+              options={entries}
               value={entry}
               onChange={(v) => set("entry", v)}
-              format={(v) => `${v} min`}
+              format={(v) => (fixed ? minuteLabel(Number(v)) : `${v} min`)}
             />
           </Control>
           <Control label="Exit after">
@@ -113,21 +126,21 @@ export default function Backtest() {
               format={(v) => `${v} min`}
             />
           </Control>
-          <Control label="Only if the move is at least">
-            <SegmentedControl
-              label="Smallest move at entry to trade, in pips"
-              options={MIN_MOVES}
-              value={minMove}
-              onChange={(v) => set("min_move", v)}
-              format={(v) => `${v} pips`}
-            />
-          </Control>
+          {!fixed && (
+            <Control label="Only if the move is at least">
+              <SegmentedControl
+                label="Smallest move at entry to trade, in pips"
+                options={MIN_MOVES}
+                value={minMove}
+                onChange={(v) => set("min_move", v)}
+                format={(v) => `${v} pips`}
+              />
+            </Control>
+          )}
         </div>
         <p className={`muted small ${styles.rule}`}>
-          {mode === "follow" ? "Trade in the direction" : "Trade against the direction"} of the move{" "}
-          {entry} min after the release, if it is at least {minMove} pips, and close {exit} min
-          after the release. Buys pay the ask and sells get the bid, so every trade pays the spread
-          at entry and at exit.
+          {ruleSentence(mode, Number(entry), Number(exit), Number(minMove), pair)} Buys pay the ask
+          and sells get the bid, so every trade pays the spread at entry and at exit.
         </p>
         <WatchRule
           key={query.toString()}

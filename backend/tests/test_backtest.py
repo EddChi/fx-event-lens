@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from fxlens.backtest import run_backtest
 from fxlens.db.models import Candle, EventOccurrence
-from fxlens.domain.backtest import Quote, Rule, Trade, simulate, summarise
+from fxlens.domain.backtest import Quote, Rule, Trade, first_minute, simulate, summarise
 from fxlens.seed import run_seed
 
 T = datetime(2026, 12, 10, 13, 30, tzinfo=UTC)
@@ -60,11 +60,45 @@ def test_missing_prices_are_no_trade():
 
 @pytest.mark.parametrize(
     ("entry", "exit_", "mode"),
-    [(0, 60, "follow"), (60, 60, "follow"), (1, 121, "follow"), (1, 60, "up")],
+    [
+        (0, 60, "follow"),
+        (60, 60, "follow"),
+        (1, 121, "follow"),
+        (1, 60, "up"),
+        (-1, 60, "fade"),
+        (-21, 60, "buy_usd"),
+        (-5, 0, "buy_usd"),
+        (5, 5, "sell_usd"),
+    ],  # fmt: skip
 )
 def test_rule_limits(entry, exit_, mode):
     with pytest.raises(ValueError):
         Rule(entry, exit_, mode)
+
+
+def test_buy_usd_sells_the_pair_whatever_the_move():
+    """Buying USD is selling GBP/USD. At T-1 the price is the baseline (bid 1.29995); at
+    T+60 the ask is 1.29605: 39.0 pips after the spread, 40.0 before."""
+    rule = Rule(entry=-1, exit=60, mode="buy_usd", min_move=D(50))
+    assert rule.min_move == 0  # not used by fixed modes
+    t = simulate(quotes(), T, rule)
+    assert (t.side, t.signal, t.entry_price, t.exit_price) == (
+        "short", None, D("1.29995"), D("1.29605"),
+    )  # fmt: skip
+    assert (t.gross, t.net) == (D("40.0"), D("39.0"))
+
+
+def test_sell_usd_buys_the_pair():
+    t = simulate(quotes(), T, Rule(entry=0, exit=60, mode="sell_usd"))
+    assert (t.side, t.entry_price, t.exit_price) == ("long", D("1.30005"), D("1.29595"))
+    assert (t.gross, t.net) == (D("-40.0"), D("-41.0"))
+
+
+def test_fixed_mode_needs_a_price_at_entry():
+    t = simulate(quotes(), T, Rule(entry=-15, exit=60, mode="buy_usd"))
+    assert t.side is None and t.skipped == "no price at T-15"
+    assert first_minute(Rule(-15, 60, "buy_usd")) == -25
+    assert first_minute(Rule(1, 60)) == -10
 
 
 def test_summary():
@@ -123,6 +157,11 @@ def test_run_over_the_database(db):
     ]
     assert r.no_candles == 1
     assert (r.summary.trades, r.summary.wins) == (1, 1)
+
+
+def test_buy_usd_before_the_release_over_the_database(db):
+    r = run_backtest(db, Rule(-5, 60, "buy_usd"), "GBP_USD", ["US_CPI"], NOW)
+    assert [(t.trade.side, t.trade.net) for t in r.trades] == [("short", D("39.0"))]
 
 
 def test_default_events_follow_the_pair(db):

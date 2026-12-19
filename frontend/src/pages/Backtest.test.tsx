@@ -67,7 +67,7 @@ describe("Backtest", () => {
     const fetchMock = mockApi();
     renderPage();
     await screen.findByText("Sell");
-    fireEvent.click(screen.getByRole("button", { name: "Fade the move" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fade" }));
     fireEvent.change(screen.getByLabelText("Event"), { target: { value: "US_CPI" } });
     await waitFor(() =>
       expect(fetchMock.mock.calls.map(([p]) => String(p))).toContain(
@@ -119,5 +119,23 @@ describe("Backtest", () => {
     const button = screen.getByRole("button", { name: "Paper trade this rule" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Pick one event/)).toBeTruthy();
+  });
+
+  it("always buys USD, entering before the release if asked", async () => {
+    const fetchMock = mockApi();
+    renderPage("/backtest?pair=GBP_USD&mode=buy_usd");
+    await screen.findByText("Sell");
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "/api/backtest?pair=GBP_USD&mode=buy_usd&entry=-1&exit=60&min_move=5",
+    );
+    expect(screen.getByRole("button", { name: "T-1" })).toBeTruthy();
+    expect(screen.queryByText("Only if the move is at least")).toBeNull();
+    expect(screen.getByText(/Buy USD \(sell GBP\/USD\) 1 min before the release/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "T" }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([p]) => String(p))).toContain(
+        "/api/backtest?pair=GBP_USD&mode=buy_usd&entry=0&exit=60&min_move=5",
+      ),
+    );
   });
 });

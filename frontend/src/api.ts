@@ -184,7 +184,12 @@ export interface Backtest {
   pair: string;
   event: string | null;
   events: EventChoice[];
-  rule: { entry: number; exit: number; mode: "follow" | "fade"; min_move: number };
+  rule: {
+    entry: number; // minutes from the release; negative (before it) for buy_usd and sell_usd
+    exit: number;
+    mode: "follow" | "fade" | "buy_usd" | "sell_usd";
+    min_move: number; // 0 for buy_usd and sell_usd, which do not use it
+  };
   trades: BacktestTrade[]; // newest first
   summary: BacktestSummary;
   no_candles: number;

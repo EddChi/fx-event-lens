@@ -472,3 +472,13 @@ Started 18 Dec 2026 (Eddy's pick). A backtest (section 18) shows how a rule did 
 - **One machine:** each machine has its own database. Save rules on the machine that runs `fxlens alerts watch` (the Mac, section 13); rules saved on the PC are never checked there.
 - **Page** (`/paper`, in the header): each rule, watched ones first, with its settings, when it started, the record (as on the Backtest page, t-score included) and every release newest first. Links to the event's history and to the Backtest page with the same settings. "Stop" asks once before stopping; a stopped rule has "Delete" instead, which also asks once. Sides read from the chosen side (section 19), like the Backtest page.
 - **Caution:** with a few releases a month per event, a meaningful record takes months. The t-score (section 18) applies here too.
+
+## 24. v2: always buy or sell USD
+
+Started 19 Dec 2026 (Eddy's pick). Eddy's own habit is to convert GBP to USDC around a release and sell back after USD rises, which is a sell of GBP/USD whatever the first move does. Follow and fade (section 18) pick the direction from the first move, so they could not test it.
+
+- **Modes:** `buy_usd` always buys USD (sells GBP/USD or EUR/USD), `sell_usd` always sells it (buys the pair). Both pairs are quoted in USD, so buying USD is always a short of the pair. The minimum move is not used and is stored as 0.
+- **Entry before the release:** these modes can enter from 20 minutes before the release (`entry` -20) up to just before the exit. Entry 0 means the last price before the release (the close of the candle that ends at T). The stored price windows start 30 minutes before each release, so -20 leaves room. Follow and fade still need an entry of 1 or more, because they need the first move.
+- **Costs and prices:** unchanged: a short sells at the bid and buys back at the ask, using the candle closes as in section 18. Entering just before a release often pays a wide spread (section 22), and the backtest includes it.
+- **Where:** the Backtest page has four choices (Follow, Fade, Buy USD, Sell USD); for Buy USD and Sell USD the entry choices are T-10, T-5, T-1, T, T+1 and T+5 and the minimum move control is hidden. The sentence under the controls says the rule in full. `fxlens backtest --mode buy_usd --entry -5`, `GET /api/backtest?mode=buy_usd&entry=-5`, and paper trading (section 23) accept the same. Paper trading messages read "buy USD at T-1" and "Sold GBP/USD at ... (bid) at T-1", and the Paper trading page leaves out the move-at-entry column for these rules.
+- **Reading results on the USD side:** the trade result is profit or loss of the trade, so it keeps its sign on either side; only the Buy and Sell labels change (section 19).
