@@ -33,7 +33,9 @@ from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, ingest_range
 from fxlens.paper import (
+    NotStopped,
     add_rule,
+    delete_rule,
     describe,
     list_rules,
     oanda_quotes,
@@ -759,3 +761,18 @@ def paper_stop(rule_id: Annotated[int, typer.Argument(help="Rule number from `pa
         typer.echo(f"No rule {rule_id}.")
         raise typer.Exit(2)
     typer.echo(f"Stopped rule {rule_id}: {describe(stopped)}")
+
+
+@paper_app.command("delete")
+def paper_delete(rule_id: Annotated[int, typer.Argument(help="Rule number from `paper list`.")]):
+    """Delete a stopped rule and its trades for good. Stop it first."""
+    engine = make_engine(load_settings().database_url)
+    try:
+        deleted = delete_rule(engine, rule_id)
+    except NotStopped as err:
+        typer.echo(f"{err}: fxlens paper stop {rule_id}")
+        raise typer.Exit(2) from None
+    if deleted is None:
+        typer.echo(f"No rule {rule_id}.")
+        raise typer.Exit(2)
+    typer.echo(f"Deleted rule {rule_id} and its trades: {describe(deleted)}")

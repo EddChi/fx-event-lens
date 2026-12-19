@@ -81,11 +81,22 @@ describe("Paper trading", () => {
     await waitFor(() => expect(fetchMock.mock.calls.length).toBe(3)); // list reloaded
   });
 
-  it("shows a stopped rule without a stop button", async () => {
-    mockApi([{ ...rule, stopped_at: "2026-12-12T09:00:00Z" }]);
+  it("deletes a stopped rule after asking", async () => {
+    const fetchMock = mockApi([{ ...rule, stopped_at: "2026-12-12T09:00:00Z" }]);
     renderPage();
     expect(await screen.findByText("Stopped")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete this rule and its trades for good?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([p, init]) => p === "/api/paper/rules/1" && init?.method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(3)); // list reloaded
   });
 
   it("explains how to add a rule when there are none", async () => {

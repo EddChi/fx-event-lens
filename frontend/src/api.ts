@@ -1,5 +1,5 @@
 // Types and fetch helpers for the API (spec section 6.3). It only reads, except for
-// saving and stopping paper trading rules (spec section 23).
+// saving, stopping and deleting paper trading rules (spec section 23).
 
 export interface UpcomingEvent {
   release_at_utc: string;
@@ -113,13 +113,13 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   return (await resp.json()) as T;
 }
 
-/** POST a JSON body. The API answers 422 with a `detail` message for a bad request. */
-export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+/** Send a request that changes something. The API answers 4xx with a `detail` message. */
+async function send(method: "POST" | "DELETE", path: string, body?: unknown): Promise<Response> {
   let resp: Response;
   try {
     resp = await fetch(path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
+      method,
+      headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -135,7 +135,17 @@ export async function postJson<T>(path: string, body?: unknown): Promise<T> {
     }
     throw new ApiError(`The API answered ${resp.status}${detail}`);
   }
-  return (await resp.json()) as T;
+  return resp;
+}
+
+/** POST a JSON body (or none) and read the JSON answer. */
+export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  return (await (await send("POST", path, body)).json()) as T;
+}
+
+/** DELETE, expecting an empty answer. */
+export async function deletePath(path: string): Promise<void> {
+  await send("DELETE", path);
 }
 
 export interface EventChoice {

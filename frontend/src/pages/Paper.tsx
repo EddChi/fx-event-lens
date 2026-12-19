@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { postJson, type PaperRule, type PaperTrade } from "../api";
+import { deletePath, postJson, type PaperRule, type PaperTrade } from "../api";
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
 import PipValue from "../components/PipValue";
@@ -90,7 +90,23 @@ function RulePanel({ rule, onChange }: { rule: PaperRule; onChange: () => void }
       actions={
         <div className={styles.actions}>
           <Link to={backtestLink(rule)}>Backtest</Link>
-          {!rule.stopped_at && <StopButton id={rule.id} onStopped={onChange} />}
+          {rule.stopped_at ? (
+            <ConfirmButton
+              label="Delete"
+              question="Delete this rule and its trades for good?"
+              yes="Yes, delete"
+              act={() => deletePath(`/api/paper/rules/${rule.id}`)}
+              onDone={onChange}
+            />
+          ) : (
+            <ConfirmButton
+              label="Stop"
+              question="Stop for good? Past trades are kept."
+              yes="Yes, stop"
+              act={() => postJson(`/api/paper/rules/${rule.id}/stop`)}
+              onDone={onChange}
+            />
+          )}
         </div>
       }
     >
@@ -111,14 +127,23 @@ function RulePanel({ rule, onChange }: { rule: PaperRule; onChange: () => void }
   );
 }
 
-function StopButton({ id, onStopped }: { id: number; onStopped: () => void }) {
+interface ConfirmProps {
+  label: string;
+  question: string;
+  yes: string;
+  act: () => Promise<unknown>;
+  onDone: () => void;
+}
+
+/** A button that asks once before it acts. */
+function ConfirmButton({ label, question, yes, act, onDone }: ConfirmProps) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function stop() {
+  async function confirm() {
     try {
-      await postJson(`/api/paper/rules/${id}/stop`);
-      onStopped();
+      await act();
+      onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -127,18 +152,18 @@ function StopButton({ id, onStopped }: { id: number; onStopped: () => void }) {
   if (!asking) {
     return (
       <button type="button" className={styles.button} onClick={() => setAsking(true)}>
-        Stop
+        {label}
       </button>
     );
   }
   return (
     <span className={styles.confirm}>
-      <span className="small">Stop for good? Past trades are kept.</span>
-      <button type="button" className={styles.button} onClick={stop}>
-        Yes, stop
+      <span className="small">{question}</span>
+      <button type="button" className={styles.button} onClick={confirm}>
+        {yes}
       </button>
       <button type="button" className={styles.button} onClick={() => setAsking(false)}>
-        Keep
+        Cancel
       </button>
       {error && (
         <span role="alert" className="small">

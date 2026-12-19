@@ -1,5 +1,5 @@
 """REST API (spec section 6.3). It reads the database and never calls a vendor. The only
-writes are saving and stopping paper trading rules (spec section 23); every data change is
+writes are saving, stopping and deleting paper trading rules (spec section 23); every data change is
 a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
@@ -59,7 +59,16 @@ from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.transforms import published, surprise
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
-from fxlens.paper import SavedRule, add_rule, describe, list_rules, stop_rule, trades_for
+from fxlens.paper import (
+    NotStopped,
+    SavedRule,
+    add_rule,
+    delete_rule,
+    describe,
+    list_rules,
+    stop_rule,
+    trades_for,
+)
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
@@ -107,7 +116,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
     app = FastAPI(
         title="FX Event Lens",
         description="GBP/USD and EUR/USD price reactions around economic releases. Reads only, "
-        "except saving and stopping paper trading rules.",
+        "except saving, stopping and deleting paper trading rules.",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -511,6 +520,17 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             raise HTTPException(404, f"No rule {rule_id}")
         with Session(request.app.state.engine) as conn:
             return _rule_out(conn, stopped)
+
+    @app.delete("/api/paper/rules/{rule_id}", status_code=204)
+    def paper_delete(rule_id: int, request: Request) -> Response:
+        """Delete a stopped rule and its trades. 409 if the rule is still running."""
+        try:
+            deleted = delete_rule(request.app.state.engine, rule_id)
+        except NotStopped as err:
+            raise HTTPException(409, str(err)) from None
+        if deleted is None:
+            raise HTTPException(404, f"No rule {rule_id}")
+        return Response(status_code=204)
 
     @app.get("/api/health", response_model=Health)
     def health(request: Request):

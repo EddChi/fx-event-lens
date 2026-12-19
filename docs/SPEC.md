@@ -146,7 +146,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 ```
 
 ### Design principles
-- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving and stopping paper trading rules (section 23, decided 18 Dec 2026).
+- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving, stopping and deleting paper trading rules (section 23, decided 18 Dec 2026).
 - **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
 - **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file. Calendar and news fetches are not ranges, so each fetch gets its own file named by the UTC fetch time (for example `data/raw/forexfactory/thisweek/20261214T090000Z.json`). A Forex Factory block page is archived too, as `.txt`, so it counts as a fetch for the 5 minute guard.
 - **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA to Dukascopy) without touching analysis code.
@@ -192,6 +192,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/paper` | Paper trading rules with their records and trades (section 23) |
 | POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
 | POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
+| DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
@@ -322,7 +323,7 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
 
 8. Headline sentiment model: FinBERT (`ProsusAI/finbert`), chosen on 16 Dec 2026 over the IMDb DistilBERT model, which was trained on film reviews and would misread finance wording such as "cut", "hike" or "fall". A DistilBERT fine-tuned on financial text can be compared later.
-9. Paper trading rules are saved with a button on the Backtest page, through the API, rather than by a command only (decided by Eddy on 18 Dec 2026). This is the API's only write. It accepts a JSON body only, so another web page cannot save or stop a rule through a plain form post, and it listens on 127.0.0.1 only.
+9. Paper trading rules are saved with a button on the Backtest page, through the API, rather than by a command only (decided by Eddy on 18 Dec 2026). Saving, stopping and deleting rules are the API's only writes. It accepts a JSON body only, so another web page cannot save or stop a rule through a plain form post, and it listens on 127.0.0.1 only.
 
 ---
 
@@ -463,11 +464,11 @@ Started 18 Dec 2026 (Eddy's pick). The question is when it is sensible to get in
 
 Started 18 Dec 2026 (Eddy's pick). A backtest (section 18) shows how a rule did on past releases, but with 8 to 24 releases a good result can be luck, and choosing the best settings from many tries makes that more likely. Paper trading tests a saved rule on new releases only: the honest check. No order is ever placed.
 
-- **A rule** is the backtest's rule for one event and one pair: follow or fade, entry and exit minutes, minimum move. Saved with the "Paper trade this rule" button on the Backtest page (it needs one event chosen) or `fxlens paper add --event US_CPI --mode fade --entry 1 --exit 60 --min-move 5 --pair GBP_USD`. Saving the same rule twice keeps the first. `fxlens paper list` shows every rule with its record; `fxlens paper stop <id>` stops one, keeping its trades (a stopped rule saved again starts a new record). Each rule's settings are fixed: to compare exits, save one rule per exit.
+- **A rule** is the backtest's rule for one event and one pair: follow or fade, entry and exit minutes, minimum move. Saved with the "Paper trade this rule" button on the Backtest page (it needs one event chosen) or `fxlens paper add --event US_CPI --mode fade --entry 1 --exit 60 --min-move 5 --pair GBP_USD`. Saving the same rule twice keeps the first. `fxlens paper list` shows every rule with its record; `fxlens paper stop <id>` stops one, keeping its trades (a stopped rule saved again starts a new record). `fxlens paper delete <id>` deletes a stopped rule and its trades for good; a running rule must be stopped first, so a record is never lost by one click (added 19 Dec 2026 at Eddy's request). Each rule's settings are fixed: to compare exits, save one rule per exit.
 - **Which releases count:** releases of the rule's event after the moment it was saved, found the same way as on This Week (the newest Forex Factory snapshot plus stored releases), one result per release time.
 - **When:** `fxlens alerts check` and `watch` run a paper trading pass after the alerts and summaries, so on the alerts machine each result is worked out about 2 minutes after the exit minute (the exit candle must be complete). Prices come straight from OANDA (M1 with bid and ask); without an OANDA token, from stored candles, which `fxlens update` fills. A release with no candles yet, or no complete exit candle, is left for the next pass.
 - **Result:** the same simulation as the backtest (`domain/backtest.py` simulate), so a long buys at the ask and sells at the bid. A release where the rule takes no trade (move too small, a price missing) is stored too, with the reason. Stored in `paper_trades` (rule, release time, side, move at entry, entry and exit prices, pips before and after costs, reason, recorded and sent times; migration b9a019dd92d5); rules in `paper_rules`.
 - **Telegram:** one message per release time, covering every rule with that release: what the rule did (move at entry, prices, result after and before the spread) and its record so far (trades, releases, wins, net and average pips). A result recorded more than 6 hours after its exit (the machine was off) is stored without a message, so old results do not arrive in a pile. A failed send records nothing, so the next pass retries.
 - **One machine:** each machine has its own database. Save rules on the machine that runs `fxlens alerts watch` (the Mac, section 13); rules saved on the PC are never checked there.
-- **Page** (`/paper`, in the header): each rule, watched ones first, with its settings, when it started, the record (as on the Backtest page, t-score included) and every release newest first. Links to the event's history and to the Backtest page with the same settings. "Stop" asks once before stopping. Sides read from the chosen side (section 19), like the Backtest page.
+- **Page** (`/paper`, in the header): each rule, watched ones first, with its settings, when it started, the record (as on the Backtest page, t-score included) and every release newest first. Links to the event's history and to the Backtest page with the same settings. "Stop" asks once before stopping; a stopped rule has "Delete" instead, which also asks once. Sides read from the chosen side (section 19), like the Backtest page.
 - **Caution:** with a few releases a month per event, a meaningful record takes months. The t-score (section 18) applies here too.

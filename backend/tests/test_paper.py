@@ -11,7 +11,9 @@ from fxlens.db.models import CalendarSnapshot, EventOccurrence, PaperTrade
 from fxlens.domain.backtest import Quote, Rule
 from fxlens.paper import (
     LATE,
+    NotStopped,
     add_rule,
+    delete_rule,
     due_releases,
     get_rule,
     list_rules,
@@ -79,6 +81,20 @@ def test_stopped_rule_can_be_saved_again(db):
     second, created = add_rule(db, "US_CPI", "GBP_USD", FOLLOW_6_60, SAVED + timedelta(hours=2))
     assert created and second.id != first.id
     assert stop_rule(db, 999, NOW) is None
+
+
+def test_delete_needs_a_stopped_rule_and_removes_its_trades(db):
+    saved, _ = add_rule(db, "US_CPI", "GBP_USD", FOLLOW_6_60, SAVED)
+    run_paper(db, lambda text: None, quotes, NOW)
+    with pytest.raises(NotStopped):
+        delete_rule(db, saved.id)
+    stop_rule(db, saved.id, NOW)
+    deleted = delete_rule(db, saved.id)
+    assert deleted is not None and deleted.id == saved.id
+    with db.connect() as conn:
+        assert get_rule(conn, saved.id) is None
+        assert conn.execute(select(*PaperTrade.__table__.c)).first() is None
+    assert delete_rule(db, saved.id) is None
 
 
 def test_due_releases_only_after_saving_and_after_the_exit(db):
@@ -269,4 +285,7 @@ def test_cli_add_list_stop(monkeypatch, tmp_path, seeds_dir):
     assert out.exit_code == 0 and "Stopped rule 1" in out.output
     assert "stopped" in runner.invoke(app, ["paper", "list"]).output
     assert runner.invoke(app, ["paper", "stop", "9"]).exit_code == 2
+    out = runner.invoke(app, ["paper", "delete", "1"])
+    assert out.exit_code == 0 and "Deleted rule 1" in out.output
+    assert "No rules yet" in runner.invoke(app, ["paper", "list"]).output
     eng.dispose()

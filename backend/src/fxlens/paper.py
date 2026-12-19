@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Engine, and_, insert, select, update
+from sqlalchemy import Engine, and_, delete, insert, select, update
 from sqlalchemy.engine import Connection
 
 from fxlens.backtest import load_quotes
@@ -146,6 +146,25 @@ def stop_rule(engine: Engine, rule_id: int, now: datetime) -> SavedRule | None:
             .values(stopped_at=now)
         )
         return get_rule(conn, rule_id)
+
+
+class NotStopped(Exception):
+    """A rule must be stopped before it can be deleted."""
+
+
+def delete_rule(engine: Engine, rule_id: int) -> SavedRule | None:
+    """Delete a stopped rule and its trades for good. None if there is no such rule.
+    Raises NotStopped for a rule that is still running, so a record is never lost by one
+    click."""
+    with engine.begin() as conn:
+        rule = get_rule(conn, rule_id)
+        if rule is None:
+            return None
+        if rule.stopped_at is None:
+            raise NotStopped(f"Rule {rule_id} is still running: stop it first")
+        conn.execute(delete(PaperTrade).where(PaperTrade.rule_id == rule_id))
+        conn.execute(delete(PaperRule).where(PaperRule.id == rule_id))
+        return rule
 
 
 def describe(r: SavedRule) -> str:

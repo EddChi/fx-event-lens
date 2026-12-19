@@ -215,6 +215,7 @@ def test_openapi_docs(client):
         "/api/backtest",
         "/api/paper",
         "/api/paper/rules",
+        "/api/paper/rules/{rule_id}",
         "/api/paper/rules/{rule_id}/stop",
         "/api/health",
     }
@@ -318,6 +319,13 @@ def test_paper_rules(client, engine):
     stopped = client.post(f"/api/paper/rules/{rule['id']}/stop")
     assert stopped.status_code == 200 and stopped.json()["stopped_at"] == "2026-12-14T12:00:00Z"
     assert client.post("/api/paper/rules/999/stop").status_code == 404
+
+    assert client.delete(f"/api/paper/rules/{rule['id']}").status_code == 204
+    assert client.get("/api/paper").json() == []
+    assert client.delete(f"/api/paper/rules/{rule['id']}").status_code == 404
+    running = client.post("/api/paper/rules", json=body).json()["rule"]
+    r = client.delete(f"/api/paper/rules/{running['id']}")
+    assert r.status_code == 409 and "stop it first" in r.text
 
 
 def test_paper_rules_rejects_bad_input(client):
