@@ -131,6 +131,6 @@ def test_update_runs_sentiment_when_installed(engine, seeds_dir, tmp_path):
         engine, tmp_path, NOW, fetch_calendar=None, finnhub=None, fred=None, oanda=None,
         sentiment=FakeScorer,
     )  # fmt: skip
-    step = results[-1]
-    assert (step.step, step.ok) == ("sentiment", True)
+    step = next(r for r in results if r.step == "sentiment")
+    assert step.ok
     assert step.message == "1 headlines scored (0 positive, 1 negative, 0 neutral)"

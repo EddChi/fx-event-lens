@@ -14,6 +14,7 @@ from fxlens.alerts import check, refresh_calendar_if_stale
 from fxlens.backtest import run_backtest
 from fxlens.compute_reactions import compute_reactions
 from fxlens.config import (
+    find_repo_root,
     find_seeds_dir,
     load_finnhub_api_key,
     load_fred_api_key,
@@ -37,6 +38,8 @@ from fxlens.paper import (
     add_rule,
     delete_rule,
     describe,
+    export_rules,
+    import_rules,
     list_rules,
     oanda_quotes,
     run_paper,
@@ -644,7 +647,7 @@ def alerts_check(
     for text in summaries:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
     try:
-        paper = run_paper(engine, send, _paper_quotes(engine), now)
+        paper = run_paper(engine, send, _paper_quotes(engine), now, dry_run=dry_run)
     except TelegramError as err:
         typer.echo(f"Telegram error: {err}")
         raise typer.Exit(1) from None
@@ -793,3 +796,57 @@ def paper_delete(rule_id: Annotated[int, typer.Argument(help="Rule number from `
         typer.echo(f"No rule {rule_id}.")
         raise typer.Exit(2)
     typer.echo(f"Deleted rule {rule_id} and its trades: {describe(deleted)}")
+
+
+def _rules_file() -> Path:
+    return find_repo_root() / "data" / "paper-rules.json"
+
+
+@paper_app.command("export")
+def paper_export(
+    path: Annotated[
+        Path | None, typer.Argument(help="Where to write. Default: data/paper-rules.json.")
+    ] = None,
+) -> None:
+    """Write every saved rule to a file, to copy to your other computer and import there."""
+    import json
+
+    engine = make_engine(load_settings().database_url)
+    with engine.connect() as conn:
+        data = export_rules(conn, datetime.now(UTC))
+    target = path or _rules_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"{len(data['rules'])} rules written to {target}")
+    typer.echo("Copy the file to the other computer and run `fxlens paper import` there.")
+
+
+@paper_app.command("import")
+def paper_import(
+    path: Annotated[
+        Path | None,
+        typer.Argument(help="File from `paper export`. Default: data/paper-rules.json."),
+    ] = None,
+) -> None:
+    """Add the rules from another computer's export, keeping their start times, so both
+    record the same trades. Rules already here are left alone (a rule stopped there is
+    stopped here too). Nothing is deleted."""
+    import json
+
+    source = path or _rules_file()
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        typer.echo(f"Cannot read {source}: {err}")
+        raise typer.Exit(2) from None
+    engine = make_engine(load_settings().database_url)
+    try:
+        r = import_rules(engine, data)
+    except ValueError as err:
+        typer.echo(str(err))
+        raise typer.Exit(2) from None
+    typer.echo(f"{r.added} added, {r.stopped} stopped, {r.unchanged} already here")
+    for problem in r.problems:
+        typer.echo(f"  left out: {problem}")
+    if r.added:
+        typer.echo("Their trades are filled in by `fxlens update` (no Telegram messages).")

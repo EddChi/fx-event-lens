@@ -1,5 +1,6 @@
 """Paper trading: saving rules, finding due releases, recording and announcing results."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
@@ -16,7 +17,9 @@ from fxlens.paper import (
     delete_rule,
     describe,
     due_releases,
+    export_rules,
     get_rule,
+    import_rules,
     list_rules,
     oanda_quotes,
     run_paper,
@@ -45,6 +48,27 @@ def quotes(pair: str, start: datetime, end: datetime) -> list[Quote]:
         out.append(Quote(t, mid, mid, mid + PIP))
         t += timedelta(minutes=1)
     return out
+
+
+@pytest.fixture
+def engine_factory(tmp_path, seeds_dir):
+    """A second, separate database (another machine). SQLite, as only the copy matters."""
+    from sqlalchemy import create_engine
+
+    from fxlens.db.models import Base
+
+    made = []
+
+    def make():
+        eng = create_engine(f"sqlite:///{tmp_path / f'other{len(made)}.db'}")
+        Base.metadata.create_all(eng)
+        run_seed(eng, seeds_dir)
+        made.append(eng)
+        return eng
+
+    yield make
+    for eng in made:
+        eng.dispose()
 
 
 @pytest.fixture
@@ -163,7 +187,7 @@ def test_run_paper_no_trade_is_recorded_too(db):
 
 def test_dry_run_records_nothing(db):
     add_rule(db, "US_CPI", "GBP_USD", FOLLOW_6_60, SAVED)
-    assert len(run_paper(db, None, quotes, NOW)) == 1
+    assert len(run_paper(db, lambda text: None, quotes, NOW, dry_run=True)) == 1
     with db.connect() as conn:
         assert conn.execute(select(*PaperTrade.__table__.c)).first() is None
 
@@ -206,6 +230,72 @@ def test_buy_usd_rule_enters_before_the_release(db):
     assert "Sold GBP/USD at 1.30000 (bid) at T-1, bought back at 1.29410 (ask) at T+60." in sent[0]
     assert "moved" not in sent[0]
     assert "Result +59.0 pips after the spread (+60.0 before)." in sent[0]
+
+
+def test_quiet_pass_records_old_results_without_sending(db):
+    add_rule(db, "US_CPI", "GBP_USD", FOLLOW_6_60, SAVED)
+    assert run_paper(db, None, quotes, NOW, min_age=LATE) == []  # too new: the alerts job's
+    later = T + timedelta(minutes=60) + LATE
+    assert len(run_paper(db, None, quotes, later, min_age=LATE)) == 1
+    with db.connect() as conn:
+        row = conn.execute(select(*PaperTrade.__table__.c)).one()
+    assert row.net == D("53.0") and row.message_sent_at is None
+
+
+def test_export_then_import_gives_the_same_rules(db, engine_factory):
+    first, _ = add_rule(db, "US_CPI", "GBP_USD", FOLLOW_6_60, SAVED)
+    second, _ = add_rule(db, "US_CPI", "EUR_USD", Rule(-1, 60, "buy_usd"), SAVED)
+    stop_rule(db, second.id, NOW)
+    with db.connect() as conn:
+        data = export_rules(conn, NOW)
+    assert data["rules"][0]["created_at"] == "2026-12-09T13:30:00Z"
+    assert data["rules"][1]["stopped_at"] == "2026-12-10T14:32:00Z"
+    data = json.loads(json.dumps(data))  # through a file and back
+
+    other = engine_factory()
+    r = import_rules(other, data)
+    assert (r.added, r.stopped, r.unchanged, r.problems) == (2, 0, 0, [])
+    with other.connect() as conn:
+        rules = list_rules(conn)
+    assert [(x.event_code, x.pair, x.rule.mode, x.created_at, x.stopped_at) for x in rules] == [
+        ("US_CPI", "GBP_USD", "follow", SAVED, None),
+        ("US_CPI", "EUR_USD", "buy_usd", SAVED, NOW),
+    ]
+    again = import_rules(other, data)
+    assert (again.added, again.unchanged) == (0, 2)
+
+    # Stopped on the first machine later: the import stops it here too.
+    stop_rule(db, first.id, NOW + timedelta(days=1))
+    with db.connect() as conn:
+        data = json.loads(json.dumps(export_rules(conn, NOW)))
+    assert import_rules(other, data).stopped == 1
+
+    # Both machines then record the same trade for the same release.
+    run_paper(db, None, quotes, NOW + LATE * 2, min_age=LATE)
+    run_paper(other, None, quotes, NOW + LATE * 2, min_age=LATE)
+    query = select(PaperTrade.release_at_utc, PaperTrade.side, PaperTrade.net)
+    with db.connect() as a, other.connect() as b:
+        assert a.execute(query).all() == b.execute(query).all()
+
+
+def test_import_reports_bad_rules(db):
+    data = {"version": 1, "rules": [
+        {"event": "NOPE", "pair": "GBP_USD", "mode": "follow", "entry": 1, "exit": 60,
+         "min_move": 5, "created_at": "2026-12-09T13:30:00Z", "stopped_at": None},
+        {"event": "UK_CPI", "pair": "EUR_USD", "mode": "follow", "entry": 1, "exit": 60,
+         "min_move": 5, "created_at": "2026-12-09T13:30:00Z", "stopped_at": None},
+        {"event": "US_CPI", "pair": "GBP_USD", "mode": "fade", "entry": -1, "exit": 60,
+         "min_move": 5, "created_at": "2026-12-09T13:30:00Z", "stopped_at": None},
+        {"event": "US_CPI", "pair": "GBP_USD", "mode": "fade", "entry": 1, "exit": 60,
+         "min_move": 5, "created_at": "2026-12-09T13:30:00"},
+    ]}  # fmt: skip
+    r = import_rules(db, data)
+    assert r.added == 0 and len(r.problems) == 4
+    assert "unknown event NOPE" in r.problems[0]
+    assert "does not move EUR_USD" in r.problems[1]
+    assert "time without a zone" in r.problems[3]
+    with pytest.raises(ValueError, match="Not a paper rules file"):
+        import_rules(db, {"rules": []})
 
 
 def test_stopped_rule_gets_no_new_trades(db):
@@ -298,6 +388,14 @@ def test_cli_add_list_stop(monkeypatch, tmp_path, seeds_dir):
     assert out.exit_code == 0 and "Stopped rule 1" in out.output
     assert "stopped" in runner.invoke(app, ["paper", "list"]).output
     assert runner.invoke(app, ["paper", "stop", "9"]).exit_code == 2
+    rules_file = tmp_path / "rules.json"
+    out = runner.invoke(app, ["paper", "export", str(rules_file)])
+    assert out.exit_code == 0 and "1 rules written" in out.output
+    out = runner.invoke(app, ["paper", "import", str(rules_file)])
+    assert out.exit_code == 0 and "0 added, 0 stopped, 1 already here" in out.output
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}")
+    assert runner.invoke(app, ["paper", "import", str(bad)]).exit_code == 2
     out = runner.invoke(app, ["paper", "delete", "1"])
     assert out.exit_code == 0 and "Deleted rule 1" in out.output
     assert "No rules yet" in runner.invoke(app, ["paper", "list"]).output

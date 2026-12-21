@@ -96,6 +96,7 @@ fxlens backtest --event US_CPI --entry 1 --exit 60 --mode follow   # test a simp
 fxlens paper add --event US_CPI --mode fade   # paper trade a rule on new releases (also a button on the Backtest page)
 fxlens backtest --event US_CPI --mode buy_usd --entry -1   # always buy USD 1 min before each release
 fxlens paper list                             # saved rules and their records (paper stop / paper delete <id>)
+fxlens paper export                           # copy rules to data/paper-rules.json; `fxlens paper import` on the other computer
 fxlens --help                                 # everything else
 ```
 

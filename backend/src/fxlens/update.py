@@ -8,6 +8,9 @@
    in fxlens/pairs.py and the events in its currencies
 5. reactions: recompute metrics for every event with releases, for each pair
 6. sentiment: label new headlines with FinBERT, only if the optional install is there
+7. paper: record paper trading results (spec section 23) from stored candles, without
+   Telegram, for releases whose exit is more than 6 hours ago. The alerts job announces
+   newer ones; this fills in results on a machine that does not run it (section 25)
 
 A step that fails (no key, vendor down, rate limited) is reported and the next step
 still runs. Each step that works is logged in ingest_runs under its own command name,
@@ -35,6 +38,7 @@ from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, store_chunks
 from fxlens.pairs import PAIRS
+from fxlens.paper import LATE, run_paper, stored_quotes
 from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
 from fxlens.sources.finnhub import FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked
@@ -265,6 +269,13 @@ def run_update(
         add("sentiment", True, "skipped: optional install not present")
     except Exception as err:  # the model can fail in many ways; report it, keep the rest
         failed("sentiment", f"{type(err).__name__}: {err}")
+
+    # 7. paper trading results, quietly (the alerts job sends the messages)
+    try:
+        recorded = run_paper(engine, None, stored_quotes(engine), now, min_age=LATE)
+        done("paper", "paper trading", f"{len(recorded)} release(s) recorded")
+    except Exception as err:  # never let one rule stop the update
+        failed("paper", f"{type(err).__name__}: {err}")
 
     summary = "; ".join(f"{r.step} {'ok' if r.ok else 'FAILED'}" for r in results)
     record_run(engine, "update", summary, finished_at=now)
