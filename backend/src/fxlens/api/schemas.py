@@ -107,7 +107,7 @@ class EventChoice(BaseModel):
 class BacktestRule(BaseModel):
     entry: int
     exit: int
-    mode: str  # follow or fade
+    mode: str  # follow, fade, buy_usd or sell_usd
     min_move: float
 
 
@@ -194,9 +194,9 @@ class EventSpread(BaseModel):
 class PaperRuleIn(BaseModel):
     event: str
     pair: str = "GBP_USD"
-    mode: str = Field("follow", pattern="^(follow|fade)$")
-    entry: int = Field(1, ge=1)
-    exit: int = Field(60, ge=2)
+    mode: str = Field("follow", pattern="^(follow|fade|buy_usd|sell_usd)$")
+    entry: int = Field(1, ge=-20)  # negative: before the release, buy_usd and sell_usd only
+    exit: int = Field(60, ge=1)
     min_move: float = Field(5.0, ge=0, le=500)
 
 

@@ -328,6 +328,19 @@ def test_paper_rules(client, engine):
     assert r.status_code == 409 and "stop it first" in r.text
 
 
+def test_backtest_buy_usd_before_the_release(client):
+    # Flat at 1.30000 before T, so buying USD at T-5 sells GBP/USD at the bid 1.30000.
+    r = client.get("/api/backtest?event=US_CPI&entry=-5&exit=60&mode=buy_usd&min_move=10")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["rule"] == {"entry": -5, "exit": 60, "mode": "buy_usd", "min_move": 0.0}
+    trade = body["trades"][0]
+    assert trade["side"] == "short" and trade["signal"] is None
+    assert trade["entry_price"] == 1.3
+    assert client.get("/api/backtest?entry=-5&mode=follow").status_code == 422
+    assert client.get("/api/backtest?entry=-21&mode=buy_usd").status_code == 422
+
+
 def test_paper_rules_rejects_bad_input(client):
     def post(**changes):
         body = {"event": "US_CPI", "pair": "GBP_USD", "mode": "follow", "entry": 1, "exit": 60}
@@ -339,6 +352,9 @@ def test_paper_rules_rejects_bad_input(client):
     assert post(mode="both").status_code == 422
     assert post(entry=60, exit=30).status_code == 422
     assert post(exit=500).status_code == 422
+    assert post(entry=-1, mode="fade").status_code == 422
+    ok = post(entry=-1, mode="buy_usd", min_move=7)
+    assert ok.status_code == 201 and ok.json()["rule"]["rule"]["min_move"] == 0.0
     # A web page can send a form or text/plain post without the browser asking first, so
     # only a JSON body is accepted.
     raw = json.dumps({"event": "US_CPI"})

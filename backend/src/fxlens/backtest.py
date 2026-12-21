@@ -8,11 +8,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import Engine, and_, select
 
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence
-from fxlens.domain.backtest import Quote, Rule, Summary, Trade, simulate, summarise
+from fxlens.domain.backtest import Quote, Rule, Summary, Trade, first_minute, simulate, summarise
 from fxlens.pairs import PAIRS
 
 GRANULARITY = "M1"
-LOOKBACK = timedelta(minutes=10)
 
 
 @dataclass(frozen=True)
@@ -86,7 +85,8 @@ def run_backtest(
             if t0 in seen:
                 continue  # two events at the same time are one price move, one trade
             seen.add(t0)
-            quotes = load_quotes(conn, pair, t0 - LOOKBACK, t0 + timedelta(minutes=rule.exit))
+            start = t0 + timedelta(minutes=first_minute(rule))
+            quotes = load_quotes(conn, pair, start, t0 + timedelta(minutes=rule.exit))
             if not quotes:
                 no_candles += 1
                 continue

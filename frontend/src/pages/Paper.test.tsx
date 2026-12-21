@@ -57,8 +57,11 @@ describe("Paper trading", () => {
     renderPage();
     expect(await screen.findByRole("link", { name: "CPI (headline and core)" })).toBeTruthy();
     expect(
-      screen.getByText(/Fade the move at T\+1 if at least 5 pips, exit at T\+60/),
+      screen.getByText(
+        /Trade against the direction of the move 1 min after the release, if it is at least 5 pips, and close 60 min/,
+      ),
     ).toBeTruthy();
+    expect(screen.getByText("Move at T+1")).toBeTruthy();
     expect(screen.getByText("Sell")).toBeTruthy();
     expect(screen.getByText("No trade")).toBeTruthy();
     expect(screen.getByText("move under 5 pips at entry")).toBeTruthy();
@@ -103,5 +106,16 @@ describe("Paper trading", () => {
     mockApi([]);
     renderPage();
     expect(await screen.findByText("No rules yet")).toBeTruthy();
+  });
+
+  it("leaves out the move column for an always-buy-USD rule", async () => {
+    mockApi([{ ...rule, rule: { entry: -1, exit: 60, mode: "buy_usd", min_move: 0 } }]);
+    renderPage();
+    expect(
+      await screen.findByText(
+        /Buy USD \(sell GBP\/USD\) 1 min before the release, whatever happens/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Move at/)).toBeNull();
   });
 });

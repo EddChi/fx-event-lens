@@ -54,7 +54,7 @@ from fxlens.db.models import (
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
-from fxlens.domain.backtest import MAX_EXIT_MINUTES, Rule, Summary
+from fxlens.domain.backtest import MAX_EXIT_MINUTES, MIN_ENTRY_MINUTES, Rule, Summary
 from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.transforms import published, surprise
@@ -398,9 +398,9 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         conn: Conn,
         now: Now,
         event: Annotated[str | None, Query(description="Event code. Empty: all events.")] = None,
-        entry: Annotated[int, Query(ge=1, le=MAX_EXIT_MINUTES - 1)] = 1,
-        exit: Annotated[int, Query(ge=2, le=MAX_EXIT_MINUTES)] = 60,  # noqa: A002
-        mode: Annotated[str, Query(pattern="^(follow|fade)$")] = "follow",
+        entry: Annotated[int, Query(ge=MIN_ENTRY_MINUTES, le=MAX_EXIT_MINUTES - 1)] = 1,
+        exit: Annotated[int, Query(ge=1, le=MAX_EXIT_MINUTES)] = 60,  # noqa: A002
+        mode: Annotated[str, Query(pattern="^(follow|fade|buy_usd|sell_usd)$")] = "follow",
         min_move: Annotated[float, Query(ge=0, le=500)] = 5.0,
         pair: PairQuery = DEFAULT_PAIR,
     ) -> Backtest:
@@ -431,7 +431,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             pair=pair,
             event=code,
             events=choices,
-            rule=BacktestRule(entry=entry, exit=exit, mode=mode, min_move=min_move),
+            rule=BacktestRule(entry=entry, exit=exit, mode=mode, min_move=float(rule.min_move)),
             trades=[
                 BacktestTrade(
                     event_code=t.event_code,

@@ -28,7 +28,16 @@ from sqlalchemy.engine import Connection
 
 from fxlens.backtest import load_quotes
 from fxlens.db.models import EventDefinition, PaperRule, PaperTrade
-from fxlens.domain.backtest import Quote, Rule, Summary, Trade, simulate, summarise
+from fxlens.domain.backtest import (
+    Quote,
+    Rule,
+    Summary,
+    Trade,
+    first_minute,
+    minute_label,
+    simulate,
+    summarise,
+)
 from fxlens.pairs import PAIRS
 from fxlens.sources.oanda import CandleRequest, OandaClient, parse_candles
 from fxlens.upcoming import upcoming_events
@@ -36,7 +45,6 @@ from fxlens.upcoming import upcoming_events
 UK = ZoneInfo("Europe/London")
 DELAY = timedelta(minutes=2)  # after the exit minute, so OANDA has marked the candle complete
 LATE = timedelta(hours=6)
-LOOKBACK = timedelta(minutes=10)
 IMPACTS = {"high", "medium", "low"}
 
 FetchQuotes = Callable[[str, datetime, datetime], list[Quote]]
@@ -168,13 +176,16 @@ def delete_rule(engine: Engine, rule_id: int) -> SavedRule | None:
 
 
 def describe(r: SavedRule) -> str:
-    """One line, e.g. 'US CPI: fade the move at T+1 (5 pips or more), exit at T+60, GBP/USD'."""
+    """One line, e.g. 'US CPI: fade the move at T+1 (5 pips or more), exit at T+60, GBP/USD'
+    or 'US CPI: buy USD at T-1, exit at T+60, GBP/USD'."""
     pair = r.pair.replace("_", "/")
-    size = f" ({float(r.rule.min_move):g} pips or more)" if r.rule.min_move > 0 else ""
-    return (
-        f"{r.event_name}: {r.rule.mode} the move at T+{r.rule.entry}{size}, "
-        f"exit at T+{r.rule.exit}, {pair}"
-    )
+    if r.rule.fixed:
+        action = "buy" if r.rule.mode == "buy_usd" else "sell"
+        how = f"{action} USD at {minute_label(r.rule.entry)}"
+    else:
+        size = f" ({float(r.rule.min_move):g} pips or more)" if r.rule.min_move > 0 else ""
+        how = f"{r.rule.mode} the move at T+{r.rule.entry}{size}"
+    return f"{r.event_name}: {how}, exit at T+{r.rule.exit}, {pair}"
 
 
 def trades_for(conn: Connection, rule_id: int) -> list[Trade]:
@@ -271,16 +282,22 @@ def trade_lines(r: SavedRule, t: Trade) -> list[str]:
         if t.signal is not None:
             reason += f" ({_signed(t.signal)} at T+{r.rule.entry})"
         return [f"No trade: {reason}."]
-    e, x = f"T+{r.rule.entry}", f"T+{r.rule.exit}"
+    e, x = minute_label(r.rule.entry), minute_label(r.rule.exit)
     if t.side == "long":
-        how = f"Bought at {t.entry_price:.5f} (ask) at {e}, sold at {t.exit_price:.5f} (bid) at {x}"
+        how = (
+            f"Bought {pair} at {t.entry_price:.5f} (ask) at {e}, "
+            f"sold at {t.exit_price:.5f} (bid) at {x}"
+        )
     else:
         how = (
-            f"Sold at {t.entry_price:.5f} (bid) at {e}, "
+            f"Sold {pair} at {t.entry_price:.5f} (bid) at {e}, "
             f"bought back at {t.exit_price:.5f} (ask) at {x}"
         )
+    first = (
+        f"{how}." if t.signal is None else f"{pair} moved {_signed(t.signal)} pips by {e}. {how}."
+    )
     return [
-        f"{pair} moved {_signed(t.signal)} pips by {e}. {how}.",
+        first,
         f"Result {_signed(t.net)} pips after the spread ({_signed(t.gross)} before).",
     ]
 
@@ -310,15 +327,16 @@ def run_paper(
         for t0 in due[r.id]:
             by_time.setdefault(t0, []).append(r)
 
-    cache: dict[tuple[str, datetime, int], list[Quote]] = {}
+    cache: dict[tuple[str, datetime, datetime], list[Quote]] = {}
     texts = []
     for t0 in sorted(by_time):
         results: list[tuple[SavedRule, Trade, Summary]] = []
         for r in by_time[t0]:
             exit_at = t0 + timedelta(minutes=r.rule.exit)
-            key = (r.pair, t0, r.rule.exit)
+            start = t0 + timedelta(minutes=first_minute(r.rule))
+            key = (r.pair, start, exit_at)
             if key not in cache:
-                cache[key] = fetch(r.pair, t0 - LOOKBACK, exit_at)
+                cache[key] = fetch(r.pair, start, exit_at)
             quotes = cache[key]
             if not quotes:
                 continue  # nothing yet: try again on the next pass

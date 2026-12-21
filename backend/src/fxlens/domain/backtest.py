@@ -5,6 +5,12 @@ The rule: wait `entry` minutes after the release. If the mid price has moved at 
 `min_move` pips from the baseline, trade in that direction ("follow") or against it
 ("fade"). Close the trade `exit` minutes after the release.
 
+Fixed-direction rules (added 19 Dec 2026, spec section 24): "buy_usd" always buys USD,
+which is a sell of GBP/USD or EUR/USD, and "sell_usd" always sells it. They ignore the
+first move, so they can enter before the release too (a negative `entry`, down to
+MIN_ENTRY_MINUTES, inside the stored window that starts 30 minutes before). Every pair in
+pairs.py is quoted in USD, so buying USD is always a short of the pair.
+
 Prices follow the reaction metrics (domain/reactions.py): the price at instant t is the
 close of the newest candle stamped at or before t - 1 min, and it is stale (no trade) if
 that candle ended 5 minutes or more before t. The baseline is the mid price at the release.
@@ -26,8 +32,11 @@ from typing import Literal
 
 from fxlens.domain.reactions import MAX_GAP, ONE_DP, ONE_MIN, PIP
 
-Mode = Literal["follow", "fade"]
+Mode = Literal["follow", "fade", "buy_usd", "sell_usd"]
+MODES = ("follow", "fade", "buy_usd", "sell_usd")
+FIXED_MODES = ("buy_usd", "sell_usd")  # direction set in advance, no first move needed
 MAX_EXIT_MINUTES = 120  # stored windows end 120 minutes after the release
+MIN_ENTRY_MINUTES = -20  # fixed modes only: 20 minutes before the release
 
 
 @dataclass(frozen=True)
@@ -48,15 +57,22 @@ class Rule:
     min_move: Decimal = Decimal(5)  # pips, same as "no clear first move" in section 17
 
     def __post_init__(self) -> None:
-        if not 1 <= self.entry < self.exit <= MAX_EXIT_MINUTES:
+        if self.mode not in MODES:
+            raise ValueError(f"mode must be one of {', '.join(MODES)}, got {self.mode!r}")
+        first = MIN_ENTRY_MINUTES if self.fixed else 1
+        if not first <= self.entry < self.exit <= MAX_EXIT_MINUTES or self.exit < 1:
             raise ValueError(
-                f"Need 1 <= entry < exit <= {MAX_EXIT_MINUTES} minutes, "
-                f"got entry {self.entry} and exit {self.exit}"
+                f"Need {first} <= entry < exit <= {MAX_EXIT_MINUTES} minutes and exit after "
+                f"the release, got entry {self.entry} and exit {self.exit}"
             )
-        if self.mode not in ("follow", "fade"):
-            raise ValueError(f"mode must be follow or fade, got {self.mode!r}")
         if self.min_move < 0:
             raise ValueError("min_move must not be negative")
+        if self.fixed:
+            object.__setattr__(self, "min_move", Decimal(0))  # not used, so one value
+
+    @property
+    def fixed(self) -> bool:
+        return self.mode in FIXED_MODES
 
 
 @dataclass(frozen=True)
@@ -92,23 +108,29 @@ def _skip(t0: datetime, reason: str, signal: Decimal | None = None) -> Trade:
 
 def simulate(quotes: Sequence[Quote], t0: datetime, rule: Rule) -> Trade:
     """The trade the rule takes around a release at t0, or a skipped Trade saying why."""
-    base = quote_at(quotes, t0)
-    if base is None:
-        return _skip(t0, "no price just before the release")
     at_entry = quote_at(quotes, t0 + timedelta(minutes=rule.entry))
     at_exit = quote_at(quotes, t0 + timedelta(minutes=rule.exit))
-    if at_entry is None:
-        return _skip(t0, f"no price at T+{rule.entry}")
-    signal = _pips(at_entry.mid - base.mid)
-    if abs(signal) < rule.min_move or signal == 0:
-        return _skip(t0, f"move under {float(rule.min_move):g} pips at entry", signal)
+    if rule.fixed:
+        signal = None
+        long = rule.mode == "sell_usd"  # selling USD is buying the pair
+        if at_entry is None:
+            return _skip(t0, f"no price at {minute_label(rule.entry)}")
+    else:
+        base = quote_at(quotes, t0)
+        if base is None:
+            return _skip(t0, "no price just before the release")
+        if at_entry is None:
+            return _skip(t0, f"no price at T+{rule.entry}")
+        signal = _pips(at_entry.mid - base.mid)
+        if abs(signal) < rule.min_move or signal == 0:
+            return _skip(t0, f"move under {float(rule.min_move):g} pips at entry", signal)
+        up = signal > 0
+        long = up if rule.mode == "follow" else not up
     if at_exit is None:
         return _skip(t0, f"no price at T+{rule.exit}", signal)
     if None in (at_entry.bid, at_entry.ask, at_exit.bid, at_exit.ask):
         return _skip(t0, "no bid or ask price", signal)
 
-    up = signal > 0
-    long = up if rule.mode == "follow" else not up
     if long:
         entry_price, exit_price = at_entry.ask, at_exit.bid
         net = _pips(exit_price - entry_price)
@@ -119,6 +141,17 @@ def simulate(quotes: Sequence[Quote], t0: datetime, rule: Rule) -> Trade:
         gross = _pips(at_entry.mid - at_exit.mid)
     side: Literal["long", "short"] = "long" if long else "short"
     return Trade(t0, side, signal, entry_price, exit_price, gross, net, None)
+
+
+def minute_label(m: int) -> str:
+    """T-5, T, T+1."""
+    return "T" if m == 0 else f"T{m:+d}"
+
+
+def first_minute(rule: Rule) -> int:
+    """How many minutes from the release the prices must start: the baseline needs the
+    candle before T, an early entry the candle before it."""
+    return min(rule.entry, 0) - 10
 
 
 @dataclass(frozen=True)
