@@ -26,7 +26,10 @@ export default function Paper() {
         <p className={`muted small ${styles.note}`}>
           About 2 minutes after each exit, <code>fxlens alerts watch</code> works out the trade the
           rule would have taken at the real bid and ask, stores it here and sends it to Telegram.
-          Save rules on the machine that runs the alerts, because each machine has its own database.
+          Save rules on the computer that runs the alerts. Each computer has its own database: to
+          copy the rules to the other one, run <code>fxlens paper export</code> here and{" "}
+          <code>fxlens paper import</code> there. Its <code>fxlens update</code> then fills in the
+          same trades, without Telegram, once a release is 6 hours old.
         </p>
       </Panel>
       <DataState

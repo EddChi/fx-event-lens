@@ -312,10 +312,19 @@ def compose(release_at: datetime, results: Sequence[tuple[SavedRule, Trade, Summ
 
 
 def run_paper(
-    engine: Engine, send: Callable[[str], None] | None, fetch: FetchQuotes, now: datetime
+    engine: Engine,
+    send: Callable[[str], None] | None,
+    fetch: FetchQuotes,
+    now: datetime,
+    dry_run: bool = False,
+    min_age: timedelta = timedelta(0),
 ) -> list[str]:
-    """One pass. Records each due result and sends one message per release time. With
-    send=None nothing is recorded or sent; the messages are only returned (a dry run).
+    """One pass. Records each due result and sends one message per release time.
+
+    send=None records without sending (the quiet pass in `fxlens update`). dry_run=True
+    records and sends nothing; the messages are only returned. min_age leaves alone any
+    release whose exit is more recent than that, so the quiet pass never records a result
+    before the alerts job has had the chance to announce it.
 
     A send that fails raises before anything is recorded, so the next pass retries.
     """
@@ -333,6 +342,8 @@ def run_paper(
         results: list[tuple[SavedRule, Trade, Summary]] = []
         for r in by_time[t0]:
             exit_at = t0 + timedelta(minutes=r.rule.exit)
+            if now - exit_at < min_age:
+                continue
             start = t0 + timedelta(minutes=first_minute(r.rule))
             key = (r.pair, start, exit_at)
             if key not in cache:
@@ -350,10 +361,13 @@ def run_paper(
             continue
         text = compose(t0, results)
         texts.append(text)
-        if send is None:
+        if dry_run:
             continue
-        announce = all(now - (t0 + timedelta(minutes=r.rule.exit)) < LATE for r, _, _ in results)
+        announce = send is not None and all(
+            now - (t0 + timedelta(minutes=r.rule.exit)) < LATE for r, _, _ in results
+        )
         if announce:
+            assert send is not None
             send(text)
         with engine.begin() as conn:
             for r, trade, _ in results:
@@ -373,3 +387,124 @@ def run_paper(
                     )
                 )
     return texts
+
+
+EXPORT_VERSION = 1
+
+
+def _iso(value: datetime | None) -> str | None:
+    return None if value is None else value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def export_rules(conn: Connection, now: datetime) -> dict:
+    """Every saved rule, running or stopped, as plain data for `fxlens paper import` on
+    another machine. Trades are not exported: the other machine works them out again from
+    the same prices, which gives the same results."""
+    return {
+        "version": EXPORT_VERSION,
+        "exported_at": _iso(now),
+        "rules": [
+            {
+                "event": r.event_code,
+                "pair": r.pair,
+                "mode": r.rule.mode,
+                "entry": r.rule.entry,
+                "exit": r.rule.exit,
+                "min_move": float(r.rule.min_move),
+                "created_at": _iso(r.created_at),
+                "stopped_at": _iso(r.stopped_at),
+            }
+            for r in list_rules(conn)
+        ],
+    }
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    added: int
+    stopped: int  # already here, now stopped as in the file
+    unchanged: int
+    problems: list[str]  # rules left out, and why
+
+
+def _parse_time(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"not a time: {value!r}")
+    t = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        raise ValueError(f"time without a zone: {value!r}")
+    return t.astimezone(UTC)
+
+
+def import_rules(engine: Engine, data: dict) -> ImportResult:
+    """Add the rules from export_rules() that this machine does not have, keeping each
+    rule's start time (and stop time), so both machines count the same releases. A rule
+    counts as the same when its settings and start time match. Rules deleted on the other
+    machine are not deleted here."""
+    if not isinstance(data, dict) or data.get("version") != EXPORT_VERSION:
+        raise ValueError("Not a paper rules file from `fxlens paper export` (version 1)")
+    added = stopped = unchanged = 0
+    problems: list[str] = []
+    for i, item in enumerate(data.get("rules") or [], start=1):
+        try:
+            code, pair = str(item["event"]).upper(), str(item["pair"]).upper()
+            rule = Rule(
+                int(item["entry"]),
+                int(item["exit"]),
+                item["mode"],
+                Decimal(str(item.get("min_move", 0))),
+            )
+            created = _parse_time(item["created_at"])
+            ended = _parse_time(item.get("stopped_at"))
+            if created is None:
+                raise ValueError("no created_at")
+        except (KeyError, TypeError, ValueError) as err:
+            problems.append(f"rule {i}: {err}")
+            continue
+        with engine.begin() as conn:
+            currency = conn.scalar(
+                select(EventDefinition.currency).where(EventDefinition.code == code)
+            )
+            if currency is None:
+                problems.append(f"rule {i}: unknown event {code} (run `fxlens seed`?)")
+                continue
+            if pair not in PAIRS or currency not in PAIRS[pair]:
+                problems.append(f"rule {i}: {code} does not move {pair}")
+                continue
+            row = conn.execute(
+                select(PaperRule.id, PaperRule.stopped_at).where(
+                    and_(
+                        PaperRule.event_code == code,
+                        PaperRule.pair == pair,
+                        PaperRule.mode == rule.mode,
+                        PaperRule.entry_minutes == rule.entry,
+                        PaperRule.exit_minutes == rule.exit,
+                        PaperRule.min_move == rule.min_move,
+                        PaperRule.created_at == created,
+                    )
+                )
+            ).first()
+            if row is None:
+                conn.execute(
+                    insert(PaperRule).values(
+                        event_code=code,
+                        pair=pair,
+                        mode=rule.mode,
+                        entry_minutes=rule.entry,
+                        exit_minutes=rule.exit,
+                        min_move=rule.min_move,
+                        created_at=created,
+                        stopped_at=ended,
+                    )
+                )
+                added += 1
+            elif ended is not None and row.stopped_at is None:
+                conn.execute(
+                    update(PaperRule).where(PaperRule.id == row.id).values(stopped_at=ended)
+                )
+                stopped += 1
+            else:
+                unchanged += 1
+    return ImportResult(added, stopped, unchanged, problems)
