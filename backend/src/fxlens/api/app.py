@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from fxlens.api.schemas import (
     Backtest,
+    BacktestGrid,
     BacktestRule,
     BacktestSummary,
     BacktestTrade,
@@ -27,6 +28,7 @@ from fxlens.api.schemas import (
     EventHistory,
     EventSpread,
     EventSummary,
+    GridCell,
     Health,
     Metrics,
     NewsOut,
@@ -41,7 +43,7 @@ from fxlens.api.schemas import (
     UpcomingEvent,
     Window,
 )
-from fxlens.backtest import run_backtest
+from fxlens.backtest import run_backtest, run_grid
 from fxlens.config import load_settings
 from fxlens.db.models import (
     Candle,
@@ -54,7 +56,13 @@ from fxlens.db.models import (
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
-from fxlens.domain.backtest import MAX_EXIT_MINUTES, MIN_ENTRY_MINUTES, Rule, Summary
+from fxlens.domain.backtest import (
+    FIXED_MODES,
+    MAX_EXIT_MINUTES,
+    MIN_ENTRY_MINUTES,
+    Rule,
+    Summary,
+)
 from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.transforms import published, surprise
@@ -73,6 +81,8 @@ from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
 from fxlens.upcoming import upcoming_events
+
+GRID_MAX = 12  # entry or exit times in one grid request
 
 PairQuery = Annotated[
     str, Query(description=f"Currency pair: {', '.join(PAIRS)}. Default {DEFAULT_PAIR}.")
@@ -392,6 +402,25 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             ],
         )
 
+    def _event_choices(conn, pair: str) -> list[EventChoice]:
+        return [
+            EventChoice(code=c, name=n, currency=ccy)
+            for c, n, ccy in conn.execute(
+                select(EventDefinition.code, EventDefinition.name, EventDefinition.currency)
+                .where(
+                    EventDefinition.currency.in_(PAIRS[pair]),
+                    EventDefinition.code.in_(select(EventOccurrence.event_code)),
+                )
+                .order_by(EventDefinition.name)
+            ).all()
+        ]
+
+    def _chosen_event(event: str | None, choices: list[EventChoice], pair: str) -> str | None:
+        code = event.upper() if event else None
+        if code is not None and code not in {c.code for c in choices}:
+            raise HTTPException(404, f"No releases of {code!r} for {pair}")
+        return code
+
     @app.get("/api/backtest", response_model=Backtest)
     def backtest(
         request: Request,
@@ -411,20 +440,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             rule = Rule(entry, exit, mode, Decimal(str(min_move)))  # type: ignore[arg-type]
         except ValueError as err:
             raise HTTPException(422, str(err)) from None
-        choices = [
-            EventChoice(code=c, name=n, currency=ccy)
-            for c, n, ccy in conn.execute(
-                select(EventDefinition.code, EventDefinition.name, EventDefinition.currency)
-                .where(
-                    EventDefinition.currency.in_(PAIRS[pair]),
-                    EventDefinition.code.in_(select(EventOccurrence.event_code)),
-                )
-                .order_by(EventDefinition.name)
-            ).all()
-        ]
-        code = event.upper() if event else None
-        if code is not None and code not in {c.code for c in choices}:
-            raise HTTPException(404, f"No releases of {code!r} for {pair}")
+        choices = _event_choices(conn, pair)
+        code = _chosen_event(event, choices, pair)
         result = run_backtest(request.app.state.engine, rule, pair, [code] if code else None, now)
         s = result.summary
         return Backtest(
@@ -448,6 +465,54 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             ],
             summary=_summary_out(s),
             no_candles=result.no_candles,
+        )
+
+    @app.get("/api/backtest/grid", response_model=BacktestGrid)
+    def backtest_grid(
+        request: Request,
+        conn: Conn,
+        now: Now,
+        entry: Annotated[list[int], Query(description="Entry minutes, one per row.")],
+        exit: Annotated[list[int], Query(description="Exit minutes, one per column.")],  # noqa: A002
+        event: Annotated[str | None, Query(description="Event code. Empty: all events.")] = None,
+        mode: Annotated[str, Query(pattern="^(follow|fade|buy_usd|sell_usd)$")] = "follow",
+        min_move: Annotated[float, Query(ge=0, le=500)] = 5.0,
+        pair: PairQuery = DEFAULT_PAIR,
+    ) -> BacktestGrid:
+        """The same rule with every pair of the given entry and exit times (spec section 26).
+        A cell whose entry is not before its exit, or is out of range, has no summary."""
+        pair = _pair(pair)
+        entries = sorted(set(entry))
+        exits = sorted(set(exit))
+        if len(entries) > GRID_MAX or len(exits) > GRID_MAX:
+            raise HTTPException(422, f"At most {GRID_MAX} entry and {GRID_MAX} exit times")
+        code = _chosen_event(event, _event_choices(conn, pair), pair)
+        rules: list[Rule] = []
+        cells: list[tuple[int, int, int | None]] = []  # entry, exit, index into rules
+        for e in entries:
+            for x in exits:
+                try:
+                    rules.append(Rule(e, x, mode, Decimal(str(min_move))))  # type: ignore[arg-type]
+                except ValueError:
+                    cells.append((e, x, None))
+                    continue
+                cells.append((e, x, len(rules) - 1))
+        results = run_grid(request.app.state.engine, rules, pair, [code] if code else None, now)
+        return BacktestGrid(
+            pair=pair,
+            event=code,
+            mode=mode,
+            min_move=0.0 if mode in FIXED_MODES else min_move,
+            entries=entries,
+            exits=exits,
+            cells=[
+                GridCell(
+                    entry=e,
+                    exit=x,
+                    summary=None if i is None else _summary_out(results[i].summary),
+                )
+                for e, x, i in cells
+            ],
         )
 
     def _rule_out(conn, r: SavedRule) -> PaperRuleOut:

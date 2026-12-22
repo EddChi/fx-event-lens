@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import insert
 from typer.testing import CliRunner
 
-from fxlens.backtest import run_backtest
+from fxlens.backtest import run_backtest, run_grid
 from fxlens.db.models import Candle, EventOccurrence
 from fxlens.domain.backtest import Quote, Rule, Trade, first_minute, simulate, summarise
 from fxlens.seed import run_seed
@@ -162,6 +162,21 @@ def test_run_over_the_database(db):
 def test_buy_usd_before_the_release_over_the_database(db):
     r = run_backtest(db, Rule(-5, 60, "buy_usd"), "GBP_USD", ["US_CPI"], NOW)
     assert [(t.trade.side, t.trade.net) for t in r.trades] == [("short", D("39.0"))]
+
+
+def test_grid_matches_one_rule_at_a_time(db):
+    # Each cell must be exactly what run_backtest gives for that rule, including the
+    # release that is not finished for a long exit and the one with no candles.
+    now = T + timedelta(minutes=45)  # T+30 trades have closed, T+60 ones have not
+    modes = ("follow", "fade")
+    rules = [Rule(e, x, m) for m in modes for e in (1, 5) for x in (2, 30, 60) if e < x]
+    rules += [Rule(e, x, "buy_usd") for e in (-10, 0) for x in (5, 60)]
+    for at in (NOW, now):
+        grid = run_grid(db, rules, "GBP_USD", ["US_CPI", "US_RETAIL"], at)
+        for rule, got in zip(rules, grid, strict=True):
+            want = run_backtest(db, rule, "GBP_USD", ["US_CPI", "US_RETAIL"], at)
+            assert got == want, rule
+    assert run_grid(db, [], "GBP_USD", None, NOW) == []
 
 
 def test_default_events_follow_the_pair(db):

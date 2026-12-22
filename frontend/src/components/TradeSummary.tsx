@@ -1,10 +1,14 @@
 import type { ReactNode } from "react";
 import type { BacktestSummary } from "../api";
 import PipValue from "./PipValue";
+import { FEW_TRADES } from "../rules";
 import styles from "./TradeSummary.module.css";
 
-function luck(t: number | null): string {
+function luck(t: number | null, trades: number): string {
   if (t === null) return "Too few trades to tell.";
+  if (trades < FEW_TRADES) {
+    return `Only ${trades} trades, too few to judge whatever the t-score. A few lucky releases can make it look good.`;
+  }
   return Math.abs(t) < 2
     ? "Could well be luck (a rough rule needs about 2)."
     : "Less likely to be luck alone. Check nearby settings and newer releases.";
@@ -66,7 +70,9 @@ export default function TradeSummary({ s, empty }: { s: BacktestSummary; empty: 
         <dt>Could it be luck?</dt>
         <dd>
           {s.t_score === null ? "" : `t-score ${s.t_score.toFixed(2)}. `}
-          <span className="muted">{luck(s.t_score)}</span>
+          <span className={s.trades < FEW_TRADES ? undefined : "muted"}>
+            {luck(s.t_score, s.trades)}
+          </span>
         </dd>
       </div>
     </dl>

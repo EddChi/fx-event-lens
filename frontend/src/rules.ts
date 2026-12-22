@@ -1,5 +1,8 @@
 // Wording for backtest and paper trading rules (spec sections 18, 23 and 24).
 
+/** Under this many trades a result says little, whatever its t-score. */
+export const FEW_TRADES = 10;
+
 export function isFixed(mode: string): boolean {
   return mode === "buy_usd" || mode === "sell_usd";
 }

@@ -147,6 +147,22 @@ class Backtest(BaseModel):
     no_candles: int
 
 
+class GridCell(BaseModel):
+    entry: int
+    exit: int
+    summary: BacktestSummary | None  # None when the entry is not before the exit
+
+
+class BacktestGrid(BaseModel):
+    pair: str
+    event: str | None
+    mode: str
+    min_move: float
+    entries: list[int]  # rows, earliest first
+    exits: list[int]  # columns, earliest first
+    cells: list[GridCell]  # row by row
+
+
 class EventSummary(BaseModel):
     code: str
     name: str
