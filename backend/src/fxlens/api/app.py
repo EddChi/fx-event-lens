@@ -3,6 +3,7 @@ writes are saving, stopping and deleting paper trading rules (spec section 23); 
 a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
+import secrets
 import statistics
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -117,7 +118,9 @@ def get_now() -> datetime:
     return datetime.now(UTC)
 
 
-def create_app(engine: Engine | None = None) -> FastAPI:
+def create_app(engine: Engine | None = None, api_key: str | None = None) -> FastAPI:
+    """Build the API. With `api_key`, every request must send it as x-fxlens-key."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.engine = engine or make_engine(load_settings().database_url)
@@ -130,6 +133,15 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    if api_key:
+
+        @app.middleware("http")
+        async def check_key(request: Request, call_next):
+            sent = request.headers.get("x-fxlens-key", "")
+            if not secrets.compare_digest(sent.encode(), api_key.encode()):
+                return JSONResponse(status_code=401, content={"detail": "Missing or wrong key."})
+            return await call_next(request)
 
     def get_session(request: Request) -> Iterator[Session]:
         with Session(request.app.state.engine) as session:

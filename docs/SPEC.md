@@ -17,7 +17,7 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
 ### Non-goals (v1)
 - **No order placement or automated trading.** The tool only reads and analyses data. Execution can be considered after v1, and only on a demo account.
 - No predictions or trade signals. It shows descriptive statistics, not advice.
-- No multi-user accounts or auth. It's a single-user local app.
+- No multi-user accounts or auth. It's a single-user local app. Since 22 Dec 2026 there can also be a hosted copy for the same single user, behind a sign-in (section 27).
 - No real-time tick streaming. Polling at minute level is enough.
 
 ---
@@ -233,7 +233,8 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 | Frontend | React + Vite + TypeScript + Lightweight Charts | same |
 | Tests | pytest (+ `responses`/`respx` for HTTP mocking) | JUnit 5 |
 | Quality | ruff, mypy (optional), pre-commit | Checkstyle/Spotless |
-| CI | GitHub Actions: lint and tests on every push | same |
+| CI | GitHub Actions: lint and tests on every pull request and on main | same |
+| Hosting (added 22 Dec 2026, section 27) | Cloudflare Worker and Access, Vercel (API), Supabase (PostgreSQL), GitHub Actions deploys and updates | not considered |
 
 Why A: the core of this project is time-series wrangling (pandas), and the vendor SDKs and examples are Python-first. Spring Boot is already shown twice on your CV (network monitoring, Taskboard), so Python/FastAPI adds range. Trade-off: less Java practice, and FastAPI conventions are new to learn.
 
@@ -264,9 +265,10 @@ fx-event-lens/
 │   ├── fomc_dates.csv
 │   └── boe_mpc_dates.csv
 ├── notebooks/                 ← exploration only; nothing the app depends on
+├── hosting/                   ← Cloudflare Worker for the hosted copy (section 27)
 ├── docker-compose.yml         ← added in M2 (PostgreSQL)
 ├── .env.example
-└── .github/workflows/ci.yml
+└── .github/workflows/         ← ci.yml (checks, deploy), update.yml (hosted data)
 ```
 
 ---
@@ -311,6 +313,8 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 | Wrong release times | Wrong charts and metrics | `time_verified` flag. Official calendars. Verification log. |
 | OANDA demo data differs from live | Small metric bias | Document it. Optionally cross-check one event against Dukascopy. |
 | API key leakage | Account misuse | `.env` git-ignored, pre-commit secret scan, keys never in notebooks. |
+| Hosted copy shown to others (OANDA's API agreement forbids disclosing its rates) | Breach of the data licence | Cloudflare Access sign-in, checked again in the Worker. API key on the API. The deploy job fails if either address answers a stranger (section 27). |
+| A free plan changes, pauses or runs out | Hosted copy offline | The local set-up does not depend on it. Limits are listed in `docs/hosting.md`. |
 | Scope creep (bots, ML) | Never finishes | Non-goals in section 1. v2 backlog only after M5. |
 
 ---
@@ -321,11 +325,12 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 3. Database: SQLite for M0 and M1, PostgreSQL from M2 (decided 13 Dec 2026).
 4. Live event example: FOMC, the Federal Open Market Committee (decided 13 Dec 2026).
 5. Pairs in v1: GBP/USD only (decided 13 Dec 2026). EUR/USD added as a second pair in v2 (decided 16 Dec 2026), see section 15.
-6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). Since 22 Dec 2026 the script starts Docker Desktop if it is not running and retries `docker compose up` for up to 5 minutes, as the macOS script does, after PC runs failed on 17 Dec with Docker not running and its data went stale from 18 to 21 Dec. GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it. On macOS (added 16 Dec 2026), `scripts/schedule-update-mac.sh` installs a launchd agent (`io.github.eddchi.fx-event-lens.update`, StartCalendarInterval at the same three times) that runs `scripts/run-update.sh`. launchd runs a job missed during sleep when the Mac wakes, and skips one missed while it is shut down (Apple, "Scheduling Timed Jobs").
+6. Scheduled ingest: Windows Task Scheduler on the PC that holds the database, running `fxlens update` through `scripts/run-update.ps1` (decided 14 Dec 2026). Since 22 Dec 2026 the script starts Docker Desktop if it is not running and retries `docker compose up` for up to 5 minutes, as the macOS script does, after PC runs failed on 17 Dec with Docker not running and its data went stale from 18 to 21 Dec. GitHub Actions cron was ruled out because the database is local, so a job on GitHub's servers cannot reach it. (The hosted database of section 27 can be reached, so that copy does use it.) On macOS (added 16 Dec 2026), `scripts/schedule-update-mac.sh` installs a launchd agent (`io.github.eddchi.fx-event-lens.update`, StartCalendarInterval at the same three times) that runs `scripts/run-update.sh`. launchd runs a job missed during sleep when the Mac wakes, and skips one missed while it is shut down (Apple, "Scheduling Timed Jobs").
 7. Alerts channel: Telegram bot messages, chosen over email on 15 Dec 2026, because a phone notification is what an alert needs and the Bot API is one HTTPS call with no mail password to store.
 
 8. Headline sentiment model: FinBERT (`ProsusAI/finbert`), chosen on 16 Dec 2026 over the IMDb DistilBERT model, which was trained on film reviews and would misread finance wording such as "cut", "hike" or "fall". A DistilBERT fine-tuned on financial text can be compared later.
 9. Paper trading rules are saved with a button on the Backtest page, through the API, rather than by a command only (decided by Eddy on 18 Dec 2026). Saving, stopping and deleting rules are the API's only writes. It accepts a JSON body only, so another web page cannot save or stop a rule through a plain form post, and it listens on 127.0.0.1 only.
+10. Hosting (decided 22 Dec 2026): a private copy on free plans, with Cloudflare in front, the API on Vercel and the database on Supabase (Eddy's pick), deployed by GitHub Actions. Free options are used before any paid one (Eddy). See section 27 and ADR 0006.
 
 ---
 
@@ -504,3 +509,17 @@ Started 22 Dec 2026 (Eddy's pick): a way to see which entry and exit times work 
 - **Picking the best cell:** the note under the grid says that with 16 or 24 cells to choose from, one or two can look good by luck alone, so the best cell overstates what to expect, and that a block of neighbouring cells that agree is a better sign than one bright cell. Paper trading (section 23) is the honest test of a cell picked this way.
 - **API:** `GET /api/backtest/grid` takes the same `event`, `mode`, `min_move` and `pair` as `/api/backtest`, plus `entry` and `exit` repeated once per row and column (at most 12 of each). It returns `entries`, `exits` and `cells` (entry, exit and the same summary as `/api/backtest`, or no summary when the entry is not before the exit). Each cell's numbers are exactly what `/api/backtest` gives for that entry and exit: the prices of each release are read once for the widest window, and each rule only sees its own window.
 - **Few-trades warning:** on the Backtest and Paper trading pages, "Could it be luck?" says "Only N trades, too few to judge whatever the t-score" when a result has fewer than 10 trades (and at least 3, the minimum for a t-score). Added after a UK CPI backtest showed a t-score of 3.11 from 5 trades.
+
+## 27. v2: hosted copy, continuous deployment
+
+Started 22 Dec 2026 (Eddy's ask): CI through GitHub workflows, with Cloudflare and whatever else is needed to host the app. Set-up steps, limits and fixes are in `docs/hosting.md`; the options compared are in ADR 0006.
+
+- **Parts:** a Cloudflare Worker (`hosting/`) serves the built frontend and passes `/api` to the FastAPI app on Vercel (`backend/index.py`, `backend/vercel.json`, London region), which reads a Supabase PostgreSQL database through its transaction pooler. All on free plans.
+- **Private:** OANDA's API agreement for Europe forbids disclosing its rates to anyone else, so nothing is public. Cloudflare Access asks for a sign-in, and the Worker verifies the signed token (signature, issuer, audience, expiry) on every request, pages included. Without the Access settings it refuses everyone. The API's own address is public, so `fxlens.api.hosted` refuses any request without the `x-fxlens-key` header and does not start if `FXLENS_API_KEY` is missing. `fxlens serve` is unchanged and needs no key.
+- **Read only:** the Worker accepts only GET and HEAD on `/api`. Paper trading rules and Telegram stay on the Mac (section 25). `scripts/copy-db-to-hosted.sh` replaces the hosted data with the local database, in one transaction, after showing both row counts and asking.
+- **CI (`ci.yml`):** the backend and frontend checks as before, plus a `hosting` job (format, types, tests, a Worker build that deploys nothing, script syntax). A newer push to a pull request cancels the older run.
+- **Deploy (`ci.yml`, job `deploy`):** runs only on `main`, only when all three check jobs passed, and only when the repository variable `HOSTING_ENABLED` is `true`. It can also be run by hand (Actions, CI, Run workflow). In order: build the frontend, `alembic upgrade head` and `fxlens seed` on Supabase, the API to Vercel, the site to Cloudflare, then `scripts/check-hosted.sh`. That check fails the run unless the API answers with the key, and both addresses refuse without a key or sign-in. Migrations run before the new code is live, so a migration must also work with the code it replaces.
+- **Data (`update.yml`):** `fxlens update` at 09:37, 16:07 and 21:37 UK time, and by hand. It exits with an error if any step fails, so GitHub sends an email. The raw vendor files are not kept, but calendar snapshots are in the database. The 5 minute calendar guard reads those files, so it does not cover this job; three runs a day stay well inside the feed's limit. The sentiment step is skipped.
+- **Secrets:** in the GitHub environment `production`, limited to `main`. Pull requests cannot read them.
+- **Database connection:** on port 6543 (the transaction pooler) prepared statements are turned off, as Supabase asks, and pooled connections are checked before use.
+- **Not verified yet:** whether Forex Factory answers requests from GitHub's servers. If it blocks them, the calendar step fails there and the hosted This Week page only gets new events when the copy script is run.

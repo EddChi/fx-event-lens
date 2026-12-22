@@ -3,10 +3,10 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine
 
 from fxlens.config import load_settings
 from fxlens.db.models import Base
+from fxlens.db.session import make_engine
 
 config = context.config
 if config.config_file_name is not None:
@@ -28,7 +28,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    engine = create_engine(load_settings().database_url)
+    engine = make_engine(load_settings().database_url)
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():

@@ -1,0 +1,20 @@
+// Cloudflare Worker for the hosted copy. See docs/hosting.md and spec section 27.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fx-event-lens",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  // No public preview copies of a private site.
+  "preview_urls": false,
+  "assets": {
+    "directory": "../frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Run the Worker before serving files too, so the sign-in check covers every request.
+    "run_worker_first": true,
+  },
+  // The deploy job passes the vars API_ORIGIN, ACCESS_TEAM_DOMAIN and ACCESS_AUD, and the
+  // secret FXLENS_API_KEY.
+  "observability": { "enabled": true },
+}

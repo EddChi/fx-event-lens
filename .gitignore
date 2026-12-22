@@ -184,3 +184,8 @@ data/
 
 # Frontend
 node_modules/
+
+# Hosting tools
+.wrangler/
+.vercel/
+.dev.vars

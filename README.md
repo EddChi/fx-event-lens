@@ -72,7 +72,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The frontend forwards `/api` requests to the API on port 8000. Frontend checks: `npm test`, `npm run lint`, `npm run build` and `npm run format:check`.
+Then open http://localhost:5173. The frontend forwards `/api` requests to the API on port 8000. Frontend checks: `npm test`, `npm run lint`, `npm run build` and `npm run format:check`. The Cloudflare Worker in `hosting/` has `npm test`, `npm run typecheck`, `npm run format:check` and `npm run check`.
 
 ## Commands
 
@@ -101,6 +101,10 @@ fxlens --help                                 # everything else
 ```
 
 Raw API responses are saved under `data/raw/` (git-ignored).
+
+## Hosting (optional)
+
+A private, read-only copy can run online on free plans: Cloudflare for the site and sign-in, Vercel for the API, Supabase for the database. GitHub Actions deploys it after every merge to main once all checks pass, and updates its data three times a day. Nothing is deployed until you switch it on. Steps are in [docs/hosting.md](docs/hosting.md).
 
 ## Keeping the data up to date
 

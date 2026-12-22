@@ -3,14 +3,22 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Engine, Table, create_engine
+from sqlalchemy import Engine, Table, create_engine, make_url
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection
 
+TRANSACTION_POOLER_PORT = 6543  # Supabase's shared pooler in transaction mode
+
 
 def make_engine(database_url: str) -> Engine:
-    return create_engine(database_url)
+    connect_args = {}
+    if make_url(database_url).port == TRANSACTION_POOLER_PORT:
+        # Each transaction may land on a different server connection, so statements
+        # prepared on one are missing on the next. Turn them off (Supabase docs).
+        connect_args["prepare_threshold"] = None
+    # pool_pre_ping: a hosted database drops idle connections, so check before using one.
+    return create_engine(database_url, pool_pre_ping=True, connect_args=connect_args)
 
 
 def upsert(

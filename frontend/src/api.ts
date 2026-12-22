@@ -99,13 +99,19 @@ export interface Health {
 
 export class ApiError extends Error {}
 
+// Online, an expired Cloudflare sign-in also ends up here: the redirect to the sign-in page
+// is one a fetch may not follow.
+const UNREACHABLE = import.meta.env.DEV
+  ? "Could not reach the API. Is `fxlens serve` running?"
+  : "Could not reach the API. Reload the page to sign in again.";
+
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(path, { signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError("Could not reach the API. Is `fxlens serve` running?");
+    throw new ApiError(UNREACHABLE);
   }
   if (!resp.ok) {
     throw new ApiError(`The API answered ${resp.status} for ${path}`);
@@ -123,7 +129,7 @@ async function send(method: "POST" | "DELETE", path: string, body?: unknown): Pr
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError("Could not reach the API. Is `fxlens serve` running?");
+    throw new ApiError(UNREACHABLE);
   }
   if (!resp.ok) {
     let detail = "";

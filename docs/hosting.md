@@ -1,0 +1,132 @@
+# Hosting the app online
+
+A private copy of the app that works from any browser with the Mac and the PC switched off. It uses only free plans. The reasons for each choice are in [ADR 0006](adr/0006-free-private-hosting.md).
+
+```
+browser -> Cloudflare Access (sign-in) -> Cloudflare Worker -> API on Vercel -> Supabase
+                                          (serves the pages)   (FastAPI)        (PostgreSQL)
+
+GitHub Actions: checks, then migrates and deploys on every merge to main
+GitHub Actions: `fxlens update` at 09:37, 16:07 and 21:37 UK time
+```
+
+Keep it private. OANDA's API agreement for Europe says not to disclose its rates to any other person, so nobody else should be given a sign-in.
+
+## What the hosted copy does not do
+
+- It is read only. Save, stop and delete paper trading rules on the Mac, then run the copy script (below).
+- It sends no Telegram messages. The Mac still does that.
+- New headlines get no positive or negative tag, because FinBERT is not installed on the GitHub runner.
+
+## Set-up (once)
+
+The app stays exactly as it is until step 6. Keep the values you collect in a password manager, not in the repo. The database password, tokens and keys are all secrets.
+
+Make the shared key first. The Worker sends it to the API, and the API refuses requests without it:
+
+```bash
+openssl rand -hex 32
+```
+
+### 1. Supabase (database)
+
+1. Create a project at [supabase.com](https://supabase.com) on the Free plan, region London (`eu-west-2`). Untick the options that open the tables through the Data API: the app connects to PostgreSQL directly and does not use it.
+2. Press **Connect** and copy the **Transaction pooler** address, the one with port `6543`. Put your database password in it. If the password has symbols such as `@` or `/`, reset it to letters and numbers, because symbols break the address.
+3. On the Mac, add the address to `.env` in the repo root as `HOSTED_DATABASE_URL=...`.
+4. Copy the local database over. The script shows both row counts and asks before it replaces anything:
+
+```bash
+cd ~/fx-event-lens
+git switch main
+git pull
+docker compose up -d --wait
+(cd backend && .venv/bin/alembic upgrade head)
+./scripts/copy-db-to-hosted.sh
+```
+
+### 2. Vercel (API)
+
+Create a free Hobby account at [vercel.com](https://vercel.com), then link the `backend` folder to a new project. Accept the defaults, name it for example `fx-event-lens-api`, and say no to connecting the Git repository, because GitHub Actions does the deploys:
+
+```bash
+cd ~/fx-event-lens/backend
+npx vercel login
+npx vercel link
+npx vercel env add DATABASE_URL production      # paste the Supabase address
+npx vercel env add FXLENS_API_KEY production    # paste the shared key
+cat .vercel/project.json                        # shows orgId and projectId for step 4
+```
+
+Then create a token at [vercel.com/account/tokens](https://vercel.com/account/tokens) with its scope set to this one project.
+
+### 3. Cloudflare (site)
+
+1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com). Open **Workers & Pages** once so that it gives you a `workers.dev` address.
+2. Create an API token from the **Edit Cloudflare Workers** template, limited to your account.
+3. Copy the account ID from the Workers & Pages page.
+
+### 4. GitHub
+
+In the repo, open **Settings, Environments** and create `production`. Under deployment branches allow only `main`. Add these to that environment:
+
+| Secret | Value |
+|---|---|
+| `DATABASE_URL` | the Supabase address, port 6543 |
+| `FXLENS_API_KEY` | the shared key |
+| `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | from step 2 |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | from step 3 |
+| `OANDA_API_TOKEN`, `FRED_API_KEY`, `FINNHUB_API_KEY` | the same as in `.env` |
+
+| Variable | Value |
+|---|---|
+| `API_ORIGIN` | `https://<project>.vercel.app`, from the project's Domains page on Vercel, with no slash at the end |
+
+### 5. First deploy
+
+Under **Settings, Secrets and variables, Actions, Variables**, add a repository variable `HOSTING_ENABLED` with the value `true`. This is the on switch for both workflows. Then open **Actions, CI, Run workflow** and run it on `main`.
+
+The deploy job prints the site's address, `https://fx-event-lens.<your-name>.workers.dev`. Opening it now shows "Sign-in is not set up yet", which is right: the Worker refuses everyone until step 6.
+
+### 6. Switch the sign-in on
+
+1. In Cloudflare open **Workers & Pages, fx-event-lens, Access** and choose **Protect this Worker behind Access**, for **All traffic**, with the policy that allows only your Cloudflare account. The Zero Trust Free plan covers it (up to 50 users). Cloudflare may ask for a card when you turn Zero Trust on.
+2. In **Zero Trust, Access controls, Applications**, edit the new application and copy its **Application Audience (AUD) Tag**.
+3. Add three more variables to the `production` environment on GitHub:
+
+| Variable | Value |
+|---|---|
+| `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, with no slash at the end |
+| `ACCESS_AUD` | the tag from step 2 |
+| `SITE_URL` | the site's address, with no slash at the end |
+
+4. Run the CI workflow on `main` once more, then open the site and sign in.
+
+## Day to day
+
+- **Deploys:** merging a pull request deploys it once every check has passed. The last step, `scripts/check-hosted.sh`, fails the run if the API does not answer or if either address shows anything without a sign-in or key.
+- **Undo a deploy:** revert the pull request on GitHub and merge the revert. Database migrations are not undone.
+- **Data:** the "Update hosted data" workflow runs three times a day. GitHub emails you when a run fails. To run it now, use **Actions, Update hosted data, Run workflow**.
+- **Paper trading rules:** after changing rules on the Mac, run `./scripts/copy-db-to-hosted.sh` there. It replaces the hosted data with the Mac's, which has the same releases and prices. Pull `main` and run `alembic upgrade head` first, as in step 1, so that the tables match the deployed code.
+- **Switch it off:** delete the `HOSTING_ENABLED` variable. That stops deploys and updates; delete the projects on Vercel, Cloudflare and Supabase to take it down.
+
+## Free plan limits (checked 22 Dec 2026)
+
+| Service | Limit | What it means here |
+|---|---|---|
+| Supabase | 500 MB database, 5 GB a month out, no backups | The copy script prints the local size. The Mac and PC databases are the backup. |
+| Supabase | Paused after about a week with too little activity | Three updates a day should keep it awake, though Supabase does not promise it. It emails first, and a paused project keeps its data. |
+| Vercel Hobby | 4 hours of CPU a month, personal use only | Enough for one person. Going over pauses the API rather than charging. |
+| Cloudflare Workers | 100,000 requests a day, 10 ms CPU each | The Worker only checks the sign-in and passes data on. |
+| GitHub Actions | Schedules stop after 60 days with no activity in a public repo | GitHub shows a button to turn the workflow back on. Until then Supabase may pause too. |
+
+## If something is wrong
+
+| What you see | Likely cause |
+|---|---|
+| "Sign-in is not set up yet" | `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing, or CI has not run since they were added |
+| "The Cloudflare Access sign-in is not valid" on every load | One of those two has a typo or a slash at the end |
+| "The API address or key is not set" | `API_ORIGIN` or `FXLENS_API_KEY` is missing on GitHub |
+| "Missing or wrong key" | The key on Vercel and the one on GitHub differ |
+| The API check fails with 401 or 302 although the keys match | Vercel's own Deployment Protection covers the production address. Under Settings, Deployment Protection, use Standard Protection |
+| "The API answered 500" on every page | `DATABASE_URL` or `FXLENS_API_KEY` is missing on Vercel. After adding one, deploy again |
+| "The API answered 503" or `database: error` | Supabase is paused, or its password changed |
