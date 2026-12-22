@@ -110,7 +110,7 @@ Raw API responses are saved under `data/raw/` (git-ignored).
 .\scripts\schedule-update.ps1   # from the repo root
 ```
 
-It runs daily at 09:30, 16:00 and 21:30 while you are logged in, and Docker Desktop needs to be running. Each run is logged in `data\logs\`. Remove the task with the same command plus `-Remove`, or pick other times with `-Times 08:00,18:00`.
+It runs daily at 09:30, 16:00 and 21:30 while you are logged in. It starts Docker Desktop if it is not running and waits up to 5 minutes for the database. A run missed while the PC was off or asleep happens as soon as it is back on. Each run is logged in `data\logs\`. Remove the task with the same command plus `-Remove`, or pick other times with `-Times 08:00,18:00`.
 
 On macOS, install a launchd job once (Terminal, from the repo root):
 
