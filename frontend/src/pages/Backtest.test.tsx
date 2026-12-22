@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Backtest as Result } from "../api";
+import type { BacktestGrid, BacktestSummary, Backtest as Result } from "../api";
 import Backtest from "./Backtest";
 import { PairProvider } from "../pair";
 
@@ -24,12 +24,50 @@ const result: Result = {
   no_candles: 0,
 };
 
+function summary(trades: number, mean: number | null, t: number | null): BacktestSummary {
+  return {
+    releases: 20, trades, wins: 0, total_net: null, mean_net: mean, median_net: null,
+    mean_gross: null, mean_cost: null, best: null, worst: null, t_score: t,
+  }; // prettier-ignore
+}
+
+const grid: BacktestGrid = {
+  pair: "GBP_USD",
+  event: null,
+  mode: "follow",
+  min_move: 5,
+  entries: [1, 2, 5, 10],
+  exits: [15, 30, 60, 120],
+  cells: [1, 2, 5, 10].flatMap((entry) =>
+    [15, 30, 60, 120].map((exit) => ({
+      entry,
+      exit,
+      summary:
+        entry === 1 && exit === 15
+          ? summary(14, 3.2, 1.4)
+          : entry === 1 && exit === 30
+            ? summary(14, -2.5, -0.9)
+            : summary(4, 9.9, 3.1),
+    })),
+  ),
+};
+
+function isGrid(path: string) {
+  return path.startsWith("/api/backtest/grid");
+}
+
 function mockApi(body: unknown = result) {
   const fetchMock = vi.fn<(path: string) => Promise<Response>>(
-    async () => new Response(JSON.stringify(body), { status: 200 }),
+    async (path) =>
+      new Response(JSON.stringify(isGrid(String(path)) ? grid : body), { status: 200 }),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+/** The backtest requests, without the grid ones. */
+function backtestCalls(fetchMock: ReturnType<typeof mockApi>): string[] {
+  return fetchMock.mock.calls.map(([p]) => String(p)).filter((p) => !isGrid(p));
 }
 
 function renderPage(path = "/backtest") {
@@ -53,7 +91,7 @@ describe("Backtest", () => {
     const fetchMock = mockApi();
     renderPage();
     expect(await screen.findByText("Sell")).toBeTruthy();
-    expect(String(fetchMock.mock.calls[0][0])).toBe(
+    expect(backtestCalls(fetchMock)[0]).toBe(
       "/api/backtest?pair=GBP_USD&mode=follow&entry=1&exit=60&min_move=5",
     );
     expect(screen.getByText("No trade")).toBeTruthy();
@@ -70,7 +108,7 @@ describe("Backtest", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fade" }));
     fireEvent.change(screen.getByLabelText("Event"), { target: { value: "US_CPI" } });
     await waitFor(() =>
-      expect(fetchMock.mock.calls.map(([p]) => String(p))).toContain(
+      expect(backtestCalls(fetchMock)).toContain(
         "/api/backtest?pair=GBP_USD&mode=fade&entry=1&exit=60&min_move=5&event=US_CPI",
       ),
     );
@@ -80,7 +118,7 @@ describe("Backtest", () => {
     const fetchMock = mockApi();
     renderPage("/backtest?pair=EUR_USD&event=UK_BOE");
     await screen.findByText("Sell");
-    expect(String(fetchMock.mock.calls[0][0])).not.toContain("event=");
+    expect(fetchMock.mock.calls.map(([p]) => String(p)).join(" ")).not.toContain("event=");
   });
 
   it("says when there is nothing to test", async () => {
@@ -94,7 +132,11 @@ describe("Backtest", () => {
       async (path) =>
         new Response(
           JSON.stringify(
-            String(path).startsWith("/api/paper") ? { created: true, rule: {} } : result,
+            String(path).startsWith("/api/paper")
+              ? { created: true, rule: {} }
+              : isGrid(String(path))
+                ? grid
+                : result,
           ),
           { status: String(path).startsWith("/api/paper") ? 201 : 200 },
         ),
@@ -125,7 +167,7 @@ describe("Backtest", () => {
     const fetchMock = mockApi();
     renderPage("/backtest?pair=GBP_USD&mode=buy_usd");
     await screen.findByText("Sell");
-    expect(String(fetchMock.mock.calls[0][0])).toBe(
+    expect(backtestCalls(fetchMock)[0]).toBe(
       "/api/backtest?pair=GBP_USD&mode=buy_usd&entry=-1&exit=60&min_move=5",
     );
     expect(screen.getByRole("button", { name: "T-1" })).toBeTruthy();
@@ -133,9 +175,42 @@ describe("Backtest", () => {
     expect(screen.getByText(/Buy USD \(sell GBP\/USD\) 1 min before the release/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "T" }));
     await waitFor(() =>
-      expect(fetchMock.mock.calls.map(([p]) => String(p))).toContain(
+      expect(backtestCalls(fetchMock)).toContain(
         "/api/backtest?pair=GBP_USD&mode=buy_usd&entry=0&exit=60&min_move=5",
       ),
     );
+  });
+  it("shows the grid for the page's entry and exit times, and a cell picks them", async () => {
+    const fetchMock = mockApi();
+    renderPage("/backtest?pair=GBP_USD&event=US_CPI");
+    await screen.findByText("Sell");
+    const grids = fetchMock.mock.calls.map(([p]) => String(p)).filter(isGrid);
+    expect(grids[0]).toBe(
+      "/api/backtest/grid?pair=GBP_USD&mode=follow&min_move=5&event=US_CPI" +
+        "&entry=1&entry=2&entry=5&entry=10&exit=15&exit=30&exit=60&exit=120",
+    );
+    const picked = await screen.findByRole("button", {
+      name: "Enter T+1, exit T+60: average +9.9 pips, 4 trades, t 3.1, too few to judge",
+    });
+    expect(picked.getAttribute("aria-pressed")).toBe("true");
+    const good = screen.getByRole("button", {
+      name: "Enter T+1, exit T+15: average +3.2 pips, 14 trades, t 1.4",
+    });
+    expect(good.closest("td")!.className).toMatch(/up/);
+    expect(picked.closest("td")!.className).not.toMatch(/up|down/); // few trades: no tint
+    fireEvent.click(good);
+    await waitFor(() =>
+      expect(backtestCalls(fetchMock)).toContain(
+        "/api/backtest?pair=GBP_USD&mode=follow&entry=1&exit=15&min_move=5&event=US_CPI",
+      ),
+    );
+    // Picking a cell does not ask for the grid again.
+    expect(fetchMock.mock.calls.map(([p]) => String(p)).filter(isGrid)).toHaveLength(1);
+  });
+
+  it("warns when a good t-score rests on few trades", async () => {
+    mockApi({ ...result, summary: { ...result.summary, trades: 5, t_score: 3.11 } });
+    renderPage();
+    expect(await screen.findByText(/Only 5 trades, too few to judge/)).toBeTruthy();
   });
 });

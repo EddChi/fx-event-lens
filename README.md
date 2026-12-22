@@ -20,7 +20,7 @@ Event History: summary stats, how often the first move held or reversed, how wid
 
 ![Event History page](docs/images/event-history.png)
 
-The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) the Backtest page and Paper trading (rules saved from the Backtest page, tracked on new releases with each result sent to Telegram). Event Detail has links to the previous and next release of the same event. A "Past releases" button on This Week and Events opens a chart of that event's past figures against forecast and the GBP/USD move after each.
+The header also links to an Events page (every tracked event, how many releases are stored and how big the move usually is) the Backtest page (with a grid of every entry and exit time for the chosen rule) and Paper trading (rules saved from the Backtest page, tracked on new releases with each result sent to Telegram). Event Detail has links to the previous and next release of the same event. A "Past releases" button on This Week and Events opens a chart of that event's past figures against forecast and the GBP/USD move after each.
 
 ## Status
 

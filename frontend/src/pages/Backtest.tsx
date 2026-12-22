@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import {
   postJson,
   type Backtest as Result,
+  type BacktestGrid,
   type BacktestTrade,
   type EventChoice,
   type PaperSaved,
@@ -10,6 +11,7 @@ import {
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
 import PipValue from "../components/PipValue";
+import RuleGrid from "../components/RuleGrid";
 import ScrollTable from "../components/ScrollTable";
 import SegmentedControl from "../components/SegmentedControl";
 import TradeSummary from "../components/TradeSummary";
@@ -65,6 +67,21 @@ export default function Backtest() {
   const query = new URLSearchParams({ pair, mode, entry, exit, min_move: minMove });
   if (event) query.set("event", event);
   const result = useApi<Result>(`/api/backtest?${query}`);
+  // The grid does not depend on the chosen entry and exit, so picking a cell does not
+  // reload it.
+  const gridQuery = new URLSearchParams({ pair, mode, min_move: minMove });
+  if (event) gridQuery.set("event", event);
+  for (const e of entries) gridQuery.append("entry", e);
+  for (const x of EXITS) gridQuery.append("exit", x);
+  const grid = useApi<BacktestGrid>(`/api/backtest/grid?${gridQuery}`);
+
+  function pickCell(e: number, x: number) {
+    const next = new URLSearchParams(params);
+    next.set("entry", String(e));
+    next.set("exit", String(x));
+    next.set("pair", pair);
+    setParams(next, { replace: true });
+  }
   // Keep the event list while the next result loads, so the dropdown never empties.
   const [known, setKnown] = useState<{ pair: string; events: EventChoice[] }>({
     pair,
@@ -153,6 +170,20 @@ export default function Backtest() {
         />
       </Panel>
 
+      <Panel
+        title="Other entry and exit times"
+        description="The same rule and event with each entry and exit time. Pick a cell to see its result and trades below."
+      >
+        <DataState
+          result={grid}
+          what="the grid"
+          skeletonRows={4}
+          isEmpty={(g) => g.cells.length === 0}
+          empty={<p>No grid for this choice.</p>}
+        >
+          {(g) => <RuleGrid grid={g} entry={Number(entry)} exit={Number(exit)} onPick={pickCell} />}
+        </DataState>
+      </Panel>
       <DataState
         result={result}
         what="the backtest"

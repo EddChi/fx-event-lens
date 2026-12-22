@@ -195,6 +195,17 @@ export interface Backtest {
   no_candles: number;
 }
 
+/** One rule with several entry and exit times (spec section 26). */
+export interface BacktestGrid {
+  pair: string;
+  event: string | null;
+  mode: string;
+  min_move: number;
+  entries: number[]; // rows, earliest first
+  exits: number[]; // columns, earliest first
+  cells: { entry: number; exit: number; summary: BacktestSummary | null }[]; // row by row
+}
+
 export interface EventSummary {
   code: string;
   name: string;

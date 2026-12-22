@@ -213,6 +213,7 @@ def test_openapi_docs(client):
         "/api/occurrences/{occurrence_id}/window",
         "/api/news",
         "/api/backtest",
+        "/api/backtest/grid",
         "/api/paper",
         "/api/paper/rules",
         "/api/paper/rules/{rule_id}",
@@ -339,6 +340,30 @@ def test_backtest_buy_usd_before_the_release(client):
     assert trade["entry_price"] == 1.3
     assert client.get("/api/backtest?entry=-5&mode=follow").status_code == 422
     assert client.get("/api/backtest?entry=-21&mode=buy_usd").status_code == 422
+
+
+def test_backtest_grid(client):
+    r = client.get(
+        "/api/backtest/grid?event=US_CPI&mode=follow&entry=6&entry=1&exit=60&exit=5&exit=60"
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["entries"], body["exits"]) == ([1, 6], [5, 60])
+    cells = {(c["entry"], c["exit"]): c["summary"] for c in body["cells"]}
+    assert list(cells) == [(1, 5), (1, 60), (6, 5), (6, 60)]
+    assert cells[(6, 5)] is None  # entry not before exit
+    # The same numbers as the single backtest of that cell.
+    single = client.get("/api/backtest?event=US_CPI&entry=6&exit=60&mode=follow").json()
+    assert cells[(6, 60)] == single["summary"]
+    assert cells[(1, 60)]["trades"] == 0  # a 1 pip move is under the 5 pip minimum
+
+    fixed = client.get("/api/backtest/grid?mode=buy_usd&min_move=10&entry=-5&exit=60").json()
+    assert fixed["min_move"] == 0.0 and fixed["event"] is None
+    assert fixed["cells"][0]["summary"]["trades"] >= 1
+    assert client.get("/api/backtest/grid?entry=1").status_code == 422  # no exit
+    many = "&".join(f"entry={m}" for m in range(1, 14))
+    assert client.get(f"/api/backtest/grid?{many}&exit=60").status_code == 422
+    assert client.get("/api/backtest/grid?entry=1&exit=60&event=NOPE").status_code == 404
 
 
 def test_paper_rules_rejects_bad_input(client):

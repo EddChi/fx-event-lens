@@ -189,6 +189,8 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
 | GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
 | GET | `/api/events/{code}/spread?limit=24&pair=GBP_USD` | Bid/ask spread around each past release (section 22) |
+| GET | `/api/backtest?event=US_CPI&mode=follow&entry=1&exit=60&min_move=5&pair=GBP_USD` | One rule over past releases, after the spread (section 18) |
+| GET | `/api/backtest/grid?event=US_CPI&mode=follow&min_move=5&entry=1&entry=5&exit=15&exit=60` | The same rule for every entry and exit time given (section 26) |
 | GET | `/api/paper` | Paper trading rules with their records and trades (section 23) |
 | POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
 | POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
@@ -215,7 +217,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
 3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17), then the spread around the release (section 22). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
-5. **Backtest** (section 18). Address `/backtest`.
+5. **Backtest** (sections 18, 24 and 26). Address `/backtest`.
 6. **Paper trading** (section 23). Address `/paper`.
 
 ---
@@ -492,3 +494,13 @@ Started 21 Dec 2026 (Eddy's pick): the paper trading rules and results were only
 - **Import:** `fxlens paper import [file]` adds the rules this machine does not have, keeping their start and stop times. A rule is the same when its settings and start time match; importing twice changes nothing, and a rule stopped on the other machine is stopped here too. Nothing is deleted, so a rule deleted on one machine is deleted on the other by hand. Rules with an unknown event (run `fxlens seed`) or a pair the event does not move are listed and left out.
 - **Filling in the trades:** `fxlens update` has a last step, "paper", that records results from stored candles without sending anything, for releases whose exit is more than 6 hours ago. So on the PC the trades appear after the next update once they are 6 hours old. On the Mac the alerts job has already recorded and announced them by then, so the step finds nothing to do and no message is ever sent twice.
 - **Why not one shared database:** the PC could read the Mac's database over the home network, but only while the Mac is on, awake and on the same network, and the database would have to listen beyond the Mac itself. Copying the rules works with either machine off.
+
+## 26. v2: entry and exit grid, and the few-trades warning
+
+Started 22 Dec 2026 (Eddy's pick): a way to see which entry and exit times work best for a rule, instead of trying them one at a time.
+
+- **Grid:** the Backtest page has an "Other entry and exit times" panel under the controls. Rows are the page's entry choices (1, 2, 5 and 10 minutes for Follow and Fade; T-10, T-5, T-1, T, T+1 and T+5 for Buy USD and Sell USD) and columns its exit choices (T+15, T+30, T+60, T+120). The event, mode and minimum move are the ones chosen above. Each cell shows the average result per trade after the spread, the number of trades and the t-score. Clicking a cell picks its entry and exit, which loads its result and trades below; the grid itself does not reload. The chosen cell is outlined.
+- **Colour:** a cell is tinted green or red by the sign of its average only when it has at least 10 trades. Cells with fewer trades stay grey with muted text, so a lucky handful of releases does not stand out.
+- **Picking the best cell:** the note under the grid says that with 16 or 24 cells to choose from, one or two can look good by luck alone, so the best cell overstates what to expect, and that a block of neighbouring cells that agree is a better sign than one bright cell. Paper trading (section 23) is the honest test of a cell picked this way.
+- **API:** `GET /api/backtest/grid` takes the same `event`, `mode`, `min_move` and `pair` as `/api/backtest`, plus `entry` and `exit` repeated once per row and column (at most 12 of each). It returns `entries`, `exits` and `cells` (entry, exit and the same summary as `/api/backtest`, or no summary when the entry is not before the exit). Each cell's numbers are exactly what `/api/backtest` gives for that entry and exit: the prices of each release are read once for the widest window, and each rule only sees its own window.
+- **Few-trades warning:** on the Backtest and Paper trading pages, "Could it be luck?" says "Only N trades, too few to judge whatever the t-score" when a result has fewer than 10 trades (and at least 3, the minimum for a t-score). Added after a UK CPI backtest showed a t-score of 3.11 from 5 trades.
