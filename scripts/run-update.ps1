@@ -28,10 +28,34 @@ if (-not (Test-Path $fxlens)) {
 # Work in the repo, then put the caller back where they were.
 Push-Location $repo
 try {
-    # Make sure the database container is up. Docker Desktop itself must be running.
-    docker compose up -d --wait 2>&1 | ForEach-Object { Write-Log "$_" }
+    # Make sure the database container is up. After a sign-in or a wake from sleep Docker
+    # Desktop may not be running yet, so start it if needed, then try `docker compose up`
+    # for up to 5 minutes (the same as scripts/run-update.sh on macOS).
+    docker info 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Log "docker compose failed (exit $LASTEXITCODE). Is Docker Desktop running?"
+        $desktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
+        if (Test-Path $desktop) {
+            Write-Log "Docker is not running. Starting Docker Desktop."
+            Start-Process -FilePath $desktop
+        }
+        else {
+            Write-Log "Docker is not running and Docker Desktop was not found at $desktop."
+        }
+    }
+    $composeOk = $false
+    for ($try = 1; $try -le 10; $try++) {
+        docker compose up -d --wait 2>&1 | ForEach-Object { Write-Log "$_" }
+        if ($LASTEXITCODE -eq 0) {
+            $composeOk = $true
+            break
+        }
+        if ($try -lt 10) {
+            Write-Log "docker compose failed, try $try of 10. Waiting 30s."
+            Start-Sleep -Seconds 30
+        }
+    }
+    if (-not $composeOk) {
+        Write-Log "docker compose failed 10 times. Is Docker Desktop installed and running?"
         $code = 3
     }
     else {
