@@ -10,3 +10,4 @@ costs. The spec (`docs/SPEC.md`, section 12) lists the same decisions in one lin
 | [0003](0003-reaction-metric-definition.md) | How a price reaction is measured | 13 Dec 2026 |
 | [0004](0004-free-data-sources.md) | Free data sources, raw responses archived | 14 Dec 2026 |
 | [0005](0005-local-scheduled-update.md) | Scheduled updates on the local PC | 14 Dec 2026 |
+| [0006](0006-free-private-hosting.md) | Free, private hosting | 22 Dec 2026 |

@@ -1,0 +1,44 @@
+# Keeps the hosted copy's data fresh by running the same `fxlens update` as the Mac and the
+# PC, against the hosted database (docs/hosting.md, spec section 27).
+name: Update hosted data
+
+on:
+  schedule:
+    # A few minutes after the local runs: GitHub delays jobs most at the start of an hour.
+    - cron: "37 9 * * *"
+      timezone: "Europe/London"
+    - cron: "7 16 * * *"
+      timezone: "Europe/London"
+    - cron: "37 21 * * *"
+      timezone: "Europe/London"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-update
+
+jobs:
+  update:
+    if: vars.HOSTING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install .
+      - name: Update
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          OANDA_API_TOKEN: ${{ secrets.OANDA_API_TOKEN }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+        run: fxlens update

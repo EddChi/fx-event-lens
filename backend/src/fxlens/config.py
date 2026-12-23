@@ -55,6 +55,12 @@ def load_finnhub_api_key() -> str:
     return _require("FINNHUB_API_KEY")
 
 
+def load_api_key() -> str:
+    """Shared key between the Cloudflare Worker and the hosted API (docs/hosting.md)."""
+    _load_env()
+    return _require("FXLENS_API_KEY")
+
+
 @dataclass(frozen=True)
 class TelegramSettings:
     bot_token: str
