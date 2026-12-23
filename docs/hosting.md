@@ -89,23 +89,25 @@ The deploy job prints the site's address, `https://fx-event-lens.<your-name>.wor
 
 ### 6. Switch the sign-in on
 
-1. In Cloudflare open **Workers & Pages, fx-event-lens, Access** and choose **Protect this Worker behind Access**, for **All traffic**, with the policy that allows only your Cloudflare account. The Zero Trust Free plan covers it (up to 50 users). Cloudflare may ask for a card when you turn Zero Trust on.
-2. In **Zero Trust, Access controls, Applications**, edit the new application and copy its **Application Audience (AUD) Tag**.
-3. Add three more variables to the `production` environment on GitHub:
+1. In Cloudflare open **Compute, Workers & Pages** and press **Set up Zero Trust**. Pick **Zero Trust Free** ($0, up to 50 users). It goes through a checkout page that may ask for a card.
+2. Cloudflare gives you a random team name. To change it, use **Zero Trust, Settings, Team domain** now, because a later change breaks the sign-in until `ACCESS_TEAM_DOMAIN` is updated and deployed.
+3. Open **Workers & Pages, fx-event-lens, Security** and press **Enable access**. Choose **All traffic** and add the **Cloudflare account members** policy. Do not use an email domain: `gmail.com` would let in everyone with a Gmail address.
+4. Press **Manage in Zero Trust** on the same page, open the application's **Additional settings** tab and copy the **Application Audience (AUD) Tag** (64 letters and numbers, not the policy ID).
+5. Add three more variables to the `production` environment on GitHub:
 
 | Variable | Value |
 |---|---|
 | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, with no slash at the end |
-| `ACCESS_AUD` | the tag from step 2 |
+| `ACCESS_AUD` | the tag from point 4 |
 | `SITE_URL` | the site's address, with no slash at the end |
 
-4. Run the CI workflow on `main` once more, then open the site and sign in.
+6. Run the CI workflow on `main` once more, then open the site and sign in.
 
 ## Day to day
 
 - **Deploys:** merging a pull request deploys it once every check has passed. The last step, `scripts/check-hosted.sh`, fails the run if the API does not answer or if either address shows anything without a sign-in or key.
 - **Undo a deploy:** revert the pull request on GitHub and merge the revert. Database migrations are not undone.
-- **Data:** the "Update hosted data" workflow runs three times a day. GitHub emails you when a run fails. To run it now, use **Actions, Update hosted data, Run workflow**.
+- **Data:** the "Update hosted data" workflow runs three times a day and takes about 7 minutes, mostly the many small queries from GitHub to London. GitHub emails you when a run fails. To run it now, use **Actions, Update hosted data, Run workflow**.
 - **Paper trading rules:** after changing rules on the Mac, run `./scripts/copy-db-to-hosted.sh` there. It replaces the hosted data with the Mac's, which has the same releases and prices. Pull `main` and run `alembic upgrade head` first, as in step 1, so that the tables match the deployed code.
 - **Switch it off:** delete the `HOSTING_ENABLED` variable. That stops deploys and updates; delete the projects on Vercel, Cloudflare and Supabase to take it down.
 
