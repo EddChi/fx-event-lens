@@ -3,7 +3,7 @@
 
 import { refusal, type AccessSettings } from "./access";
 import { apiRequest, type ApiSettings } from "./proxy";
-import { route } from "./routes";
+import { fromThisSite, isRead, route } from "./routes";
 
 interface Env extends AccessSettings, ApiSettings {
   ASSETS: Fetcher;
@@ -21,13 +21,13 @@ export default {
     switch (route(request.method, new URL(request.url).pathname)) {
       case "assets":
         return env.ASSETS.fetch(request);
-      case "read-only":
-        return problem(
-          403,
-          "The hosted copy is read only. Change paper trading rules on the computer that runs the alerts.",
-        );
+      case "not-allowed":
+        return problem(403, "The site can only change paper trading rules.");
       case "api": {
-        const onward = apiRequest(request, env);
+        if (!isRead(request.method) && !fromThisSite(request)) {
+          return problem(403, "Changes are only accepted from this site's own pages.");
+        }
+        const onward = await apiRequest(request, env);
         if (!onward) return problem(503, "The API address or key is not set. See docs/hosting.md.");
         const answer = await fetch(onward);
         return new Response(answer.body, {

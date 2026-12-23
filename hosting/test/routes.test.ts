@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { route } from "../src/routes";
+import { fromThisSite, route } from "../src/routes";
 
 it.each([
   ["GET", "/", "assets"],
@@ -8,8 +8,26 @@ it.each([
   ["GET", "/apix", "assets"],
   ["GET", "/api/health", "api"],
   ["HEAD", "/api/events", "api"],
-  ["POST", "/api/paper/rules", "read-only"],
-  ["DELETE", "/api/paper/rules/1", "read-only"],
+  ["POST", "/api/paper/rules", "api"],
+  ["POST", "/api/paper/rules/12/stop", "api"],
+  ["DELETE", "/api/paper/rules/12", "api"],
+  ["DELETE", "/api/paper/rules", "not-allowed"],
+  ["PUT", "/api/paper/rules/12", "not-allowed"],
+  ["POST", "/api/paper/rules/12/stop/x", "not-allowed"],
+  ["POST", "/api/jobs/alerts", "not-allowed"],
+  ["POST", "/api/events", "not-allowed"],
 ])("%s %s goes to %s", (method, path, expected) => {
   expect(route(method, path)).toBe(expected);
+});
+
+it.each([
+  ["https://site.example", true],
+  ["https://evil.example", false],
+  ["null", false],
+  [null, false],
+])("a change from origin %s is allowed: %s", (origin, expected) => {
+  const headers = new Headers();
+  if (origin) headers.set("origin", origin);
+  const request = new Request("https://site.example/api/paper/rules", { method: "POST", headers });
+  expect(fromThisSite(request)).toBe(expected);
 });

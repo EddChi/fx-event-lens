@@ -42,3 +42,9 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
         run: fxlens update
+      # GitHub emails when a run fails, so this is the warning that the alerts have stopped.
+      - name: Check that the online alerts are running
+        if: ${{ !cancelled() && vars.ALERTS_ONLINE == 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: fxlens alerts status

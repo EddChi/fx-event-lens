@@ -13,7 +13,7 @@ import { useApi } from "../useApi";
 import styles from "./Paper.module.css";
 
 /** Saved rules tracked on new releases (spec section 23). The results are worked out and
- * stored by `fxlens alerts watch`; this page only shows them. */
+ * stored by the alerts job (section 28 online, `fxlens alerts watch` on a computer). */
 export default function Paper() {
   const rules = useApi<PaperRule[]>("/api/paper");
   return (
@@ -24,12 +24,10 @@ export default function Paper() {
         description="Rules saved from the Backtest page, tested on new releases only. No orders are placed."
       >
         <p className={`muted small ${styles.note}`}>
-          About 2 minutes after each exit, <code>fxlens alerts watch</code> works out the trade the
-          rule would have taken at the real bid and ask, stores it here and sends it to Telegram.
-          Save rules on the computer that runs the alerts. Each computer has its own database: to
-          copy the rules to the other one, run <code>fxlens paper export</code> here and{" "}
-          <code>fxlens paper import</code> there. Its <code>fxlens update</code> then fills in the
-          same trades, without Telegram, once a release is 6 hours old.
+          A few minutes after each exit, the alerts job works out the trade the rule would have
+          taken at the real bid and ask, stores it here and sends it to Telegram. Save rules where
+          the alerts run: on the website once its alerts are live, otherwise on the computer that
+          runs <code>fxlens alerts watch</code>. The website and each computer keep their own rules.
         </p>
       </Panel>
       <DataState
@@ -117,7 +115,7 @@ function RulePanel({ rule, onChange }: { rule: PaperRule; onChange: () => void }
         s={rule.summary}
         empty={
           rule.summary.releases === 0
-            ? "No releases yet. The first result comes about 2 minutes after the exit of the next release."
+            ? "No releases yet. The first result comes a few minutes after the exit of the next release."
             : "No trades yet: every release so far was skipped."
         }
       />

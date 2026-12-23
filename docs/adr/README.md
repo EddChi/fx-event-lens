@@ -11,3 +11,4 @@ costs. The spec (`docs/SPEC.md`, section 12) lists the same decisions in one lin
 | [0004](0004-free-data-sources.md) | Free data sources, raw responses archived | 14 Dec 2026 |
 | [0005](0005-local-scheduled-update.md) | Scheduled updates on the local PC | 14 Dec 2026 |
 | [0006](0006-free-private-hosting.md) | Free, private hosting | 22 Dec 2026 |
+| [0007](0007-online-alerts-timer.md) | Online alerts on a Supabase timer | 23 Dec 2026 |
