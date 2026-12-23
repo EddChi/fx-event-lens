@@ -104,7 +104,7 @@ Raw API responses are saved under `data/raw/` (git-ignored).
 
 ## Hosting (optional)
 
-A private, read-only copy can run online on free plans: Cloudflare for the site and sign-in, Vercel for the API, Supabase for the database. GitHub Actions deploys it after every merge to main once all checks pass, and updates its data three times a day. Nothing is deployed until you switch it on. Steps are in [docs/hosting.md](docs/hosting.md).
+A private copy can run online on free plans: Cloudflare for the site and sign-in, Vercel for the API, Supabase for the database. GitHub Actions deploys it after every merge to main once all checks pass, and updates its data three times a day. It can also send the Telegram alerts and run paper trading, so no computer has to stay awake. Nothing is deployed until you switch it on. Steps are in [docs/hosting.md](docs/hosting.md).
 
 ## Keeping the data up to date
 
@@ -126,7 +126,7 @@ It runs at the same times, opens Docker Desktop if needed and logs to `data/logs
 
 ## Alerts on your phone (optional)
 
-`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too). If you paper trade any rules (the Paper trading page), it also sends each rule's result about 2 minutes after its exit. Save those rules on the computer that runs the alerts.
+`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too). If you paper trade any rules (the Paper trading page), it also sends each rule's result about 2 minutes after its exit. Save those rules on the computer that runs the alerts. The hosted copy can do all of this instead: see [Online alerts](docs/hosting.md#online-alerts-optional).
 
 1. In Telegram, message @BotFather, send `/newbot` and follow the steps. Put the token it gives you into `.env` as `TELEGRAM_BOT_TOKEN`.
 2. Send your new bot any message, then find your chat id and put it into `.env` as `TELEGRAM_CHAT_ID`:

@@ -56,6 +56,8 @@ from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
 from fxlens.sources.telegram import TelegramClient, TelegramError
 from fxlens.summaries import oanda_bars, summarise
+from fxlens.timed_alerts import COMMAND as TIMED_ALERTS
+from fxlens.timed_alerts import last_run
 from fxlens.update import run_update
 
 UK = ZoneInfo("Europe/London")
@@ -585,6 +587,24 @@ def alerts_test() -> None:
         typer.echo(f"Telegram error: {err}")
         raise typer.Exit(1) from None
     typer.echo("Sent. Check Telegram.")
+
+
+@alerts_app.command("status")
+def alerts_status(
+    max_age: Annotated[int, typer.Option(min=1, help="Fail if older than this, minutes.")] = 30,
+) -> None:
+    """Whether the online timer (docs/hosting.md) is still doing its passes. Exits 1 if the
+    last pass without errors is too old, so a scheduled job can warn about it."""
+    engine = make_engine(load_settings().database_url)
+    last = last_run(engine, TIMED_ALERTS)
+    if last is None:
+        typer.echo("The online timer has never finished a pass in this database.")
+        raise typer.Exit(1)
+    age = round((datetime.now(UTC) - last).total_seconds() / 60)
+    typer.echo(f"Last online pass without errors: {last.astimezone(UK):%Y-%m-%d %H:%M}, {age} min.")
+    if age > max_age:
+        typer.echo("The timer has stopped or is failing. See docs/hosting.md.")
+        raise typer.Exit(1)
 
 
 def _summary_bars():

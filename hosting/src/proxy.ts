@@ -5,17 +5,23 @@ export interface ApiSettings {
   FXLENS_API_KEY?: string;
 }
 
-/** Only the path and query go on. Cookies and the sign-in token stay here. */
-export function apiRequest(request: Request, settings: ApiSettings): Request | null {
+/** Only the path, query and a JSON body go on. Cookies and the sign-in token stay here. */
+export async function apiRequest(request: Request, settings: ApiSettings): Promise<Request | null> {
   const { API_ORIGIN: origin, FXLENS_API_KEY: key } = settings;
   if (!origin || !key) return null;
   const { pathname, search } = new URL(request.url);
   const target = new URL(origin);
   target.pathname = pathname;
   target.search = search;
+  const headers = new Headers({ accept: "application/json", "x-fxlens-key": key });
+  // The only bodies are a paper trading rule's few settings, so reading one whole is fine.
+  const body = request.body ? await request.text() : undefined;
+  const type = request.headers.get("content-type");
+  if (body && type) headers.set("content-type", type);
   return new Request(target, {
     method: request.method,
-    headers: { accept: "application/json", "x-fxlens-key": key },
+    headers,
+    body,
     redirect: "manual",
   });
 }

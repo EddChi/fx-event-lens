@@ -8,14 +8,14 @@ browser -> Cloudflare Access (sign-in) -> Cloudflare Worker -> API on Vercel -> 
 
 GitHub Actions: checks, then migrates and deploys on every merge to main
 GitHub Actions: `fxlens update` at 09:37, 16:07 and 21:37 UK time
+Supabase Cron: calls the API every 5 minutes for Telegram alerts and paper trading (optional)
 ```
 
 Keep it private. OANDA's API agreement for Europe says not to disclose its rates to any other person, so nobody else should be given a sign-in.
 
 ## What the hosted copy does not do
 
-- It is read only. Save, stop and delete paper trading rules on the Mac, then run the copy script (below).
-- It sends no Telegram messages. The Mac still does that.
+- It sends no Telegram messages until you set up the online alerts (below). Until then the Mac does, and only rules saved on the Mac are announced.
 - New headlines get no positive or negative tag, because FinBERT is not installed on the GitHub runner.
 
 ## Set-up (once)
@@ -103,12 +103,62 @@ The deploy job prints the site's address, `https://fx-event-lens.<your-name>.wor
 
 6. Run the CI workflow on `main` once more, then open the site and sign in.
 
+## Online alerts (optional)
+
+Sends the Telegram alerts, summaries and paper trading results without the Mac. The timer starts in silent mode, so you can compare it with the Mac first. The reasons are in [ADR 0007](adr/0007-online-alerts-timer.md).
+
+### 1. Give the API its keys
+
+Do this before merging or deploying, because Vercel only reads new values on the next deploy. Use the values from the Mac's `.env`:
+
+```bash
+cd ~/fx-event-lens/backend
+npx vercel link                                  # once per computer: pick the fx-event-lens-api project
+npx vercel env add OANDA_API_TOKEN production
+npx vercel env add TELEGRAM_BOT_TOKEN production
+npx vercel env add TELEGRAM_CHAT_ID production
+```
+
+### 2. Start the timer in silent mode
+
+After the deploy, open the **SQL Editor** on Supabase, paste [`start-alerts.sql`](../hosting/supabase/start-alerts.sql), replace `PASTE-FXLENS_API_KEY-HERE` with the shared key and press **Run**. If your API has another address, change that line too. The editor can save what you type, so delete the snippet afterwards.
+
+Ten minutes later, run [`check-alerts.sql`](../hosting/supabase/check-alerts.sql). Each row should have status 200 and `"mode":"silent"`.
+
+### 3. Compare with the Mac
+
+After a release or two, compare the times. On the Mac:
+
+```bash
+cd ~/fx-event-lens
+docker compose exec db psql -U fxlens -d fxlens -c "select release_at_utc, sent_at, summary_sent_at from alerts_sent order by 1 desc limit 5"
+```
+
+In the SQL Editor on Supabase:
+
+```sql
+select release_at_utc, sent_at, summary_sent_at from alerts_sent order by 1 desc limit 5;
+```
+
+### 4. Go live
+
+Pick a time with no release in the next hour or the last two. First stop the alerts on the Mac:
+
+```bash
+cd ~/fx-event-lens
+./scripts/schedule-alerts-mac.sh --remove
+```
+
+Then run [`go-live.sql`](../hosting/supabase/go-live.sql) in the SQL Editor. Last, add a repository variable `ALERTS_ONLINE` with the value `true` on GitHub, next to `HOSTING_ENABLED`, so that you get an email if the alerts stop.
+
+From now on, save, stop and delete paper trading rules on the website. To undo it, run `select cron.unschedule('fxlens-alerts');` on Supabase, delete `ALERTS_ONLINE`, and run `./scripts/schedule-alerts-mac.sh` on the Mac.
+
 ## Day to day
 
 - **Deploys:** merging a pull request deploys it once every check has passed. The last step, `scripts/check-hosted.sh`, fails the run if the API does not answer or if either address shows anything without a sign-in or key.
 - **Undo a deploy:** revert the pull request on GitHub and merge the revert. Database migrations are not undone.
 - **Data:** the "Update hosted data" workflow runs three times a day and takes about 7 minutes, mostly the many small queries from GitHub to London. GitHub emails you when a run fails. To run it now, use **Actions, Update hosted data, Run workflow**.
-- **Paper trading rules:** after changing rules on the Mac, run `./scripts/copy-db-to-hosted.sh` there. It replaces the hosted data with the Mac's, which has the same releases and prices. Pull `main` and run `alembic upgrade head` first, as in step 1, so that the tables match the deployed code.
+- **Paper trading rules:** with the online alerts live, change them on the website, and do not run the copy script: it refuses, because it would replace the newest rules. Before that, change them on the Mac and run `./scripts/copy-db-to-hosted.sh` there. It replaces the hosted data with the Mac's, which has the same releases and prices. Pull `main` and run `alembic upgrade head` first, as in step 1, so that the tables match the deployed code.
 - **Switch it off:** delete the `HOSTING_ENABLED` variable. That stops deploys and updates; delete the projects on Vercel, Cloudflare and Supabase to take it down.
 
 ## Free plan limits (checked 22 Dec 2026)
@@ -117,7 +167,7 @@ The deploy job prints the site's address, `https://fx-event-lens.<your-name>.wor
 |---|---|---|
 | Supabase | 500 MB database, 5 GB a month out, no backups | The copy script prints the local size. The Mac and PC databases are the backup. |
 | Supabase | Paused after about a week with too little activity | Three updates a day should keep it awake, though Supabase does not promise it. It emails first, and a paused project keeps its data. |
-| Vercel Hobby | 4 hours of CPU a month, personal use only | Enough for one person. Going over pauses the API rather than charging. |
+| Vercel Hobby | 4 hours of CPU a month, personal use only | Enough for one person. The online alerts use up to about 2 hours of it (an estimate). Going over pauses the API rather than charging. |
 | Cloudflare Workers | 100,000 requests a day, 10 ms CPU each | The Worker only checks the sign-in and passes data on. |
 | GitHub Actions | Schedules stop after 60 days with no activity in a public repo | GitHub shows a button to turn the workflow back on. Until then Supabase may pause too. |
 
@@ -125,6 +175,10 @@ The deploy job prints the site's address, `https://fx-event-lens.<your-name>.wor
 
 | What you see | Likely cause |
 |---|---|
+| The step "Check that the online alerts are running" fails | The timer stopped or every pass fails. `check-alerts.sql` shows why |
+| `check-alerts.sql` shows status 401 | The key in `start-alerts.sql` is not the one on Vercel. Run it again with the right one, then `go-live.sql` if it was live |
+| It shows 503 and "... is not set" | That key is missing on Vercel. Add it and deploy again |
+| It shows no rows | The timer is not running, or Supabase was paused. Run `start-alerts.sql` again |
 | "Sign-in is not set up yet" | `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing, or CI has not run since they were added |
 | "The Cloudflare Access sign-in is not valid" on every load | One of those two has a typo or a slash at the end |
 | "The API address or key is not set" | `API_ORIGIN` or `FXLENS_API_KEY` is missing on GitHub |

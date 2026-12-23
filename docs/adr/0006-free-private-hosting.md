@@ -24,7 +24,7 @@ paid one. Two facts limit the choices:
 - **Supabase (free)** holds the PostgreSQL database, reached through its transaction pooler.
 - **GitHub Actions (free for public repos)** checks, migrates and deploys on every merge to
   main, and runs `fxlens update` three times a day.
-- The hosted copy is read only. The Mac stays the one place for paper trading rules and
+- (Changed on 23 Dec 2026 by [0007](0007-online-alerts-timer.md).) The hosted copy is read only. The Mac stays the one place for paper trading rules and
   Telegram, so nothing is sent twice.
 
 ## Options not taken

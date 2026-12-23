@@ -2,13 +2,22 @@
 
 from datetime import datetime
 
-from sqlalchemy import Engine, func, insert, select
+from sqlalchemy import Engine, delete, func, insert, select
 
 from fxlens.db.models import IngestRun
 
 
 def record_run(engine: Engine, command: str, summary: str, finished_at: datetime) -> None:
     with engine.begin() as conn:
+        conn.execute(
+            insert(IngestRun).values(command=command, finished_at=finished_at, summary=summary)
+        )
+
+
+def record_latest_run(engine: Engine, command: str, summary: str, finished_at: datetime) -> None:
+    """Like record_run, but keeps only the newest row, for a job that runs all day."""
+    with engine.begin() as conn:
+        conn.execute(delete(IngestRun).where(IngestRun.command == command))
         conn.execute(
             insert(IngestRun).values(command=command, finished_at=finished_at, summary=summary)
         )

@@ -4,6 +4,9 @@
 # whenever the hosted copy should get newer rules:
 #   ./scripts/copy-db-to-hosted.sh   # from the repo root
 #
+# Once the hosted copy sends the alerts, it holds the newest rules and trades, so this stops
+# instead of replacing them. Add --replace-live to do it anyway.
+#
 # Reads HOSTED_DATABASE_URL from .env. Everything in the hosted fxlens tables is replaced,
 # so it shows both row counts and asks first. The local database is only read.
 #
@@ -37,6 +40,13 @@ if [ "$(hosted -Atc "select to_regclass('public.paper_rules') is not null")" = "
     echo "Hosted: $(hosted -Atc "$counts")"
 else
     echo "Hosted: empty"
+fi
+live="select count(*) from ingest_runs where command = 'timed alerts' and summary = 'live'"
+if [ "$(hosted -Atc "select to_regclass('public.ingest_runs') is not null")" = "t" ] &&
+    [ "$(hosted -Atc "$live")" != "0" ] && [ "${1:-}" != "--replace-live" ]; then
+    echo "The hosted copy sends the alerts and holds the newest paper trading rules."
+    echo "Copying would replace them. Nothing changed. To do it anyway, add --replace-live."
+    exit 1
 fi
 printf "Replace the hosted data with the local data? Type yes: "
 read -r answer
