@@ -20,6 +20,8 @@ due 15 minutes before a release, so a timer that is often 10 minutes late is no 
   Mac, before it is switched to live.
 - **Paper trading rules are changed on the site,** because the alerts read them from the
   hosted database.
+- **The same timer starts the data updates** (added 24 Dec 2026). The work still runs on
+  GitHub, but GitHub's own schedule started it hours late.
 
 ## Options not taken
 
@@ -32,9 +34,13 @@ due 15 minutes before a release, so a timer that is often 10 minutes late is no 
 
 ## Consequences
 
-- Supabase publishes no promise of punctuality either, which is why silent mode exists.
+- Supabase publishes no promise of punctuality either, which is why silent mode exists. In
+  the first 20 hours all 236 checks ran, at most 0.6 seconds late, and the API used 35
+  seconds of CPU.
 - Paper trading results and summaries can arrive up to 5 minutes later than from the Mac.
-- If Supabase pauses the project, the alerts stop too. `fxlens alerts status` in the update
-  workflow turns that into an email from GitHub.
+- If Supabase pauses the project, the alerts and updates stop too. A separate GitHub
+  workflow checks for that and fails, which sends an email.
+- A GitHub token that can start this repository's workflows is in Supabase Vault. It
+  expires, and the updates stop until it is replaced.
 - The API key and the OANDA and Telegram keys are now in more places: Supabase Vault holds
   the first, Vercel the others.

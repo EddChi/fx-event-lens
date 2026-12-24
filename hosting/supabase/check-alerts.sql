@@ -1,5 +1,6 @@
--- The last 6 hours of online alerts passes, newest first (docs/hosting.md). answered is when
--- the API replied, status_code should be 200, and content says what the pass did.
+-- What the timer did in the last 6 hours, newest first (docs/hosting.md). status_code should
+-- be 200 (GitHub, for the data updates, may answer 204). content says what an alerts pass
+-- did, or gives GitHub's answer when it started an update.
 
 select
   to_char(r.created at time zone 'Europe/London', 'Dy DD Mon HH24:MI:SS') as answered,
