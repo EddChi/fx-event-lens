@@ -1,0 +1,8 @@
+.note {
+  margin: 0 0 var(--space-3);
+}
+
+.heading {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--text-lg);
+}

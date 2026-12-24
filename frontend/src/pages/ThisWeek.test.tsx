@@ -97,11 +97,51 @@ describe("This Week", () => {
     expect(calls).toContain("/api/news?ccy=USD,EUR&hours=24&limit=50");
   });
 
-  it("asks for the calendar command when there are no events", async () => {
-    mockApi({ "/api/events/upcoming": [], "/api/news": [], "/api/health": health });
+  it("lists the next weeks' official dates when this week has no events left", async () => {
+    const payrolls: UpcomingEvent = {
+      release_at_utc: "2027-01-08T13:30:00Z",
+      currency: "USD",
+      title: "Non-Farm Payrolls",
+      impact: "high",
+      forecast: null,
+      previous: null,
+      event_code: "US_NFP",
+      occurrence_id: null,
+      source: "fred",
+    };
+    mockApi({
+      "/api/events/upcoming": [],
+      "/api/events/scheduled": [payrolls],
+      "/api/news": [],
+      "/api/health": health,
+    });
     renderPage();
-    expect(await screen.findByText(/No events in the next 7 days/)).toBeTruthy();
-    expect(screen.getAllByText("fxlens update").length).toBeGreaterThan(0);
+    expect(await screen.findByText("Non-Farm Payrolls")).toBeTruthy();
+    expect(screen.getByText(/No high-impact events left this week/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Coming up in the next 5 weeks" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Fri 8 Jan" })).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
+      "/api/events/scheduled?days=35&ccy=USD,GBP&impact=high",
+    );
+  });
+
+  it("does not ask for later dates while this week has events", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    await screen.findByText("Official Bank Rate");
+    const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
+    expect(calls.some((p) => p.startsWith("/api/events/scheduled"))).toBe(false);
+  });
+
+  it("asks for the update command when no dates are stored", async () => {
+    mockApi({
+      "/api/events/upcoming": [],
+      "/api/events/scheduled": [],
+      "/api/news": [],
+      "/api/health": health,
+    });
+    renderPage();
+    expect(await screen.findByText(/No dates stored yet/)).toBeTruthy();
   });
 
   it("says when the API is down, and retries", async () => {
