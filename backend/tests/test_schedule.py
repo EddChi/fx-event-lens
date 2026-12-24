@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from fxlens.alerts import due_releases
 from fxlens.api.app import create_app, get_now
 from fxlens.db.models import EventOccurrence, ScheduledRelease
-from fxlens.ingest_schedule import ingest_schedule
+from fxlens.ingest_schedule import US_DATES_FILE, ingest_schedule, read_us_dates
 from fxlens.seed import run_seed
 from fxlens.sources.fred import BASE_URL as FRED_URL
 from fxlens.sources.fred import FredClient
@@ -56,12 +56,19 @@ class FakeOns:
 
 
 @pytest.fixture
-def db(engine, seeds_dir):
+def no_us_dates(tmp_path):
+    """A seeds folder whose US date file is empty."""
+    (tmp_path / US_DATES_FILE).write_text("event_code,date\n")
+    return tmp_path
+
+
+@pytest.fixture
+def db(engine, seeds_dir, no_us_dates):
     run_seed(engine, seeds_dir)
     fred = FakeFred(
         {CPI: ["2026-12-10", "2027-01-13", "2027-08-11"], NFP: ["2027-01-08"], GDP: ["2027-01-28"]}
     )
-    counts = ingest_schedule(engine, fred, FakeOns(), NOW)
+    counts = ingest_schedule(engine, fred, FakeOns(), NOW, no_us_dates)
     # The past date and the one beyond the horizon are left out.
     assert (counts["US_CPI"], counts["US_NFP"], counts["US_PCE"], counts["UK_CPI"]) == (1, 1, 0, 1)
     return engine
@@ -95,8 +102,35 @@ def test_filters_by_currency_and_impact(client):
     assert listed(client, "?impact=medium") == []
 
 
-def test_a_moved_or_cancelled_release_does_not_linger(db):
-    ingest_schedule(db, FakeFred({CPI: ["2027-01-14"]}), FakeOns(cancelled=True), NOW)
+def stored(engine, code):
+    query = select(ScheduledRelease.release_at_utc, ScheduledRelease.source)
+    with engine.connect() as conn:
+        rows = conn.execute(query.where(ScheduledRelease.event_code == code))
+        return sorted((t.date().isoformat(), source) for t, source in rows)
+
+
+def test_seed_file_fills_in_after_the_last_date_fred_has(db, seeds_dir):
+    seed = f"seed:{US_DATES_FILE}"
+    # FRED had no 2027 dates at all on 24 Dec 2026.
+    ingest_schedule(db, FakeFred({}), None, NOW, seeds_dir)
+    assert stored(db, "US_CPI") == [("2027-01-13", seed), ("2027-02-11", seed)]
+    # Where FRED has a date it wins, here one moved a day later.
+    ingest_schedule(db, FakeFred({CPI: ["2027-01-14"]}), None, NOW, seeds_dir)
+    assert stored(db, "US_CPI") == [("2027-01-14", "fred"), ("2027-02-11", seed)]
+
+
+def test_seed_file_covers_every_us_data_event_once_a_month(db, seeds_dir):
+    dates = read_us_dates(seeds_dir)
+    assert set(dates) == {"US_CPI", "US_GDP", "US_NFP", "US_PCE", "US_RETAIL"}
+    for days in dates.values():
+        assert days == sorted(days)
+        assert [d.month for d in days if d.year == 2027] == list(range(1, 13))
+        assert all(d.weekday() < 5 for d in days)
+
+
+def test_a_moved_or_cancelled_release_does_not_linger(db, no_us_dates):
+    fred = FakeFred({CPI: ["2027-01-14"]})
+    ingest_schedule(db, fred, FakeOns(cancelled=True), NOW, no_us_dates)
     with db.connect() as conn:
         rows = conn.execute(select(ScheduledRelease.event_code, ScheduledRelease.release_at_utc))
         assert [(c, t.date()) for c, t in rows] == [("US_CPI", date(2027, 1, 14))]

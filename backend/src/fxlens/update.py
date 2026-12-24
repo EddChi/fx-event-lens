@@ -29,6 +29,7 @@ import requests
 from sqlalchemy import Engine, and_, func, select
 
 from fxlens.compute_reactions import compute_reactions
+from fxlens.config import find_seeds_dir
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence
 from fxlens.db.runs import record_run
 from fxlens.forecasts import compute_forecasts
@@ -215,15 +216,16 @@ def run_update(
     done("forecasts", "compute forecasts", f"{counts}, {r.no_release} not stored yet")
 
     # 3d. dates of future releases, for This Week when the weekly calendar has run out
-    if fred is None:
-        failed("schedule", "skipped: FRED_API_KEY is not set")
-    else:
-        try:
-            counts = ingest_schedule(engine, fred, ons, now)
-            done("schedule", "ingest schedule", "future releases stored: " + ", ".join(
-                f"{code} {n}" for code, n in counts.items()))  # fmt: skip
-        except (ValueError, KeyError, requests.RequestException) as err:
-            failed("schedule", f"{type(err).__name__}: {err}")
+    try:
+        counts = ingest_schedule(engine, fred, ons, now, find_seeds_dir())
+        stored = "future releases stored: " + ", ".join(f"{c} {n}" for c, n in counts.items())
+        # Every tracked event comes out monthly, so none in 60 days means a source has run dry.
+        if empty := [c for c, n in counts.items() if n == 0]:
+            failed("schedule", f"no dates for {', '.join(empty)} (see seeds/README.md); {stored}")
+        else:
+            done("schedule", "ingest schedule", stored)
+    except (ValueError, KeyError, requests.RequestException) as err:
+        failed("schedule", f"{type(err).__name__}: {err}")
 
     # 4. prices
     if oanda is None:
