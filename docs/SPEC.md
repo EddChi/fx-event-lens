@@ -268,7 +268,7 @@ fx-event-lens/
 ├── hosting/                   ← Cloudflare Worker for the hosted copy (section 27)
 ├── docker-compose.yml         ← added in M2 (PostgreSQL)
 ├── .env.example
-└── .github/workflows/         ← ci.yml (checks, deploy), update.yml (hosted data)
+└── .github/workflows/         ← ci.yml (checks, deploy), update.yml (hosted data), check-updates.yml
 ```
 
 ---
@@ -521,11 +521,11 @@ Started 22 Dec 2026 (Eddy's ask): CI through GitHub workflows, with Cloudflare a
 - **Changes:** until 23 Dec 2026 the Worker accepted only GET and HEAD on `/api`. It now also passes on changes to paper trading rules (section 28). `scripts/copy-db-to-hosted.sh` replaces the hosted data with the local database, in one transaction, after showing both row counts and asking.
 - **CI (`ci.yml`):** the backend and frontend checks as before, plus a `hosting` job (format, types, tests, a Worker build that deploys nothing, script syntax). A newer push to a pull request cancels the older run.
 - **Deploy (`ci.yml`, job `deploy`):** runs only on `main`, only when all three check jobs passed, and only when the repository variable `HOSTING_ENABLED` is `true`. It can also be run by hand (Actions, CI, Run workflow). In order: build the frontend, `alembic upgrade head` and `fxlens seed` on Supabase, the API to Vercel, the site to Cloudflare, then `scripts/check-hosted.sh`. That check fails the run unless the API answers with the key, and both addresses refuse without a key or sign-in. Migrations run before the new code is live, so a migration must also work with the code it replaces.
-- **Data (`update.yml`):** `fxlens update` at 09:37, 16:07 and 21:37 UK time, and by hand. It exits with an error if any step fails, so GitHub sends an email. The raw vendor files are not kept, but calendar snapshots are in the database. The 5 minute calendar guard reads those files, so it does not cover this job; three runs a day stay well inside the feed's limit. The sentiment step is skipped.
+- **Data (`update.yml`):** `fxlens update` at 09:37, 16:37 and 21:37 UK time, started by Supabase Cron since 24 Dec 2026 (section 28), and by hand. It exits with an error if any step fails, so GitHub sends an email. The raw vendor files are not kept, but calendar snapshots are in the database. The 5 minute calendar guard reads those files, so it does not cover this job; three runs a day stay well inside the feed's limit. The sentiment step is skipped.
 - **Secrets:** in the GitHub environment `production`, limited to `main`. Pull requests cannot read them.
 - **Database connection:** on port 6543 (the transaction pooler) prepared statements are turned off, as Supabase asks, and pooled connections are checked before use.
 - **Checked on 23 Dec 2026:** the first deploy, the sign-in (strangers are sent to the sign-in page), the copy from the Mac (244 releases, 49,974 candles, 8 paper rules) and one update started by hand. Every step passed in 408 seconds, and Forex Factory answers GitHub's servers.
-- **Not verified yet:** fetching new OANDA prices from GitHub, because the copied data already had them all, and an update started by the timer.
+- **Checked later:** an update started by GitHub's own schedule fetched new OANDA prices on 23 Dec 2026, but it began at 16:49. The next night's 21:37 run began at 01:51.
 
 ## 28. v2: alerts and paper trading online
 
@@ -539,5 +539,8 @@ Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac 
 - **Calendar:** nothing stays on disk between calls, so the guard reads `ingest_runs`: fetch when nothing has fetched for 6 hours, trying at most every 30 minutes. A calendar more than 24 hours old counts as an error, because releases could be missing from it.
 - **Rules on the site:** the Worker passes on saving, stopping and deleting paper trading rules, and nothing else that changes data. It refuses a change whose `Origin` header is not the site itself, so another web page cannot use a signed-in browser.
 - **One home for the rules:** once live, the hosted database has the newest rules and trades. `scripts/copy-db-to-hosted.sh` then refuses to replace them unless given `--replace-live`. Rules saved on a computer are not seen by the online alerts.
-- **If it stops:** each pass without errors replaces one `timed alerts` row in `ingest_runs`. `fxlens alerts status` fails when that row is more than 30 minutes old, and the update workflow runs it when the repository variable `ALERTS_ONLINE` is `true`, so GitHub sends an email.
-- **Not verified yet:** how punctual Supabase Cron is, the CPU use on Vercel, and whether Forex Factory answers Vercel's servers. The silent run is there to find out.
+- **If it stops:** each pass without errors replaces one `timed alerts` row in `ingest_runs`. `fxlens alerts status` fails when that row is more than 30 minutes old, and the `check-updates.yml` workflow runs it when the repository variable `ALERTS_ONLINE` is `true`, so GitHub sends an email.
+- **Data updates** (added 24 Dec 2026, Eddy's pick): the same timer starts `update.yml` through GitHub's API at 09:37, 16:37 and 21:37 UK time (`hosting/supabase/start-updates.sql`), because GitHub's own schedule was hours late. The timer runs in UTC, so it wakes at both the winter and summer hour and only acts at the right one. The work stays on GitHub and uses no Vercel time. The token is in Supabase Vault and can only manage this repository's Actions.
+- **If the updates stop:** the timer cannot report its own death, so `check-updates.yml` runs on GitHub's schedule three times a day, where lateness does not matter. `fxlens update-status` fails when the last update is more than 14 hours old (the longest normal gap is 12). It is a separate workflow because GitHub turns off a scheduled one after 60 days without repo activity, which must not stop the updates.
+- **Checked on 24 Dec 2026:** in the first 20 hours of silent mode all 236 checks ran, at most 0.6 seconds late, and the API used 35 seconds of CPU in total, visits included. Prices come from OANDA to Vercel.
+- **Not verified yet:** one real alert next to the Mac's, and whether Forex Factory answers Vercel's servers.

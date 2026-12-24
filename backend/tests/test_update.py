@@ -10,7 +10,9 @@ import requests
 from sqlalchemy import delete, func, select, update
 from typer.testing import CliRunner
 
+from fxlens.cli import app
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence, IngestRun, ReactionMetric
+from fxlens.db.runs import record_run
 from fxlens.seed import run_seed
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.oanda import CandleRequest, format_oanda_time
@@ -276,3 +278,12 @@ def test_calendar_fetched_minutes_ago_is_not_a_failure(engine, seeds_dir, tmp_pa
     results = run(engine, tmp_path, now=NOW + timedelta(minutes=2))
     calendar = results[0]
     assert calendar.ok and calendar.message.startswith("skipped: Last fetch was at")
+
+
+def test_update_status_fails_when_updates_stop(engine, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+    run = CliRunner()
+    assert run.invoke(app, ["update-status"]).exit_code == 1  # never ran
+    record_run(engine, "update", "", datetime.now(UTC) - timedelta(hours=13))
+    assert run.invoke(app, ["update-status"]).exit_code == 0
+    assert run.invoke(app, ["update-status", "--max-age", "12"]).exit_code == 1

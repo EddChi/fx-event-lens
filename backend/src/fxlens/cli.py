@@ -540,6 +540,24 @@ def update() -> None:
         raise typer.Exit(1)
 
 
+@app.command("update-status")
+def update_status(
+    max_age: Annotated[int, typer.Option(min=1, help="Fail if older than this, hours.")] = 14,
+) -> None:
+    """Whether `fxlens update` has run lately. Exits 1 if not, so a scheduled job can warn
+    about it. The longest normal gap is 12 hours, overnight."""
+    engine = make_engine(load_settings().database_url)
+    last = last_run(engine, "update")
+    if last is None:
+        typer.echo("No update has run in this database.")
+        raise typer.Exit(1)
+    hours = (datetime.now(UTC) - last).total_seconds() / 3600
+    typer.echo(f"Last update: {last.astimezone(UK):%Y-%m-%d %H:%M} UK time, {hours:.1f} hours ago.")
+    if hours > max_age:
+        typer.echo("Updates have stopped. See docs/hosting.md.")
+        raise typer.Exit(1)
+
+
 alerts_app = typer.Typer(
     help="Telegram alerts shortly before high-impact USD and GBP releases, a summary "
     "of the GBP/USD move about an hour after each, and paper trading results.",

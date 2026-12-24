@@ -2,15 +2,9 @@
 # PC, against the hosted database (docs/hosting.md, spec section 27).
 name: Update hosted data
 
+# Supabase Cron starts it at 09:37, 16:37 and 21:37 UK time (hosting/supabase/start-updates.sql),
+# because GitHub's own schedule started it hours late.
 on:
-  schedule:
-    # A few minutes after the local runs: GitHub delays jobs most at the start of an hour.
-    - cron: "37 9 * * *"
-      timezone: "Europe/London"
-    - cron: "7 16 * * *"
-      timezone: "Europe/London"
-    - cron: "37 21 * * *"
-      timezone: "Europe/London"
   workflow_dispatch:
 
 permissions:
@@ -42,9 +36,3 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
         run: fxlens update
-      # GitHub emails when a run fails, so this is the warning that the alerts have stopped.
-      - name: Check that the online alerts are running
-        if: ${{ !cancelled() && vars.ALERTS_ONLINE == 'true' }}
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: fxlens alerts status

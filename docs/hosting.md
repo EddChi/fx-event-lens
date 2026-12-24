@@ -7,7 +7,7 @@ browser -> Cloudflare Access (sign-in) -> Cloudflare Worker -> API on Vercel -> 
                                           (serves the pages)   (FastAPI)        (PostgreSQL)
 
 GitHub Actions: checks, then migrates and deploys on every merge to main
-GitHub Actions: `fxlens update` at 09:37, 16:07 and 21:37 UK time
+GitHub Actions: `fxlens update`, started by Supabase Cron at 09:37, 16:37 and 21:37 UK time
 Supabase Cron: calls the API every 5 minutes for Telegram alerts and paper trading (optional)
 ```
 
@@ -149,15 +149,24 @@ cd ~/fx-event-lens
 ./scripts/schedule-alerts-mac.sh --remove
 ```
 
-Then run [`go-live.sql`](../hosting/supabase/go-live.sql) in the SQL Editor. Last, add a repository variable `ALERTS_ONLINE` with the value `true` on GitHub, next to `HOSTING_ENABLED`, so that you get an email if the alerts stop.
+Then run [`go-live.sql`](../hosting/supabase/go-live.sql) in the SQL Editor. Last, add a repository variable `ALERTS_ONLINE` with the value `true` on GitHub, next to `HOSTING_ENABLED`, so that the "Check the hosted timer" workflow emails you if the alerts stop.
 
 From now on, save, stop and delete paper trading rules on the website. To undo it, run `select cron.unschedule('fxlens-alerts');` on Supabase, delete `ALERTS_ONLINE`, and run `./scripts/schedule-alerts-mac.sh` on the Mac.
+
+## Data updates on time
+
+Supabase starts the "Update hosted data" workflow, because GitHub's own schedule can be hours late. The update itself still runs on GitHub. Do step 2 of the online alerts first.
+
+1. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new). Under **Repository access** choose **Only select repositories** and pick `fx-event-lens`. Under **Permissions** add **Actions** with **Read and write**, and nothing else. Give it a year.
+2. In the **SQL Editor** on Supabase, paste [`start-updates.sql`](../hosting/supabase/start-updates.sql), replace `PASTE-GITHUB-TOKEN-HERE` and press **Run**. If your repo has another name, change the address too. Delete the saved snippet afterwards, because it contains the token.
+
+When the token is about to expire, make a new one and run the snippet again.
 
 ## Day to day
 
 - **Deploys:** merging a pull request deploys it once every check has passed. The last step, `scripts/check-hosted.sh`, fails the run if the API does not answer or if either address shows anything without a sign-in or key.
 - **Undo a deploy:** revert the pull request on GitHub and merge the revert. Database migrations are not undone.
-- **Data:** the "Update hosted data" workflow runs three times a day and takes about 7 minutes, mostly the many small queries from GitHub to London. GitHub emails you when a run fails. To run it now, use **Actions, Update hosted data, Run workflow**.
+- **Data:** the "Update hosted data" workflow runs three times a day and takes about 7 minutes, mostly the many small queries from GitHub to London. GitHub emails you when a run fails. A second workflow, "Check the hosted timer", fails if there was no update in the last 14 hours. To run an update now, use **Actions, Update hosted data, Run workflow**.
 - **Paper trading rules:** with the online alerts live, change them on the website, and do not run the copy script: it refuses, because it would replace the newest rules. Before that, change them on the Mac and run `./scripts/copy-db-to-hosted.sh` there. It replaces the hosted data with the Mac's, which has the same releases and prices. Pull `main` and run `alembic upgrade head` first, as in step 1, so that the tables match the deployed code.
 - **Switch it off:** delete the `HOSTING_ENABLED` variable. That stops deploys and updates; delete the projects on Vercel, Cloudflare and Supabase to take it down.
 
@@ -166,17 +175,18 @@ From now on, save, stop and delete paper trading rules on the website. To undo i
 | Service | Limit | What it means here |
 |---|---|---|
 | Supabase | 500 MB database, 5 GB a month out, no backups | The copy script prints the local size. The Mac and PC databases are the backup. |
-| Supabase | Paused after about a week with too little activity | Three updates a day should keep it awake, though Supabase does not promise it. It emails first, and a paused project keeps its data. |
-| Vercel Hobby | 4 hours of CPU a month, personal use only | Enough for one person. The online alerts use up to about 2 hours of it (an estimate). Going over pauses the API rather than charging. |
+| Supabase | Paused after about a week with too little activity | A check every 5 minutes should keep it awake, though Supabase does not promise it. It emails first, and a paused project keeps its data. |
+| Vercel Hobby | 4 hours of CPU a month, personal use only | Enough for one person. The online alerts use roughly 10 to 20 minutes of it (35 seconds in the first 20 hours). Going over pauses the API rather than charging. |
 | Cloudflare Workers | 100,000 requests a day, 10 ms CPU each | The Worker only checks the sign-in and passes data on. |
-| GitHub Actions | Schedules stop after 60 days with no activity in a public repo | GitHub shows a button to turn the workflow back on. Until then Supabase may pause too. |
+| GitHub Actions | Schedules stop after 60 days with no activity in a public repo | Only the "Check the hosted timer" workflow has a schedule, so you would lose its warnings, not the updates. GitHub shows a button to turn it back on. |
 
 ## If something is wrong
 
 | What you see | Likely cause |
 |---|---|
-| The step "Check that the online alerts are running" fails | The timer stopped or every pass fails. `check-alerts.sql` shows why |
+| The step "The online alerts are running" fails | The timer stopped or every pass fails. `check-alerts.sql` shows why |
 | `check-alerts.sql` shows status 401 | The key in `start-alerts.sql` is not the one on Vercel. Run it again with the right one, then `go-live.sql` if it was live |
+| The step "The data was updated in the last 14 hours" fails | Usually the GitHub token expired: `check-alerts.sql` then shows a 401 from GitHub. Make a new one and run `start-updates.sql` again |
 | It shows 503 and "... is not set" | That key is missing on Vercel. Add it and deploy again |
 | It shows no rows | The timer is not running, or Supabase was paused. Run `start-alerts.sql` again |
 | "Sign-in is not set up yet" | `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing, or CI has not run since they were added |

@@ -1,0 +1,37 @@
+# Warns when the Supabase timer stops (docs/hosting.md, spec section 28). The timer starts the
+# data updates and the online alerts, so something else has to notice when it does not.
+# GitHub emails when this fails. Its schedule can be hours late, which is fine for a check.
+name: Check the hosted timer
+
+on:
+  schedule:
+    - cron: "17 7,13,19 * * *"
+      timezone: "Europe/London"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: vars.HOSTING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install .
+      - name: The data was updated in the last 14 hours
+        run: fxlens update-status
+      - name: The online alerts are running
+        if: ${{ !cancelled() && vars.ALERTS_ONLINE == 'true' }}
+        run: fxlens alerts status
