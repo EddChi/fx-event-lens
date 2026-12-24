@@ -16,7 +16,6 @@ Keep it private. OANDA's API agreement for Europe says not to disclose its rates
 ## What the hosted copy does not do
 
 - It sends no Telegram messages until you set up the online alerts (below). Until then the Mac does, and only rules saved on the Mac are announced.
-- New headlines get no positive or negative tag, because FinBERT is not installed on the GitHub runner.
 
 ## Set-up (once)
 
@@ -166,7 +165,7 @@ When the token is about to expire, make a new one and run the snippet again.
 
 - **Deploys:** merging a pull request deploys it once every check has passed. The last step, `scripts/check-hosted.sh`, fails the run if the API does not answer or if either address shows anything without a sign-in or key.
 - **Undo a deploy:** revert the pull request on GitHub and merge the revert. Database migrations are not undone.
-- **Data:** the "Update hosted data" workflow runs three times a day and takes about 7 minutes, mostly the many small queries from GitHub to London. GitHub emails you when a run fails. A second workflow, "Check the hosted timer", fails if there was no update in the last 14 hours. To run an update now, use **Actions, Update hosted data, Run workflow**.
+- **Data:** the "Update hosted data" workflow runs three times a day and takes about 7 minutes, mostly the many small queries from GitHub to London. New headlines get their positive, negative or neutral tag from a second job a few minutes later. GitHub emails you when a run fails. A second workflow, "Check the hosted timer", fails if there was no update in the last 14 hours. To run an update now, use **Actions, Update hosted data, Run workflow**.
 - **Paper trading rules:** with the online alerts live, change them on the website, and do not run the copy script: it refuses, because it would replace the newest rules. Before that, change them on the Mac and run `./scripts/copy-db-to-hosted.sh` there. It replaces the hosted data with the Mac's, which has the same releases and prices. Pull `main` and run `alembic upgrade head` first, as in step 1, so that the tables match the deployed code.
 - **Switch it off:** delete the `HOSTING_ENABLED` variable. That stops deploys and updates; delete the projects on Vercel, Cloudflare and Supabase to take it down.
 

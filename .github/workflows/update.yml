@@ -36,3 +36,36 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
         run: fxlens update
+
+  # Tags new headlines positive, negative or neutral (spec section 14). A separate job, so
+  # that the large install never delays or breaks the data update.
+  headline-tags:
+    needs: update
+    if: ${{ !cancelled() && vars.HOSTING_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      HF_HOME: ${{ github.workspace }}/.hf-cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # The model never changes, so keep the 440 MB download between runs.
+      - uses: actions/cache@v6
+        with:
+          path: .hf-cache
+          key: finbert-1
+      # PyTorch's own index has the build without GPU support, which is far smaller.
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install ".[sentiment]"
+      - name: Tag new headlines
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: fxlens compute sentiment
