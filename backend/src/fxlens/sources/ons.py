@@ -1,8 +1,8 @@
 """ONS (Office for National Statistics) API: UK release dates and figures. No key needed.
 
 Docs: https://developer.ons.gov.uk/
-- Release dates: GET /v1/search/releases with query, release-type=type-published,
-  fromDate, toDate and limit (at most 1000). Each release has a title such as
+- Release dates: GET /v1/search/releases with query, release-type (type-published or
+  type-upcoming), fromDate, toDate and limit (at most 1000). Each release has a title such as
   "Consumer price inflation, UK: November 2026" and a release_date in UTC
   ("2026-12-16T07:00:00.000Z").
 - Figures: GET /v1/data?uri=<time series uri>. Returns the same JSON as the website's
@@ -138,12 +138,12 @@ class OnsClient:
         resp.raise_for_status()
         return resp.json()
 
-    def releases(self, query: str, since: date, until: date) -> dict:
+    def releases(self, query: str, since: date, until: date, upcoming: bool = False) -> dict:
         return self.get(
             "search/releases",
             {
                 "query": query,
-                "release-type": "type-published",
+                "release-type": "type-upcoming" if upcoming else "type-published",
                 "fromDate": since.isoformat(),
                 "toDate": until.isoformat(),
                 "sort": "release_date_asc",

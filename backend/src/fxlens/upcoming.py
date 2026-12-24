@@ -10,7 +10,12 @@ from sqlalchemy import and_, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from fxlens.db.models import CalendarSnapshot, EventDefinition, EventOccurrence
+from fxlens.db.models import (
+    CalendarSnapshot,
+    EventDefinition,
+    EventOccurrence,
+    ScheduledRelease,
+)
 from fxlens.domain.calendar import event_code_for
 from fxlens.sources.forexfactory import parse_events
 
@@ -25,7 +30,7 @@ class Upcoming:
     previous: str | None
     event_code: str | None  # set when we track this event, links to its history
     occurrence_id: int | None
-    source: str  # forexfactory or seed
+    source: str  # forexfactory, seed, fred or ons
 
 
 def _utc(value: datetime) -> datetime:
@@ -101,3 +106,48 @@ def upcoming_events(
             )
         )
     return sorted(out, key=lambda u: (u.release_at_utc, u.currency, u.title))
+
+
+# FRED's GDP dates cover all three estimates of a quarter, not only the advance one.
+SCHEDULED_NAMES = {"US_GDP": "GDP"}
+
+
+def scheduled_events(
+    conn: Connection | Session,
+    start: datetime,
+    end: datetime,
+    currencies: set[str],
+    impacts: set[str],
+) -> list[Upcoming]:
+    """Tracked events with a known date in start <= t < end: official release calendars
+    (ingest_schedule) and seeded central bank dates. No forecasts. For looking ahead only:
+    the alerts use upcoming_events."""
+    chosen = (EventDefinition.currency.in_(currencies), EventDefinition.impact.in_(impacts))
+    found: dict[tuple[str, datetime], Upcoming] = {}
+    for table in (ScheduledRelease, EventOccurrence):
+        rows = conn.execute(
+            select(
+                table.event_code,
+                table.release_at_utc,
+                table.source,
+                EventDefinition.name,
+                EventDefinition.currency,
+                EventDefinition.impact,
+            )
+            .join(EventDefinition, EventDefinition.code == table.event_code)
+            .where(table.release_at_utc >= start, table.release_at_utc < end, *chosen)
+        )
+        for r in rows:
+            at = _utc(r.release_at_utc)
+            found[(r.event_code, at)] = Upcoming(
+                release_at_utc=at,
+                currency=r.currency,
+                title=SCHEDULED_NAMES.get(r.event_code, r.name),
+                impact=r.impact,
+                forecast=None,
+                previous=None,
+                event_code=r.event_code,
+                occurrence_id=None,
+                source=r.source.split(":")[0],
+            )
+    return sorted(found.values(), key=lambda u: (u.release_at_utc, u.currency, u.title))

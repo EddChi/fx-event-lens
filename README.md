@@ -8,7 +8,7 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Screenshots
 
-This Week: the coming high-impact events, in UK time, with recent headlines.
+This Week: the coming high-impact events, in UK time, with recent headlines. When the week has nothing left, it lists the official dates of the next 5 weeks instead.
 
 ![This Week page](docs/images/this-week.png)
 

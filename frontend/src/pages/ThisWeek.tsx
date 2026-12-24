@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { NewsItem, UpcomingEvent } from "../api";
+import ComingUp from "../components/ComingUp";
 import DataState from "../components/DataState";
 import EventTable from "../components/EventTable";
 import Freshness from "../components/Freshness";
@@ -42,19 +43,13 @@ export default function ThisWeek() {
           />
         }
       >
-        <DataState
-          result={events}
-          what="events"
-          skeletonRows={6}
-          empty={
-            <p>
-              No events in the next 7 days. If that looks wrong, fetch the calendar with{" "}
-              <code>fxlens update</code>.
-            </p>
-          }
-        >
-          {(data) => <EventTable events={data} now={now} />}
-        </DataState>
+        {events.state === "ready" && events.data.length === 0 ? (
+          <ComingUp ccy={ccy} impacts={impacts} now={now} />
+        ) : (
+          <DataState result={events} what="events" skeletonRows={6} empty={null}>
+            {(data) => <EventTable events={data} now={now} />}
+          </DataState>
+        )}
         <div className={styles.footnote}>
           <Freshness command="ingest calendar" label="Calendar fetched" />
         </div>

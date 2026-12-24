@@ -87,6 +87,19 @@ class FredClient:
             },
         )
 
+    def scheduled_dates(self, release_id: int, start: date) -> dict:
+        """Release dates from `start` on, including future ones, which have no data yet."""
+        return self.get(
+            "release/dates",
+            {
+                "release_id": release_id,
+                "realtime_start": start.isoformat(),
+                "realtime_end": "9999-12-31",
+                "include_release_dates_with_no_data": "true",
+                "sort_order": "asc",
+            },
+        )
+
     def vintages(self, series_id: str, start: date, end: date, observation_start: date) -> dict:
         """Every value of the series published on any day from `start` to `end`.
 

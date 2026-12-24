@@ -14,7 +14,7 @@ class UpcomingEvent(BaseModel):
     previous: str | None
     event_code: str | None  # set when we track this event, links to its history
     occurrence_id: int | None
-    source: str  # forexfactory or seed
+    source: str  # forexfactory, seed, fred or ons
 
 
 class Metrics(BaseModel):

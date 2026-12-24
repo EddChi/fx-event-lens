@@ -72,6 +72,18 @@ class EventOccurrence(Base):
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class ScheduledRelease(Base):
+    """Future release dates from FRED and the ONS (spec section 29), replaced on every update.
+    Kept apart from event_occurrences, which the alerts, backtests and paper trading read."""
+
+    __tablename__ = "scheduled_releases"
+
+    event_code: Mapped[str] = mapped_column(ForeignKey("event_definitions.code"), primary_key=True)
+    release_at_utc: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)
+    source: Mapped[str] = mapped_column(String(64))
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class CalendarSnapshot(Base):
     """Append-only archive of the Forex Factory weekly feed."""
 

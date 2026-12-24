@@ -37,6 +37,7 @@ from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, store_chunks
+from fxlens.ingest_schedule import ingest_schedule
 from fxlens.pairs import PAIRS
 from fxlens.paper import LATE, run_paper, stored_quotes
 from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
@@ -212,6 +213,17 @@ def run_update(
     r = compute_forecasts(engine)
     counts = f"{r.found} releases with a forecast, {r.updated} updated"
     done("forecasts", "compute forecasts", f"{counts}, {r.no_release} not stored yet")
+
+    # 3d. dates of future releases, for This Week when the weekly calendar has run out
+    if fred is None:
+        failed("schedule", "skipped: FRED_API_KEY is not set")
+    else:
+        try:
+            counts = ingest_schedule(engine, fred, ons, now)
+            done("schedule", "ingest schedule", "future releases stored: " + ", ".join(
+                f"{code} {n}" for code, n in counts.items()))  # fmt: skip
+        except (ValueError, KeyError, requests.RequestException) as err:
+            failed("schedule", f"{type(err).__name__}: {err}")
 
     # 4. prices
     if oanda is None:
