@@ -16,6 +16,7 @@ from fxlens.db.runs import record_run
 from fxlens.seed import run_seed
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.oanda import CandleRequest, format_oanda_time
+from fxlens.sources.ons import ONS_EVENTS
 from fxlens.update import history_start, needs_fetch, run_update
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
@@ -79,10 +80,13 @@ class FakeFred:
 
 
 class FakeOns:
-    """No UK bulletins in the period: the UK step runs but adds nothing."""
+    """No UK bulletins in the past period, so the UK step runs but adds nothing. One coming
+    release for each event."""
 
     def releases(self, query, since, until, upcoming=False):
-        return {"releases": []}
+        event = next(e for e in ONS_EVENTS.values() if e.query == query)
+        coming = {"title": f"{event.titles[0]}: December 2026", "release_date": "2027-01-20T07:00Z"}
+        return {"releases": [{"description": coming}] if upcoming else []}
 
     def series(self, uri):
         return {"months": []}
@@ -118,7 +122,10 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     assert results[8].message == "skipped: optional install not present"
     first_fetches = oanda.requests
     assert first_fetches > 30  # past FOMC and BoE decisions from the seeds, plus 3 CPI
-    assert "US_CPI 1," in results[5].message
+    assert results[5].message == (
+        "future releases stored: US_CPI 1, US_GDP 1, US_NFP 2, US_PCE 1, US_RETAIL 1, "
+        "UK_CPI 1, UK_LABOUR 1, UK_GDP 1, UK_RETAIL 1"
+    )
     assert results[6].message == f"{first_fetches} release window(s) fetched"
     assert "US_CPI 3" in results[2].message
     # The canned feed has the 17 Dec BoE rate (seeded, so stored) and a FOMC line on a date
@@ -184,6 +191,15 @@ def test_failed_steps_do_not_stop_the_rest(engine, seeds_dir, tmp_path):
         "reactions ok; "
         "sentiment ok; paper ok"
     )
+
+
+def test_schedule_step_fails_when_an_event_has_no_dates(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    later = datetime(2028, 1, 3, 12, 0, tzinfo=UTC)  # after the last date in the seed file
+    step = next(r for r in run(engine, tmp_path, now=later) if r.step == "schedule")
+    assert not step.ok
+    assert step.message.startswith("no dates for US_CPI, US_GDP, US_NFP,")
+    assert "seeds/README.md" in step.message
 
 
 def test_uk_event_missing_from_an_older_seed_is_skipped(engine, seeds_dir, tmp_path):
