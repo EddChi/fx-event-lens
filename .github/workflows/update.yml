@@ -69,3 +69,41 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: fxlens compute sentiment
+
+  # An encrypted copy of the hosted database, kept for 90 days (spec section 30). Supabase's
+  # free plan has no backups. It runs even when the update failed.
+  backup:
+    needs: update
+    if: ${{ !cancelled() && vars.HOSTING_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    # Has pg_dump, psql and gpg. pg_dump refuses a server newer than itself, so raise both
+    # versions when Supabase moves past PostgreSQL 17.
+    container: postgres:17
+    services:
+      scratch:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: scratch
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Back up and test the restore
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CHECK_DATABASE_URL: postgresql://postgres:scratch@scratch:5432/postgres
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: ./scripts/backup-hosted-db.sh "fxlens-$(date -u +%Y-%m-%d-%H%M).sql.gz.gpg"
+      # Anyone signed in to GitHub can download this from a public repo, hence the encryption.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hosted-database-backup
+          path: fxlens-*.sql.gz.gpg
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0

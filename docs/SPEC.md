@@ -558,6 +558,18 @@ Started 24 Dec 2026 (Eddy's idea), after This Week showed only "No events in the
 - **Storage:** `scheduled_releases` (event, time, source, fetched time; migration 79c8cd03eca5), the next 60 days, replaced per event by the "schedule" step of `fxlens update`. The step fails, and names the events, if any of them has no date in those 60 days: all of them come out monthly, so that means a source has run dry. Kept apart from `event_occurrences` on purpose: alerts, backtests, reactions and paper trading read that table, and a planned date must not trigger any of them.
 - **API:** `GET /api/events/scheduled?days=35&ccy=USD,GBP&impact=high`, same shape as `/api/events/upcoming`.
 
+## 30. v2: backups of the hosted database
+
+Started 25 Dec 2026 (Eddy's pick), before the online alerts go live. From then on the paper trading rules and results exist only on Supabase, whose free plan has no backups. The archived calendar snapshots, which the forecasts come from, cannot be downloaded again either.
+
+- **What:** a `backup` job in `update.yml`, after each of the three daily updates and also when the update failed. `scripts/backup-hosted-db.sh` dumps the `public` schema, encrypts it with gpg (AES-256) and keeps it as a GitHub artifact for 90 days, the longest a public repo allows. At most about 12 hours are lost.
+- **Proof that it works:** each run restores the finished, encrypted file into an empty PostgreSQL and compares the exact row count of every table with the hosted one. The counts and the dump come from the same database snapshot, so the alerts can write in the meantime. Any difference, or a database with no releases, fails the job and GitHub emails.
+- **Privacy:** artifacts of a public repo can be downloaded by anyone signed in to GitHub, and the data includes OANDA prices. So the script refuses to run without a passphrase of at least 32 characters, which is in the `production` environment and in Eddy's password manager.
+- **Restore:** `scripts/restore-backup.sh`, by default into a separate local database, with `--to-hosted` over the hosted one in a single transaction. The dump is made with PostgreSQL 17 tools, and lines that PostgreSQL 16 does not know are left out, so it also loads into the local database.
+- **Not included:** the Supabase timers and Vault keys, which the snippets in `hosting/supabase/` make again.
+- **Ruled out:** Supabase Pro (paid), a private storage bucket at Cloudflare (needs a card), and Supabase's own storage (lost together with the database).
+- **Tested on 25 Dec 2026** with made-up data and the real PostgreSQL 16 and 17 images: writes during the dump, a wrong passphrase, a damaged file, an empty database and a restore over newer tables. Not yet run against Supabase itself.
+
 ## 31. v2: high-end redesign
 
 Started 25 Dec 2026 (Eddy's ask: the site stays private, but it should look and feel very high-end). One page at a time, starting with This Week; the other pages take on the new colours and font now and their own layouts later.

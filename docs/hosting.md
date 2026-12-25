@@ -7,7 +7,8 @@ browser -> Cloudflare Access (sign-in) -> Cloudflare Worker -> API on Vercel -> 
                                           (serves the pages)   (FastAPI)        (PostgreSQL)
 
 GitHub Actions: checks, then migrates and deploys on every merge to main
-GitHub Actions: `fxlens update`, started by Supabase Cron at 09:37, 16:37 and 21:37 UK time
+GitHub Actions: `fxlens update`, started by Supabase Cron at 09:37, 16:37 and 21:37 UK time,
+                then an encrypted backup of the database
 Supabase Cron: calls the API every 5 minutes for Telegram alerts and paper trading (optional)
 ```
 
@@ -75,6 +76,7 @@ In the repo, open **Settings, Environments** and create `production`. Under depl
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | from step 2 |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | from step 3 |
 | `OANDA_API_TOKEN`, `FRED_API_KEY`, `FINNHUB_API_KEY` | the same as in `.env` |
+| `BACKUP_PASSPHRASE` | from [Backups](#backups) below |
 
 | Variable | Value |
 |---|---|
@@ -161,6 +163,36 @@ Supabase starts the "Update hosted data" workflow, because GitHub's own schedule
 
 When the token is about to expire, make a new one and run the snippet again.
 
+## Backups
+
+Supabase's free plan has no backups. With the online alerts live, the paper trading rules and results exist only there, and the stored forecasts cannot be downloaded again. So every data update ends with a backup job. It dumps the database, encrypts the file, restores that file into an empty PostgreSQL and compares the row count of every table. GitHub keeps each file for 90 days and emails you if the job fails.
+
+The repo is public, so anyone signed in to GitHub can download the files. The passphrase is what keeps them private, so it has to be long and random.
+
+Set-up, once:
+
+1. Make a passphrase in a terminal on the Mac:
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+2. Save it in your password manager. Without it no backup can be opened, and GitHub never shows a secret again.
+3. On GitHub, open **Settings, Environments, production** and add it as the secret `BACKUP_PASSPHRASE`.
+
+If you ever change the passphrase, keep the old one for 90 days, because older files still need it.
+
+To look at a backup, open a run of **Actions, Update hosted data**, download `hosted-database-backup` at the bottom of the page and unzip it. Then, in the repo with Docker running:
+
+```bash
+docker compose up -d --wait
+./scripts/restore-backup.sh ~/Downloads/hosted-database-backup/fxlens-*.sql.gz.gpg
+```
+
+It asks for the passphrase and fills a separate local database, `fxlens_restored`. Your own local data is not touched.
+
+To put a backup online again, add `--to-hosted` to the same command. It uses `HOSTED_DATABASE_URL` from `.env`, asks first, and replaces everything in the hosted database or changes nothing at all. For a new Supabase project, change that address first, then `DATABASE_URL` on Vercel and GitHub, and run the SQL snippets for the timers again, because timers and Vault keys are not in the backup.
+
 ## Day to day
 
 - **Deploys:** merging a pull request deploys it once every check has passed. The last step, `scripts/check-hosted.sh`, fails the run if the API does not answer or if either address shows anything without a sign-in or key.
@@ -173,7 +205,7 @@ When the token is about to expire, make a new one and run the snippet again.
 
 | Service | Limit | What it means here |
 |---|---|---|
-| Supabase | 500 MB database, 5 GB a month out, no backups | The copy script prints the local size. The Mac and PC databases are the backup. |
+| Supabase | 500 MB database, 5 GB a month out, no backups | The copy script prints the local size. See [Backups](#backups). |
 | Supabase | Paused after about a week with too little activity | A check every 5 minutes should keep it awake, though Supabase does not promise it. It emails first, and a paused project keeps its data. |
 | Vercel Hobby | 4 hours of CPU a month, personal use only | Enough for one person. The online alerts use roughly 10 to 20 minutes of it (35 seconds in the first 20 hours). Going over pauses the API rather than charging. |
 | Cloudflare Workers | 100,000 requests a day, 10 ms CPU each | The Worker only checks the sign-in and passes data on. |
@@ -186,6 +218,8 @@ When the token is about to expire, make a new one and run the snippet again.
 | The step "The online alerts are running" fails | The timer stopped or every pass fails. `check-alerts.sql` shows why |
 | `check-alerts.sql` shows status 401 | The key in `start-alerts.sql` is not the one on Vercel. Run it again with the right one, then `go-live.sql` if it was live |
 | The step "The data was updated in the last 14 hours" fails | Usually the GitHub token expired: `check-alerts.sql` then shows a 401 from GitHub. Make a new one and run `start-updates.sql` again |
+| The job "backup" fails with "BACKUP_PASSPHRASE is not set" | Add the secret as in [Backups](#backups) |
+| The job "backup" fails with "server version mismatch" | Supabase moved to a newer PostgreSQL. Raise both `postgres:17` images in `update.yml` |
 | It shows 503 and "... is not set" | That key is missing on Vercel. Add it and deploy again |
 | It shows no rows | The timer is not running, or Supabase was paused. Run `start-alerts.sql` again |
 | "Sign-in is not set up yet" | `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing, or CI has not run since they were added |
