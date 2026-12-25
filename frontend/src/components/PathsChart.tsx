@@ -23,16 +23,18 @@ function linePath(points: (Point | null)[]): string {
 }
 
 /** One line per past release, in pips from the price just before it. The shaded area is
- * the typical size of the move; the newest release is drawn in white. Pointing at a line
+ * the typical size of the move; one release, the newest by default, is drawn in white. Pointing at a line
  * names it. The same figures are in a table for screen readers. */
 export default function PathsChart({
   data,
   label,
   flipped,
+  selected,
 }: {
   data: EventPaths;
   label: string;
   flipped: boolean;
+  selected?: number; // occurrence id of the release to draw in white; the newest if not set
 }) {
   const [box, W] = useWidth<HTMLDivElement>();
   const H = W < 480 ? 240 : 320;
@@ -61,7 +63,12 @@ export default function PathsChart({
       ...[...edge].reverse().map(([m, v]): Point => [x(m), y(-v)]),
     ]) + "Z";
 
-  const shown = releases[picked?.release ?? 0];
+  const main = Math.max(
+    0,
+    releases.findIndex((r) => r.occurrence_id === selected),
+  );
+  const isMain = picked === null || picked.release === main;
+  const shown = releases[picked?.release ?? main];
   const index = picked?.index ?? typical.length - 1;
   const value = shown.moves[index];
 
@@ -85,7 +92,11 @@ export default function PathsChart({
     <div>
       <p className={styles.readout} aria-hidden="true">
         <span className={styles.key} />
-        {picked === null || picked.release === 0 ? "Last release, " : ""}
+        {!isMain
+          ? ""
+          : releases[main].occurrence_id === selected
+            ? "This release, "
+            : "Last release, "}
         {ukDay(shown.release_at_utc)} {shown.release_at_utc.slice(0, 4)}:{" "}
         <strong>{formatPips(value)}</strong> pips{" "}
         {data.first_minute + index < 0

@@ -1,9 +1,14 @@
+/* A section of the page: a rule above, a heading and its content. No box. */
 .panel {
   min-width: 0;
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-strong);
+}
+
+/* The page's own title needs no rule: the header is right above it. */
+.panel:has(h1) {
+  padding-top: var(--space-2);
+  border-top: 0;
 }
 
 .head {
@@ -25,10 +30,12 @@
 }
 
 h1.title {
-  font-size: var(--text-xl);
+  font-size: var(--text-2xl);
 }
 
 .description {
+  max-width: 80ch;
+  text-wrap: pretty;
   color: var(--color-text-muted);
 }
 

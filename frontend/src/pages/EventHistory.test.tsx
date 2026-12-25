@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventHistory as History, PastRelease } from "../api";
+import type { EventHistory as History, EventPaths, PastRelease } from "../api";
 import EventHistory from "./EventHistory";
 import PairSwitch from "../components/PairSwitch";
 import { PairProvider } from "../pair";
@@ -53,8 +53,19 @@ const history: History = {
   ],
 };
 
+const paths: EventPaths = {
+  code: "US_CPI",
+  pair: "GBP_USD",
+  first_minute: 0,
+  releases: [
+    { occurrence_id: 7, release_at_utc: "2026-12-10T13:30:00Z", moves: [0, -43.7] },
+    { occurrence_id: 6, release_at_utc: "2026-11-10T13:30:00Z", moves: [0, 20.3] },
+  ],
+};
+
 const fetchMock = vi.fn(async (path: string) => {
   if (path.startsWith("/api/events/US_CPI/history")) return json(history);
+  if (path.startsWith("/api/events/US_CPI/paths")) return json(paths);
   if (path.startsWith("/api/events/UK_BOE/history"))
     return json({ ...history, code: "UK_BOE", name: "BoE Bank Rate decision", currency: "GBP" });
   const m = path.match(/^\/api\/occurrences\/(\d+)\/window/);
@@ -96,7 +107,9 @@ function renderPage(code = "US_CPI") {
 describe("Event History", () => {
   it("shows the summary, the release table and a chart per release", async () => {
     renderPage();
-    expect(await screen.findByText("CPI (headline and core)")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "CPI (headline and core)" }),
+    ).toBeTruthy();
     const after60 = screen.getByText("After 60 min").closest("tr")!;
     // two releases with metrics: average -11.7, size 32.0, one up and one down
     expect(within(after60).getAllByText("-11.7").length).toBe(2); // average and median
@@ -111,20 +124,29 @@ describe("Event History", () => {
     expect(link.getAttribute("href")).toBe("/occurrences/7");
     expect((await screen.findAllByTestId("chart")).length).toBe(2);
     expect(await screen.findByText("No candles stored.")).toBeTruthy();
+    expect(screen.getByText("08:30 in New York")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Typical move in the first hour: 32 pips" }),
+    ).toBeTruthy();
   });
 
   it("asks for more releases", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Last 16" }));
-    await screen.findByText("CPI (headline and core)");
+    await screen.findByRole("heading", { level: 1, name: "CPI (headline and core)" });
     expect(
       fetchMock.mock.calls.some(([p]) => String(p).endsWith("history?limit=16&pair=GBP_USD")),
     ).toBe(true);
+    await vi.waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([p]) => String(p).endsWith("paths?limit=16&pair=GBP_USD")),
+      ).toBe(true),
+    );
   });
 
   it("switches pair, asks the API for it and remembers the choice", async () => {
     renderPage();
-    await screen.findByText("CPI (headline and core)");
+    await screen.findByRole("heading", { level: 1, name: "CPI (headline and core)" });
     fireEvent.click(screen.getByRole("button", { name: "EUR/USD" }));
     await screen.findByText(/Moves in pips for EUR\/USD/);
     const calls = fetchMock.mock.calls.map(([p]) => String(p));

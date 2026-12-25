@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import type { EventHistory as History } from "../api";
+import Band from "../components/Band";
+import table from "../components/BandTable.module.css";
 import DataState from "../components/DataState";
 import FollowThroughTable from "../components/FollowThroughTable";
 import OutsidePair from "../components/OutsidePair";
 import Panel from "../components/Panel";
+import Reaction from "../components/Reaction";
 import ReleaseTable from "../components/ReleaseTable";
 import SegmentedControl from "../components/SegmentedControl";
 import SmallChart from "../components/SmallChart";
 import SpreadPanel from "../components/SpreadPanel";
 import SummaryTable from "../components/SummaryTable";
 import { pairFollows, pipNote, usePair } from "../pair";
-import { FIRST_MOVE_MINUTES, type FirstMoveMinutes } from "../stats";
+import { FIRST_MOVE_MINUTES, type FirstMoveMinutes, summarise } from "../stats";
+import { ukDay } from "../time";
 import { useApi } from "../useApi";
 import styles from "./EventHistory.module.css";
 
@@ -29,16 +33,37 @@ export default function EventHistory() {
   const h = history.state === "ready" ? history.data : null;
   const outside = h !== null && !pairFollows(pair, h.currency);
 
+  const ready = h !== null && h.releases.length > 0 && !outside;
+  const computed = ready && h.releases.some((r) => r.metrics);
+  const latest = ready ? h.releases[0] : null;
+  const range = ready ? summarise(h.releases, "range_60").median : null;
+
   return (
-    <div className={styles.layout}>
-      <Panel
-        title={h?.name ?? code}
-        level={1}
-        description={
-          h &&
-          `${h.currency}, usually ${h.release_time_local.slice(0, 5)} ${h.release_tz}. ${pipNote(pair, flipped)}`
+    <>
+      <Band
+        kicker={h ? `${h.currency}, ${h.impact} impact` : "Event history"}
+        name={h?.name ?? code}
+        picture={
+          ready ? (
+            <Reaction code={code} name={h.name} limit={Number(limit)} />
+          ) : (
+            <DataState
+              result={history}
+              what="the event history"
+              skeletonRows={8}
+              isEmpty={(d) => d.releases.length === 0}
+              empty={
+                <p>
+                  No past releases stored yet. Run <code>fxlens update</code>.
+                </p>
+              }
+            >
+              {() => <OutsidePair pair={pair} />}
+            </DataState>
+          )
         }
-        actions={
+      >
+        <div className={styles.size}>
           <SegmentedControl
             label="Releases shown"
             options={SIZES}
@@ -46,79 +71,86 @@ export default function EventHistory() {
             onChange={setLimit}
             format={(n) => `Last ${n}`}
           />
-        }
-      >
-        <DataState
-          result={history}
-          what="the event history"
-          skeletonRows={8}
-          isEmpty={(d) => d.releases.length === 0}
-          empty={
-            <p>
-              No past releases stored yet. Run <code>fxlens update</code>.
-            </p>
-          }
-        >
-          {(d) =>
-            outside ? (
-              <OutsidePair pair={pair} />
+        </div>
+        {h && (
+          <table className={table.figures}>
+            <caption className="visually-hidden">About this event</caption>
+            <tbody>
+              <tr>
+                <th scope="row">Usual time</th>
+                <td className="num">
+                  {h.release_time_local.slice(0, 5)} in{" "}
+                  {h.release_tz.split("/")[1].replace("_", " ")}
+                </td>
+              </tr>
+              {range !== null && (
+                <tr>
+                  <th scope="row">Typical range in the first hour</th>
+                  <td className="num">{range.toFixed(0)} pips</td>
+                </tr>
+              )}
+              {latest && (
+                <tr>
+                  <th scope="row">Latest release</th>
+                  <td className="num">
+                    <Link to={`/occurrences/${latest.occurrence_id}`}>
+                      {ukDay(latest.release_at_utc)}
+                    </Link>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+        {ready && (
+          <p className={styles.links}>
+            <Link to={`/backtest?pair=${pair}&event=${code}`}>Backtest this event</Link>
+          </p>
+        )}
+      </Band>
+      {ready && (
+        <div className={styles.layout}>
+          <Panel title="Summary" description={pipNote(pair, flipped)}>
+            {computed ? (
+              <SummaryTable releases={h.releases} />
             ) : (
-              <div className={styles.sections}>
-                <section aria-labelledby="summary">
-                  <h2 id="summary" className={styles.h2}>
-                    Summary
-                  </h2>
-                  {d.releases.some((r) => r.metrics) ? (
-                    <SummaryTable releases={d.releases} />
-                  ) : (
-                    <p className="muted">
-                      No reactions computed yet. Run <code>fxlens update</code>.
-                    </p>
-                  )}
-                </section>
-                {d.releases.some((r) => r.metrics) && (
-                  <section aria-labelledby="follow-through">
-                    <div className={styles.sectionHead}>
-                      <h2 id="follow-through" className={styles.h2}>
-                        Did the first move hold?
-                      </h2>
-                      <SegmentedControl
-                        label="First move measured at"
-                        options={FIRST_MOVE_MINUTES}
-                        value={firstMove}
-                        onChange={setFirstMove}
-                        format={(n) => `First move at ${n} min`}
-                      />
-                    </div>
-                    <FollowThroughTable releases={d.releases} firstMove={firstMove} />
-                  </section>
-                )}
-                <section aria-labelledby="releases">
-                  <h2 id="releases" className={styles.h2}>
-                    Releases
-                  </h2>
-                  <ReleaseTable releases={d.releases} firstMove={firstMove} />
-                </section>
-              </div>
-            )
-          }
-        </DataState>
-      </Panel>
-      {h && h.releases.length > 0 && !outside && (
-        <SpreadPanel code={code} pair={pair} limit={limit} />
+              <p className="muted">
+                No reactions computed yet. Run <code>fxlens update</code>.
+              </p>
+            )}
+          </Panel>
+          {computed && (
+            <Panel
+              title="Did the first move hold?"
+              actions={
+                <SegmentedControl
+                  label="First move measured at"
+                  options={FIRST_MOVE_MINUTES}
+                  value={firstMove}
+                  onChange={setFirstMove}
+                  format={(n) => `First move at ${n} min`}
+                />
+              }
+            >
+              <FollowThroughTable releases={h.releases} firstMove={firstMove} />
+            </Panel>
+          )}
+          <Panel title="Releases">
+            <ReleaseTable releases={h.releases} firstMove={firstMove} />
+          </Panel>
+          <Panel
+            title="Price around each release"
+            description="M1 candles from 10 minutes before to 60 minutes after. Open one for the full chart."
+          >
+            <ul className={styles.multiples}>
+              {h.releases.map((r) => (
+                <SmallChart key={r.occurrence_id} release={r} pair={pair} />
+              ))}
+            </ul>
+          </Panel>
+          <SpreadPanel code={code} pair={pair} limit={limit} />
+        </div>
       )}
-      {h && h.releases.length > 0 && !outside && (
-        <Panel
-          title="Price around each release"
-          description="M1 candles from 10 minutes before to 60 minutes after. Open one for the full chart."
-        >
-          <ul className={styles.multiples}>
-            {h.releases.map((r) => (
-              <SmallChart key={r.occurrence_id} release={r} pair={pair} />
-            ))}
-          </ul>
-        </Panel>
-      )}
-    </div>
+    </>
   );
 }

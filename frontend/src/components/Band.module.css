@@ -1,0 +1,44 @@
+/* The colour runs to both edges of the window. The shadow paints it and the clip keeps it
+ * from covering what is above and below, without making the page wider. */
+.band {
+  --color-text-muted: var(--hero-muted);
+  --color-accent: var(--hero-text);
+  --color-surface-2: var(--hero-deep);
+  --color-border-strong: var(--hero-trace);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  margin-top: calc(-1 * var(--page-pad)); /* meets the header */
+  padding: var(--space-6) 0;
+  background: var(--hero-bg);
+  color: var(--hero-text);
+  box-shadow: 0 0 0 100vmax var(--hero-bg);
+  clip-path: inset(0 -100vmax);
+}
+
+.kicker {
+  color: var(--hero-muted);
+  font-size: var(--text-md);
+}
+
+.title {
+  margin-top: var(--space-1);
+  font-size: var(--text-2xl);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.title small {
+  color: var(--hero-muted);
+  font-size: 0.55em;
+  font-weight: var(--weight-normal);
+}
+
+@media (min-width: 1024px) {
+  .band {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(48px, 6vw, 96px);
+    padding: var(--space-7) 0;
+  }
+}

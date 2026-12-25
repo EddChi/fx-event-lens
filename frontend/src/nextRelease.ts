@@ -55,3 +55,20 @@ export function summarisePaths(releases: EventPaths["releases"]): PathSummary {
     down: ends.filter((v) => v < 0).length,
   };
 }
+
+/** How this release's move by the last minute ranks by size, ignoring direction: bigger
+ * than `smaller` of the `others` that have a price there. Null when it has none itself. */
+export function rank(
+  releases: EventPaths["releases"],
+  id: number,
+): { smaller: number; others: number } | null {
+  const sizes = new Map<number, number>();
+  for (const r of releases) {
+    const move = r.moves[r.moves.length - 1];
+    if (typeof move === "number") sizes.set(r.occurrence_id, Math.abs(move));
+  }
+  const own = sizes.get(id);
+  if (own === undefined || sizes.size < 2) return null;
+  const smaller = [...sizes.values()].filter((size) => size < own).length;
+  return { smaller, others: sizes.size - 1 };
+}
