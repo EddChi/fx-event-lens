@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Health, NewsItem, UpcomingEvent } from "../api";
+import type { EventPaths, EventSummary, Health, NewsItem, UpcomingEvent } from "../api";
 import ThisWeek from "./ThisWeek";
 import { PairProvider } from "../pair";
 
@@ -37,11 +37,43 @@ const health: Health = {
   last_runs: [{ command: "ingest calendar", finished_at: "2026-12-14T13:14:00Z", summary: "" }],
 };
 
+const summaries: EventSummary[] = [
+  {
+    code: "UK_BOE",
+    name: "BoE Bank Rate decision",
+    currency: "GBP",
+    impact: "high",
+    releases: 3,
+    last_release_at_utc: "2026-11-05T12:00:00Z",
+    reactions: 3,
+    median_size_t60: 29.4,
+    median_range_60: 53.2,
+  },
+];
+const paths: EventPaths = {
+  code: "UK_BOE",
+  pair: "GBP_USD",
+  first_minute: -1,
+  releases: [
+    { occurrence_id: 3, release_at_utc: "2026-11-05T12:00:00Z", moves: [0, 0, 8, 30] },
+    { occurrence_id: 2, release_at_utc: "2026-09-17T11:00:00Z", moves: [1, 0, null, -12] },
+    { occurrence_id: 1, release_at_utc: "2026-07-30T11:00:00Z", moves: [0, 0, -5, -40] },
+  ],
+};
+
+/** The table of upcoming events. The band above it names the next one too. */
+async function eventTable() {
+  return within(await screen.findByRole("table", { name: /Upcoming events/ }));
+}
+
 function mockApi(responses: Record<string, unknown>) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) => {
-      const key = Object.keys(responses).find((k) => path.startsWith(k));
+      // The longest match, so "/api/events" does not answer for "/api/events/upcoming".
+      const key = Object.keys(responses)
+        .filter((k) => path.startsWith(k))
+        .sort((a, b) => b.length - a.length)[0];
       if (!key) return new Response("not found", { status: 404 });
       return new Response(JSON.stringify(responses[key]), { status: 200 });
     }),
@@ -68,10 +100,11 @@ describe("This Week", () => {
   it("lists events in UK time and headlines", async () => {
     mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
     renderPage();
-    expect(await screen.findByText("Official Bank Rate")).toBeTruthy();
-    expect(screen.getByRole("rowheader", { name: "Thu 17 Dec" })).toBeTruthy();
-    expect(screen.getByText("12:00")).toBeTruthy();
-    expect(screen.getByText("4.25%")).toBeTruthy();
+    const table = await eventTable();
+    expect(table.getByText("Official Bank Rate")).toBeTruthy();
+    expect(table.getByRole("rowheader", { name: /^Thu 17 Dec/ })).toBeTruthy();
+    expect(table.getByText("12:00")).toBeTruthy();
+    expect(table.getByText("4.25%")).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "History of Official Bank Rate" }).getAttribute("href"),
     ).toBe("/events/UK_BOE");
@@ -90,7 +123,7 @@ describe("This Week", () => {
     window.localStorage.setItem("fxlens.pair", "EUR_USD");
     mockApi({ "/api/events/upcoming": [], "/api/news": [], "/api/health": health });
     renderPage();
-    expect(await screen.findByText(/USD and EUR events for the next 7 days/)).toBeTruthy();
+    expect(await screen.findByText(/USD and EUR events, in UK time/)).toBeTruthy();
     expect(screen.getByText(/mentioning USD or EUR/)).toBeTruthy();
     const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
     expect(calls).toContain("/api/events/upcoming?days=7&ccy=USD,EUR&impact=high");
@@ -116,10 +149,11 @@ describe("This Week", () => {
       "/api/health": health,
     });
     renderPage();
-    expect(await screen.findByText("Non-Farm Payrolls")).toBeTruthy();
+    const table = await eventTable();
+    expect(table.getByText("Non-Farm Payrolls")).toBeTruthy();
     expect(screen.getByText(/No high-impact events left this week/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Coming up in the next 5 weeks" })).toBeTruthy();
-    expect(screen.getByRole("rowheader", { name: "Fri 8 Jan" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: /^Fri 8 Jan/ })).toBeTruthy();
     expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
       "/api/events/scheduled?days=35&ccy=USD,GBP&impact=high",
     );
@@ -128,7 +162,7 @@ describe("This Week", () => {
   it("does not ask for later dates while this week has events", async () => {
     mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
     renderPage();
-    await screen.findByText("Official Bank Rate");
+    await eventTable();
     const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
     expect(calls.some((p) => p.startsWith("/api/events/scheduled"))).toBe(false);
   });
@@ -161,7 +195,7 @@ describe("This Week", () => {
   it("asks for medium impact too when the filter is switched", async () => {
     mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
     renderPage();
-    await screen.findByText("Official Bank Rate");
+    await eventTable();
     fireEvent.click(screen.getByRole("button", { name: "High + medium" }));
     await waitFor(() =>
       expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
@@ -178,9 +212,57 @@ describe("This Week", () => {
     try {
       mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
       renderPage();
-      await screen.findByText("Official Bank Rate");
+      await eventTable();
       expect(screen.getByText("Next")).toBeTruthy();
       expect(screen.getByText("High")).toBeTruthy(); // impact as a word
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens with the next release, the time left and how the pair usually moves", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+    try {
+      mockApi({
+        "/api/events/upcoming": events,
+        "/api/events/UK_BOE/paths": paths,
+        "/api/events": summaries,
+        "/api/news": news,
+        "/api/health": health,
+      });
+      renderPage();
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "BoE Bank Rate decision" }),
+      ).toBeTruthy();
+      expect(document.querySelector("time")?.textContent).toBe("3d03h00m");
+      // Sizes after the last minute are 30, 12 and 40, so the median is 30.
+      expect(
+        await screen.findByRole("heading", { name: "Typical move in the first hour: 30 pips" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(/Over the last 3 releases, GBP\/USD rose after 1 and fell after 2/),
+      ).toBeTruthy();
+      expect((await eventTable()).getByText("29 pips")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts rises and falls from the USD side when it is chosen", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+    window.localStorage.setItem("fxlens.flipped", "1");
+    try {
+      mockApi({
+        "/api/events/upcoming": events,
+        "/api/events/UK_BOE/paths": paths,
+        "/api/events": summaries,
+      });
+      renderPage();
+      expect(
+        await screen.findByText(/Over the last 3 releases, USD\/GBP rose after 2 and fell after 1/),
+      ).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

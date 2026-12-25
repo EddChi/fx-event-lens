@@ -1,7 +1,9 @@
 .main {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-4);
+  --page-pad: var(--space-4);
+
+  padding: var(--page-pad);
 }
 
 .main:focus {
@@ -26,6 +28,6 @@
 
 @media (min-width: 768px) {
   .main {
-    padding: var(--space-5);
+    --page-pad: var(--space-5);
   }
 }

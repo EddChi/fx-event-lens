@@ -5,46 +5,55 @@
   color-scheme: dark;
 
   /* Neutrals */
-  --color-bg: #0d1117;
-  --color-surface: #161b22;
-  --color-surface-2: #1f2630;
-  --color-border: #30363d; /* decoration only: dividers and panel edges */
-  --color-border-strong: #6e7681; /* outlines of controls, 3:1 or more */
-  --color-text: #e6edf3;
-  --color-text-muted: #9ba3ad;
-  --color-text-on-accent: #0d1117;
+  --color-bg: #0f1013;
+  --color-surface: #16171c;
+  --color-surface-2: #202229;
+  --color-border: #2b2d35; /* decoration only: dividers and panel edges */
+  --color-border-strong: #747885; /* outlines of controls, 3:1 or more */
+  --color-text: #f1f1ee;
+  --color-text-muted: #a3a6b0;
+  --color-text-on-accent: #0f1013;
 
-  /* The one accent: links, focus, the selected option */
-  --color-accent: #58a6ff;
+  /* The one accent: links and focus. The selected option is plain light on dark. */
+  --color-accent: #a9b8ff;
+  --color-selected: #f1f1ee;
+
+  /* The band at the top of This Week. Text on it is white or --hero-muted. */
+  --hero-bg: #2132a8;
+  --hero-deep: #1a2888; /* the typical range, behind the lines */
+  --hero-line: #5566d6; /* decoration only: dividers and grid lines */
+  --hero-trace: #93a2f5;
+  --hero-text: #ffffff;
+  --hero-muted: #c9d1ff;
 
   /* Meaning. Always paired with a word, sign or shape, never colour alone. */
   --color-up: #3fb950;
   --color-up-bg: #16301d;
   --color-down: #ff7b72;
   --color-down-bg: #3d1d1f;
-  --color-neutral-bg: #262c36;
+  --color-neutral-bg: #26282f;
   --color-impact-high: #ff7b72;
-  --color-impact-high-bg: #3d1d1f;
   --color-impact-medium: #ffa657;
-  --color-impact-medium-bg: #3b2614;
   --color-impact-low: #e3b341;
-  --color-impact-low-bg: #3a2f12;
 
   /* Chart (read by CandleChart at run time) */
   --chart-up: #3fb950;
   --chart-down: #f85149;
-  --chart-grid: #21262d;
-  --chart-marker: #58a6ff;
-  --chart-baseline: #9ba3ad;
+  --chart-grid: #22242b;
+  --chart-marker: #a9b8ff;
+  --chart-baseline: #a3a6b0;
 
-  /* Type: one family, a clear scale, tabular figures for numbers */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  /* Type: Archivo (served with the site), a clear scale, tabular figures */
+  --font-sans:
+    "Archivo Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --text-xs: 12px;
   --text-sm: 14px;
   --text-md: 16px;
   --text-lg: 20px;
-  --text-xl: 24px;
+  --text-xl: 26px;
+  --text-2xl: clamp(28px, 3.4vw, 40px);
+  --text-3xl: clamp(48px, 6.4vw, 84px);
   --leading: 1.45;
   --weight-normal: 400;
   --weight-medium: 500;
@@ -59,7 +68,7 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  --radius: 4px;
+  --radius: 6px;
   --focus-ring: 2px solid var(--color-accent);
-  --content-max: 1440px;
+  --content-max: 1360px;
 }
