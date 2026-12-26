@@ -152,9 +152,12 @@ describe("Event History", () => {
     await screen.findByRole("heading", { level: 1, name: "CPI (headline and core)" });
     fireEvent.click(screen.getByRole("button", { name: "EUR/USD" }));
     await screen.findByText(/Moves in pips for EUR\/USD/);
-    const calls = fetchMock.mock.calls.map(([p]) => String(p));
-    expect(calls.some((p) => p.endsWith("history?limit=8&pair=EUR_USD"))).toBe(true);
-    expect(calls.some((p) => p.includes("/window?") && p.endsWith("&pair=EUR_USD"))).toBe(true);
+    // The small charts ask for their prices a moment after the page text changes.
+    await vi.waitFor(() => {
+      const calls = fetchMock.mock.calls.map(([p]) => String(p));
+      expect(calls.some((p) => p.endsWith("history?limit=8&pair=EUR_USD"))).toBe(true);
+      expect(calls.some((p) => p.includes("/window?") && p.endsWith("&pair=EUR_USD"))).toBe(true);
+    });
     expect(window.localStorage.getItem("fxlens.pair")).toBe("EUR_USD");
   });
 
