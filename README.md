@@ -8,15 +8,17 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Screenshots
 
-This Week: the coming high-impact events, in UK time, with recent headlines. When the week has nothing left, it lists the official dates of the next 5 weeks instead.
+Every price, figure and headline in these pictures is made up.
+
+This Week: a countdown to the next release and how the pair usually takes it, then the coming high-impact events, in UK time, with recent headlines. When the week has nothing left, it lists the official dates of the next 5 weeks instead.
 
 ![This Week page](docs/images/this-week.png)
 
-Event Detail: GBP/USD candles around the 10 Dec 2026 US CPI release, with the reaction in pips.
+Event Detail: one release's move set against the last 12, GBP/USD candles around it and the reaction in pips.
 
 ![Event Detail page](docs/images/event-detail.png)
 
-Event History: summary stats, how often the first move held or reversed, how wide the bid/ask spread gets around the release and how fast it settles, and a small chart for each of the last eight US CPI releases.
+Event History: the typical move and summary stats. Further down the page: how often the first move held or reversed, how wide the bid/ask spread gets around the release and how fast it settles, and a small chart for each of the last eight releases.
 
 ![Event History page](docs/images/event-history.png)
 
