@@ -8,10 +8,10 @@
   gap: 0.22em;
   margin: var(--space-5) 0 var(--space-2);
   font-size: var(--text-3xl);
-  font-stretch: 88%;
-  font-weight: 300;
+  font-stretch: 104%;
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 

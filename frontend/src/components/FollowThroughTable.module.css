@@ -32,7 +32,7 @@
 }
 
 .gaveBack {
-  background: var(--hero-line);
+  background: var(--hero-fill);
 }
 
 .reversed {

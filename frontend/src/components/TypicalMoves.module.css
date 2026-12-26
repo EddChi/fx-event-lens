@@ -1,4 +1,4 @@
-/* Drawn inside the blue band. */
+/* Drawn inside the midnight band. */
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -57,7 +57,7 @@
 }
 
 .range {
-  background: var(--hero-line);
+  background: var(--hero-fill);
 }
 
 .move {

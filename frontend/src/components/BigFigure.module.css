@@ -5,10 +5,10 @@
 .figure strong {
   display: block;
   font-size: var(--text-3xl);
-  font-stretch: 88%;
-  font-weight: 300;
+  font-stretch: 104%;
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 

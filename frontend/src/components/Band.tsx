@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { shortName } from "../nextRelease";
 import styles from "./Band.module.css";
 
-/** The full-width blue band that opens a page: what it is about on the left, the picture
+/** The full-width midnight band that opens a page: what it is about on the left, the picture
  * on the right (spec section 31). Holds the page's h1. */
 export default function Band({
   kicker,
