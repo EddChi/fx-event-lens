@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { deletePath, postJson, type PaperRule, type PaperTrade } from "../api";
+import { deletePath, postJson, type PaperRule } from "../api";
+import Band from "../components/Band";
+import table from "../components/BandTable.module.css";
+import BigFigure from "../components/BigFigure";
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
-import PipValue from "../components/PipValue";
-import ScrollTable from "../components/ScrollTable";
-import TradeSummary from "../components/TradeSummary";
-import { usePair, viewLabel } from "../pair";
+import RunningTotal from "../components/RunningTotal";
+import TradeSummary, { Luck } from "../components/TradeSummary";
+import TradeTable from "../components/TradeTable";
+import { formatPips } from "../chartData";
+import { shortName } from "../nextRelease";
+import { viewLabel } from "../pair";
 import { ukDateTime } from "../time";
 import { isFixed, ruleSentence } from "../rules";
 import { useApi } from "../useApi";
@@ -15,43 +20,98 @@ import styles from "./Paper.module.css";
 /** Saved rules tracked on new releases (spec section 23). The results are worked out and
  * stored by the alerts job (section 28 online, `fxlens alerts watch` on a computer). */
 export default function Paper() {
-  const rules = useApi<PaperRule[]>("/api/paper");
+  const result = useApi<PaperRule[]>("/api/paper");
+  const rules = result.state === "ready" ? result.data : [];
+  const running = rules.filter((r) => !r.stopped_at).length;
   return (
-    <div className={styles.layout}>
-      <Panel
-        title="Paper trading"
-        level={1}
-        description="Rules saved from the Backtest page, tested on new releases only. No orders are placed."
-      >
-        <p className={`muted small ${styles.note}`}>
-          A few minutes after each exit, the alerts job works out the trade the rule would have
-          taken at the real bid and ask, stores it here and sends it to Telegram. Save rules where
-          the alerts run: on the website once its alerts are live, otherwise on the computer that
-          runs <code>fxlens alerts watch</code>. The website and each computer keep their own rules.
-        </p>
-      </Panel>
-      <DataState
-        result={rules}
-        what="paper trading rules"
-        skeletonRows={4}
-        isEmpty={(d) => d.length === 0}
-        empty={
-          <Panel title="No rules yet">
-            <p>
-              Pick a rule on the <Link to="/backtest">Backtest</Link> page and press{" "}
-              <strong>Paper trade this rule</strong>.
-            </p>
-          </Panel>
+    <>
+      <Band
+        kicker="Saved rules on new releases, no orders placed"
+        name="Paper trading"
+        picture={
+          <DataState
+            result={result}
+            what="paper trading rules"
+            skeletonRows={6}
+            empty={
+              <>
+                <h2>No rules yet</h2>
+                <p>
+                  Pick a rule on the <Link to="/backtest">Backtest</Link> page and press{" "}
+                  <strong>Paper trade this rule</strong>.
+                </p>
+              </>
+            }
+          >
+            {(d) => <Outcome rules={d} />}
+          </DataState>
         }
       >
-        {(d) => (
-          <>
-            {d.map((r) => (
-              <RulePanel key={r.id} rule={r} onChange={rules.reload} />
-            ))}
-          </>
+        <p className={styles.intro}>
+          A backtest can look good by luck. Each rule here is fixed before the releases it is tested
+          on, at the real bid and ask.
+        </p>
+        {rules.length > 0 && (
+          <table className={table.figures}>
+            <caption className="visually-hidden">All rules together</caption>
+            <tbody>
+              <tr>
+                <th scope="row">Rules running</th>
+                <td className="num">
+                  {running} of {rules.length}
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Trades taken</th>
+                <td className="num">{sum(rules, (r) => r.summary.trades)}</td>
+              </tr>
+              <tr>
+                <th scope="row">Trades won</th>
+                <td className="num">{sum(rules, (r) => r.summary.wins)}</td>
+              </tr>
+            </tbody>
+          </table>
         )}
-      </DataState>
+      </Band>
+      <div className={styles.layout}>
+        {rules.map((r) => (
+          <RulePanel key={r.id} rule={r} onChange={result.reload} />
+        ))}
+        <Panel title="How the results are worked out">
+          <p className={styles.note}>
+            A few minutes after each exit, the alerts job works out the trade the rule would have
+            taken, stores it here and sends it to Telegram. Save rules where the alerts run: on the
+            website once its alerts are live, otherwise on the computer that runs{" "}
+            <code>fxlens alerts watch</code>. The website and each computer keep their own rules.
+          </p>
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function sum(rules: PaperRule[], of: (r: PaperRule) => number): number {
+  return rules.reduce((total, r) => total + of(r), 0);
+}
+
+/** Every trade of every rule in time order, added up. */
+function Outcome({ rules }: { rules: PaperRule[] }) {
+  const points = rules
+    .flatMap((r) =>
+      r.trades.flatMap((t) =>
+        t.net === null ? [] : [{ at: t.release_at_utc, name: shortName(r.event_name), net: t.net }],
+      ),
+    )
+    .sort((a, b) => a.at.localeCompare(b.at));
+  if (points.length === 0) {
+    return <p>No trades yet. The first result comes a few minutes after the next exit.</p>;
+  }
+  return (
+    <div className={styles.outcome}>
+      <BigFigure value={formatPips(points.reduce((total, p) => total + p.net, 0))}>
+        pips from every rule together, stopped ones too, after the spread
+      </BigFigure>
+      <RunningTotal trades={points} />
     </div>
   );
 }
@@ -111,17 +171,28 @@ function RulePanel({ rule, onChange }: { rule: PaperRule; onChange: () => void }
         </div>
       }
     >
-      <TradeSummary
-        s={rule.summary}
-        empty={
-          rule.summary.releases === 0
-            ? "No releases yet. The first result comes a few minutes after the exit of the next release."
-            : "No trades yet: every release so far was skipped."
-        }
-      />
-      {rule.trades.length > 0 && (
-        <div className={styles.trades}>
-          <PaperTable rule={rule} trades={rule.trades} />
+      {rule.summary.releases === 0 ? (
+        <p className="muted">
+          No releases yet. The first result comes a few minutes after the exit of the next release.
+        </p>
+      ) : (
+        <div className={styles.record}>
+          {rule.summary.trades === 0 ? (
+            <p className="muted">No trades yet: every release so far was skipped.</p>
+          ) : (
+            <div className={styles.summary}>
+              <TradeSummary s={rule.summary} />
+              <Luck s={rule.summary} />
+            </div>
+          )}
+          {rule.trades.length > 0 && (
+            <TradeTable
+              label={`Paper trades, ${rule.event_name}`}
+              trades={rule.trades}
+              pair={rule.pair}
+              move={isFixed(rule.rule.mode) ? undefined : `Move at T+${rule.rule.entry}`}
+            />
+          )}
         </div>
       )}
     </Panel>
@@ -172,69 +243,5 @@ function ConfirmButton({ label, question, yes, act, onDone }: ConfirmProps) {
         </span>
       )}
     </span>
-  );
-}
-
-function PaperTable({ rule, trades }: { rule: PaperRule; trades: PaperTrade[] }) {
-  // A buy of GBP/USD is a sell of USD/GBP, so the side follows the way the pair is shown.
-  const { flipped } = usePair();
-  const showMove = !isFixed(rule.rule.mode);
-  return (
-    <ScrollTable label={`Paper trades, ${rule.event_name}`}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Release (UK time)</th>
-            <th scope="col">Side ({viewLabel(rule.pair, flipped)})</th>
-            {showMove && (
-              <th scope="col" className="num">
-                Move at T+{rule.rule.entry}
-              </th>
-            )}
-            <th scope="col" className="num">
-              Before costs
-            </th>
-            <th scope="col" className="num">
-              After costs
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {trades.map((t) => (
-            <tr key={t.release_at_utc}>
-              <th scope="row">{ukDateTime(t.release_at_utc)}</th>
-              {t.side === null ? (
-                <>
-                  <td className="muted">No trade</td>
-                  {showMove && (
-                    <td className="num">
-                      <PipValue value={t.signal} />
-                    </td>
-                  )}
-                  <td colSpan={2} className="muted">
-                    {t.skipped}
-                  </td>
-                </>
-              ) : (
-                <>
-                  <td>{(t.side === "long") !== flipped ? "Buy" : "Sell"}</td>
-                  {showMove && (
-                    <td className="num">
-                      <PipValue value={t.signal} />
-                    </td>
-                  )}
-                  <td className="num">
-                    <PipValue value={t.gross} kind="result" />
-                  </td>
-                  <td className="num">
-                    <PipValue value={t.net} kind="result" />
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollTable>
   );
 }

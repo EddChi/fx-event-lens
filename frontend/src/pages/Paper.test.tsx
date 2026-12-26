@@ -118,4 +118,21 @@ describe("Paper trading", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/Move at/)).toBeNull();
   });
+
+  it("adds up the trades of every rule in time order", async () => {
+    const other = {
+      ...rule,
+      id: 2,
+      event_name: "UK CPI",
+      trades: [{ ...rule.trades[0], release_at_utc: "2026-11-18T07:00:00Z", net: -20.5 }],
+    };
+    mockApi([rule, other]);
+    renderPage();
+    expect(
+      await screen.findByRole("img", {
+        name: "Running total of 2 trades after the spread, ending at +32.5 pips",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("2 of 2")).toBeTruthy(); // rules running
+  });
 });

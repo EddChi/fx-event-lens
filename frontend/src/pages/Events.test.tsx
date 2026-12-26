@@ -41,5 +41,7 @@ describe("Events", () => {
     const pce = screen.getByText("PCE price index").closest("tr")!;
     expect(within(pce).getByText("None yet")).toBeTruthy();
     expect(within(pce).queryByRole("link")).toBeNull();
+    // The band names the biggest mover.
+    expect(screen.getByText(/the typical move after CPI \(headline and core\)/)).toBeTruthy();
   });
 });

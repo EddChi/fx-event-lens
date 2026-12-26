@@ -1,68 +1,124 @@
-.layout {
-  display: grid;
-  grid-template-columns: minmax(
-    0,
-    1fr
-  ); /* lets the trade table scroll instead of widening the page */
-  gap: var(--space-4);
-}
-
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
 }
 
 .control {
   display: grid;
+  justify-items: start;
   gap: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
 }
 
 .select {
-  min-height: 34px;
-  min-width: 220px;
+  width: 100%;
+  max-width: 340px;
+  min-height: 38px;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: var(--color-surface-2);
   color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-sm);
 }
 
 .rule {
-  max-width: 80ch;
-  margin-top: var(--space-3);
+  max-width: 56ch;
+  margin-top: var(--space-5);
+  font-size: var(--text-md);
+  text-wrap: pretty;
 }
 
 .watch {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-3);
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
 }
 
 .watch p {
-  margin: 0;
+  flex: 1 1 16rem;
+  color: var(--color-text-muted);
 }
 
 .watchButton {
-  min-height: 34px;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-accent);
+  min-height: 38px;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--color-selected);
   border-radius: var(--radius);
-  background: var(--color-accent);
+  background: var(--color-selected);
   color: var(--color-text-on-accent);
-  font-weight: 600;
+  font-weight: var(--weight-bold);
   cursor: pointer;
 }
 
 .watchButton:disabled {
   border-color: var(--color-border-strong);
-  background: var(--color-surface-2);
+  background: transparent;
   color: var(--color-text-muted);
   cursor: default;
+}
+
+.outcome {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.answer {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The answer to the previous choice, while the next one loads. */
+.stale {
+  opacity: 0.5;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* lets wide tables scroll instead of widening the page */
+  gap: var(--space-6);
+  padding-top: var(--space-6);
+}
+
+/* The band is right above, so the first section needs no rule. */
+.layout > section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.missing {
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .answer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--space-6);
+  }
+}
+
+@media (min-width: 1024px) {
+  /* The same two columns as the band above. */
+  .layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--space-7) clamp(48px, 6vw, 96px);
+    padding-top: var(--space-7);
+  }
+
+  .grid {
+    grid-column: 2;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  /* The grid is on the first row too. */
+  .layout > .grid {
+    padding-top: 0;
+    border-top: 0;
+  }
 }

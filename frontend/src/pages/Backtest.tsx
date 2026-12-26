@@ -1,24 +1,21 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import {
-  postJson,
-  type Backtest as Result,
-  type BacktestGrid,
-  type BacktestTrade,
-  type EventChoice,
-  type PaperSaved,
-} from "../api";
+import { postJson, type Backtest as Result, type BacktestGrid, type PaperSaved } from "../api";
+import Band from "../components/Band";
+import BigFigure from "../components/BigFigure";
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
-import PipValue from "../components/PipValue";
 import RuleGrid from "../components/RuleGrid";
-import ScrollTable from "../components/ScrollTable";
+import RunningTotal from "../components/RunningTotal";
 import SegmentedControl from "../components/SegmentedControl";
-import TradeSummary from "../components/TradeSummary";
+import TradeSummary, { Luck } from "../components/TradeSummary";
+import TradeTable from "../components/TradeTable";
+import { formatPips } from "../chartData";
+import { shortName } from "../nextRelease";
 import { usePair, viewLabel } from "../pair";
 import { isFixed, minuteLabel, ruleSentence } from "../rules";
-import { ukDateTime } from "../time";
 import { useApi } from "../useApi";
+import { useKept } from "../useKept";
 import styles from "./Backtest.module.css";
 
 const MODES = ["follow", "fade", "buy_usd", "sell_usd"] as const;
@@ -66,14 +63,15 @@ export default function Backtest() {
 
   const query = new URLSearchParams({ pair, mode, entry, exit, min_move: minMove });
   if (event) query.set("event", event);
-  const result = useApi<Result>(`/api/backtest?${query}`);
+  // The last result stays on the page, dimmed, while the next one loads.
+  const [result, stale] = useKept(useApi<Result>(`/api/backtest?${query}`), pair);
   // The grid does not depend on the chosen entry and exit, so picking a cell does not
   // reload it.
   const gridQuery = new URLSearchParams({ pair, mode, min_move: minMove });
   if (event) gridQuery.set("event", event);
   for (const e of entries) gridQuery.append("entry", e);
   for (const x of EXITS) gridQuery.append("exit", x);
-  const grid = useApi<BacktestGrid>(`/api/backtest/grid?${gridQuery}`);
+  const [grid, gridStale] = useKept(useApi<BacktestGrid>(`/api/backtest/grid?${gridQuery}`), pair);
 
   function pickCell(e: number, x: number) {
     const next = new URLSearchParams(params);
@@ -82,22 +80,30 @@ export default function Backtest() {
     next.set("pair", pair);
     setParams(next, { replace: true });
   }
-  // Keep the event list while the next result loads, so the dropdown never empties.
-  const [known, setKnown] = useState<{ pair: string; events: EventChoice[] }>({
-    pair,
-    events: [],
-  });
-  if (result.state === "ready" && known.events !== result.data.events) {
-    setKnown({ pair: result.data.pair, events: result.data.events });
-  }
-  const events = known.pair === pair ? known.events : [];
+
+  const data = result.state === "ready" ? result.data : null;
+  const events = data?.events ?? [];
 
   return (
-    <div className={styles.layout}>
-      <Panel
-        title="Backtest"
-        level={1}
-        description={`Test a simple rule on past releases for ${viewLabel(pair, flipped)}, paying the real bid/ask spread. Past data only: no orders are placed.`}
+    <>
+      <Band
+        kicker={`One rule on past ${viewLabel(pair, flipped)} releases, no orders placed`}
+        name="Backtest"
+        picture={
+          <DataState
+            result={result}
+            what="the backtest"
+            skeletonRows={8}
+            isEmpty={(d) => d.trades.length === 0}
+            empty={
+              <p>
+                No finished releases with stored prices. Run <code>fxlens update</code>.
+              </p>
+            }
+          >
+            {(d) => <Outcome result={d} stale={stale} />}
+          </DataState>
+        }
       >
         <div className={styles.controls}>
           <div className={styles.control}>
@@ -109,6 +115,10 @@ export default function Backtest() {
               onChange={(e) => set("event", e.target.value)}
             >
               <option value="">All events</option>
+              {/* The list comes with the result, so it is missing until one loads. */}
+              {event && !events.some((e) => e.code === event) && (
+                <option value={event}>{event}</option>
+              )}
               {events.map((e) => (
                 <option key={e.code} value={e.code}>
                   {e.name} ({e.currency})
@@ -155,9 +165,8 @@ export default function Backtest() {
             </Control>
           )}
         </div>
-        <p className={`muted small ${styles.rule}`}>
-          {ruleSentence(mode, Number(entry), Number(exit), Number(minMove), pair)} Buys pay the ask
-          and sells get the bid, so every trade pays the spread at entry and at exit.
+        <p className={styles.rule}>
+          {ruleSentence(mode, Number(entry), Number(exit), Number(minMove), pair)}
         </p>
         <WatchRule
           key={query.toString()}
@@ -168,55 +177,91 @@ export default function Backtest() {
           exit={Number(exit)}
           minMove={Number(minMove)}
         />
-      </Panel>
-
-      <Panel
-        title="Other entry and exit times"
-        description="The same rule and event with each entry and exit time. Pick a cell to see its result and trades below."
-      >
-        <DataState
-          result={grid}
-          what="the grid"
-          skeletonRows={4}
-          isEmpty={(g) => g.cells.length === 0}
-          empty={<p>No grid for this choice.</p>}
-        >
-          {(g) => <RuleGrid grid={g} entry={Number(entry)} exit={Number(exit)} onPick={pickCell} />}
-        </DataState>
-      </Panel>
-      <DataState
-        result={result}
-        what="the backtest"
-        skeletonRows={8}
-        isEmpty={(d) => d.trades.length === 0}
-        empty={
-          <Panel title="No releases">
-            <p>
-              No finished releases with stored prices. Run <code>fxlens update</code>.
-            </p>
+      </Band>
+      <div className={styles.layout}>
+        {data && data.summary.trades > 0 && (
+          <Panel
+            title="Result"
+            description="Pips per trade, after the spread unless stated. Buys pay the ask and sells get the bid, at entry and at exit."
+            className={stale ? styles.stale : ""}
+          >
+            <TradeSummary s={data.summary} />
           </Panel>
-        }
-      >
-        {(d) => (
-          <>
-            <Panel title="Result" description="Pips per trade, after the spread unless stated.">
-              <TradeSummary
-                s={d.summary}
-                empty="No trades: every release was skipped. Try a smaller minimum move."
-              />
-              {d.no_candles > 0 && (
-                <p className="muted small">
-                  {d.no_candles} releases have no stored prices and are left out. Run{" "}
-                  <code>fxlens update</code>.
-                </p>
-              )}
-            </Panel>
-            <Panel title="Trades" description="Newest first, UK time.">
-              <TradeTable trades={d.trades} />
-            </Panel>
-          </>
         )}
-      </DataState>
+        <Panel
+          title="Other entry and exit times"
+          description="The same rule and event with each entry and exit time. Pick a cell to test it."
+          className={`${styles.grid} ${gridStale ? styles.stale : ""}`}
+        >
+          <DataState
+            result={grid}
+            what="the grid"
+            skeletonRows={4}
+            isEmpty={(g) => g.cells.length === 0}
+            empty={<p>No grid for this choice.</p>}
+          >
+            {(g) => (
+              // An old grid may have entry times that the chosen mode does not allow.
+              <div inert={gridStale}>
+                <RuleGrid grid={g} entry={Number(entry)} exit={Number(exit)} onPick={pickCell} />
+              </div>
+            )}
+          </DataState>
+        </Panel>
+        {data && data.trades.length > 0 && (
+          <Panel
+            title="Trades"
+            description="Newest first, in pips."
+            className={`${styles.wide} ${stale ? styles.stale : ""}`}
+          >
+            <TradeTable
+              label="Backtest trades"
+              trades={data.trades}
+              pair={data.pair}
+              move="Move at entry"
+              names={eventNames(data)}
+            />
+            {data.no_candles > 0 && (
+              <p className={`muted small ${styles.missing}`}>
+                {data.no_candles} releases have no stored prices and are left out. Run{" "}
+                <code>fxlens update</code>.
+              </p>
+            )}
+          </Panel>
+        )}
+      </div>
+    </>
+  );
+}
+
+function eventNames(result: Result): Map<string, string> {
+  return new Map(result.events.map((e) => [e.code, shortName(e.name)]));
+}
+
+/** The answer in the band: the average trade, whether it could be luck, and every trade
+ * added up. */
+function Outcome({ result, stale }: { result: Result; stale: boolean }) {
+  const s = result.summary;
+  if (s.trades === 0 || s.mean_net === null) {
+    return <p>No trades: every release was skipped. Try a smaller minimum move.</p>;
+  }
+  const names = eventNames(result);
+  const points = result.trades
+    .flatMap((t) =>
+      t.net === null
+        ? []
+        : [{ at: t.release_at_utc, name: names.get(t.event_code) ?? t.event_code, net: t.net }],
+    )
+    .reverse();
+  return (
+    <div className={`${styles.outcome} ${stale ? styles.stale : ""}`} aria-busy={stale}>
+      <div className={styles.answer}>
+        <BigFigure value={formatPips(s.mean_net)}>
+          pips a trade on average, after the spread
+        </BigFigure>
+        <Luck s={s} />
+      </div>
+      <RunningTotal trades={points} />
     </div>
   );
 }
@@ -267,7 +312,7 @@ function WatchRule({ event, pair, mode, entry, exit, minMove }: WatchProps) {
       >
         {status.state === "saving" ? "Saving..." : "Paper trade this rule"}
       </button>
-      <p className="muted small" role="status">
+      <p role="status">
         {!event && "Pick one event to paper trade this rule on its next releases."}
         {event &&
           status.state === "idle" &&
@@ -292,66 +337,5 @@ function Control({ label, children }: { label: string; children: ReactNode }) {
       <span aria-hidden="true">{label}</span>
       {children}
     </div>
-  );
-}
-
-function TradeTable({ trades }: { trades: BacktestTrade[] }) {
-  // A buy of GBP/USD is a sell of USD/GBP, so the side follows the way the pair is shown.
-  const { pair, flipped } = usePair();
-  return (
-    <ScrollTable label="Backtest trades">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Release</th>
-            <th scope="col">Event</th>
-            <th scope="col">Side ({viewLabel(pair, flipped)})</th>
-            <th scope="col" className="num">
-              Move at entry
-            </th>
-            <th scope="col" className="num">
-              Before costs
-            </th>
-            <th scope="col" className="num">
-              After costs
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {trades.map((t) => (
-            <tr key={`${t.release_at_utc}-${t.event_code}`}>
-              <th scope="row">{ukDateTime(t.release_at_utc)}</th>
-              <td>
-                <Link to={`/events/${t.event_code}`}>{t.event_code}</Link>
-              </td>
-              {t.side === null ? (
-                <>
-                  <td className="muted">No trade</td>
-                  <td className="num">
-                    <PipValue value={t.signal} />
-                  </td>
-                  <td colSpan={2} className="muted">
-                    {t.skipped}
-                  </td>
-                </>
-              ) : (
-                <>
-                  <td>{(t.side === "long") !== flipped ? "Buy" : "Sell"}</td>
-                  <td className="num">
-                    <PipValue value={t.signal} />
-                  </td>
-                  <td className="num">
-                    <PipValue value={t.gross} kind="result" />
-                  </td>
-                  <td className="num">
-                    <PipValue value={t.net} kind="result" />
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollTable>
   );
 }
