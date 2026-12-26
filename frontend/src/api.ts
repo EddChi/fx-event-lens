@@ -257,6 +257,18 @@ export interface EventSpread {
   by_release: SpreadRelease[];
 }
 
+/** GET /api/events/{code}/paths: the move minute by minute around past releases. */
+export interface EventPaths {
+  code: string;
+  pair: string;
+  first_minute: number; // minutes from the release of the first value in `moves`
+  releases: {
+    occurrence_id: number;
+    release_at_utc: string;
+    moves: (number | null)[]; // pips from the price before the release, one per minute
+  }[]; // newest first
+}
+
 export interface PaperTrade {
   release_at_utc: string;
   side: "long" | "short" | null; // null when no trade was taken

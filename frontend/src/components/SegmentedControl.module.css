@@ -1,5 +1,6 @@
 .group {
   display: inline-flex;
+  padding: 2px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
 }
@@ -8,15 +9,12 @@
   min-height: 32px;
   padding: var(--space-1) var(--space-3);
   border: 0;
+  border-radius: calc(var(--radius) - 3px);
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-}
-
-.option + .option {
-  border-left: 1px solid var(--color-border-strong);
 }
 
 .option:hover {
@@ -25,20 +23,12 @@
 }
 
 .option[aria-pressed="true"] {
-  background: var(--color-accent);
+  background: var(--color-selected);
   color: var(--color-text-on-accent);
   font-weight: var(--weight-medium);
 }
 
-.option:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.option:last-child {
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-/* Outside the button, so the ring also shows on the selected (accent) option */
+/* Outside the button, so the ring also shows on the selected option */
 .option:focus-visible {
   position: relative;
   outline-offset: 2px;
@@ -46,4 +36,6 @@
 
 .header .option {
   min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-xs);
 }

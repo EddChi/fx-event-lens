@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventHistory, Window } from "../api";
+import type { EventHistory, EventPaths, Window } from "../api";
 import EventDetail, { LatestRelease } from "./EventDetail";
 
 // The real chart needs a canvas, which jsdom does not have.
@@ -59,11 +59,24 @@ const history: EventHistory = {
   ],
 };
 
+const paths: EventPaths = {
+  code: "US_CPI",
+  pair: "GBP_USD",
+  first_minute: 0,
+  releases: [
+    { occurrence_id: 9, release_at_utc: "2027-01-13T13:30:00Z", moves: [0, 50] },
+    { occurrence_id: 8, release_at_utc: "2027-01-12T13:30:00Z", moves: [0, null] },
+    { occurrence_id: 7, release_at_utc: "2026-12-10T13:30:00Z", moves: [0, -43.7] },
+    { occurrence_id: 6, release_at_utc: "2026-11-10T13:30:00Z", moves: [0, 20.3] },
+  ],
+};
+
 const fetchMock = vi.fn(async (path: string) => {
   if (path.startsWith("/api/occurrences/7/window?gran=M1")) return json(win);
   if (path.startsWith("/api/occurrences/7/window"))
     return json({ ...win, granularity: "S5", candles: [] });
   if (path.startsWith("/api/events/US_CPI/history")) return json(history);
+  if (path.startsWith("/api/events/US_CPI/paths")) return json(paths);
   return new Response("not found", { status: 404 });
 });
 
@@ -92,12 +105,22 @@ describe("Event Detail", () => {
   it("shows the chart, baseline and metrics", async () => {
     vi.stubGlobal("fetch", fetchMock);
     renderAt("/occurrences/7");
-    expect(await screen.findByText("CPI (headline and core)")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "CPI (headline and core)" }),
+    ).toBeTruthy();
     expect(screen.getByText(/Thu 10 Dec 2026, 13:30 UK time/)).toBeTruthy();
     expect(screen.getByTestId("chart").textContent).toBe("2 bars, B 1.30239");
-    expect(await screen.findByText("-43.7")).toBeTruthy();
-    expect(screen.getByText("+19.3")).toBeTruthy();
-    expect(screen.getByText("64.0")).toBeTruthy();
+    const reaction = within(await screen.findByRole("table", { name: "Reaction in pips" }));
+    expect(reaction.getByText("-43.7")).toBeTruthy();
+    expect(reaction.getByText("+19.3")).toBeTruthy();
+    expect(reaction.getByText("64.0")).toBeTruthy();
+    expect(screen.getByText("pips on GBP/USD after 60 minutes")).toBeTruthy();
+    // 50 is bigger, 20.3 is smaller, and the one with no price is left out of the count.
+    expect(
+      await screen.findByRole("heading", {
+        name: "A bigger move than 1 of the 2 other releases shown",
+      }),
+    ).toBeTruthy();
     expect(screen.getByText("% m/m")).toBeTruthy();
   });
 

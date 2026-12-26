@@ -1,37 +1,28 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* lets wide tables scroll instead of widening the page */
-  gap: var(--space-4);
+  gap: var(--space-6);
+  padding-top: var(--space-6);
 }
 
-.sections {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
+/* The band is right above, so the first section needs no rule. */
+.layout > section:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
-.h2 {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-md);
+.size {
+  margin-top: var(--space-5);
 }
 
-.sectionHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.sectionHead .h2 {
-  margin-bottom: 0;
+.links {
+  margin-top: var(--space-5);
 }
 
 .multiples {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-5) var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -39,6 +30,6 @@
 
 @media (min-width: 768px) {
   .layout {
-    gap: var(--space-5);
+    gap: var(--space-7);
   }
 }

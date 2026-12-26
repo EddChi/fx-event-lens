@@ -207,6 +207,19 @@ class EventSpread(BaseModel):
     by_release: list[SpreadRelease]  # newest first
 
 
+class ReleasePath(BaseModel):
+    occurrence_id: int
+    release_at_utc: datetime
+    moves: list[float | None]  # pips from the price before the release, one per minute
+
+
+class EventPaths(BaseModel):
+    code: str
+    pair: str
+    first_minute: int  # minutes from the release of the first value in `moves`
+    releases: list[ReleasePath]  # newest first
+
+
 class PaperRuleIn(BaseModel):
     event: str
     pair: str = "GBP_USD"

@@ -1,12 +1,13 @@
 import { useState } from "react";
-import type { NewsItem, UpcomingEvent } from "../api";
-import ComingUp from "../components/ComingUp";
+import type { EventSummary, NewsItem, UpcomingEvent } from "../api";
+import ComingUp, { COMING_UP_WEEKS } from "../components/ComingUp";
 import DataState from "../components/DataState";
 import EventTable from "../components/EventTable";
 import Freshness from "../components/Freshness";
 import NewsList from "../components/NewsList";
-import Panel from "../components/Panel";
+import NextRelease from "../components/NextRelease";
 import SegmentedControl from "../components/SegmentedControl";
+import { nextRelease } from "../nextRelease";
 import { usePair } from "../pair";
 import { useApi, useNow } from "../useApi";
 import styles from "./ThisWeek.module.css";
@@ -21,57 +22,90 @@ export default function ThisWeek() {
   const [other, usd] = pair.split("_");
   const ccy = `${usd},${other}`;
   const [impacts, setImpacts] = useState<Impacts>("high");
-  const events = useApi<UpcomingEvent[]>(
-    `/api/events/upcoming?days=7&ccy=${ccy}&impact=${impacts}`,
+  const week = useApi<UpcomingEvent[]>(`/api/events/upcoming?days=7&ccy=${ccy}&impact=${impacts}`);
+  // Only asked for when the weekly calendar has nothing left (spec section 29).
+  const quiet = week.state === "ready" && week.data.length === 0;
+  const later = useApi<UpcomingEvent[]>(
+    quiet ? `/api/events/scheduled?days=${COMING_UP_WEEKS * 7}&ccy=${ccy}&impact=${impacts}` : null,
   );
+  const summaries = useApi<EventSummary[]>(`/api/events?pair=${pair}`);
   const news = useApi<NewsItem[]>(`/api/news?ccy=${ccy}&hours=24&limit=50`);
   const now = useNow();
 
+  // The list works without the typical moves, so it does not wait for them. The band does,
+  // or it would first call a tracked event untracked.
+  const tracked = summaries.state === "ready" ? summaries.data : [];
+  const events = quiet ? later : week;
+  const next =
+    events.state === "ready" && summaries.state !== "loading"
+      ? nextRelease(events.data, tracked, now)
+      : null;
+  const waiting = events.state === "loading" || summaries.state === "loading";
+
   return (
-    <div className={styles.layout}>
-      <Panel
-        title="This week"
-        level={1}
-        description={`${usd} and ${other} events for the next 7 days, in UK time.`}
-        actions={
-          <SegmentedControl
-            label="Impact"
-            options={IMPACTS}
-            value={impacts}
-            onChange={setImpacts}
-            format={(v) => IMPACT_LABELS[v]}
-          />
-        }
-      >
-        {events.state === "ready" && events.data.length === 0 ? (
-          <ComingUp ccy={ccy} impacts={impacts} now={now} />
-        ) : (
-          <DataState result={events} what="events" skeletonRows={6} empty={null}>
-            {(data) => <EventTable events={data} now={now} />}
-          </DataState>
-        )}
-        <div className={styles.footnote}>
-          <Freshness command="ingest calendar" label="Calendar fetched" />
-        </div>
-      </Panel>
-      <Panel
-        as="aside"
-        title="Headlines"
-        description={`Last 24 hours, mentioning ${usd} or ${other}.`}
-      >
-        <DataState
-          result={news}
-          what="headlines"
-          skeletonRows={8}
-          empty={
-            <p>
-              No headlines in the last 24 hours. Fetch them with <code>fxlens update</code>.
+    <>
+      {next ? (
+        <NextRelease next={next} />
+      ) : (
+        <h1 className={waiting ? styles.waiting : styles.plainTitle}>This week</h1>
+      )}
+      <div className={styles.layout}>
+        <section aria-labelledby="calendar">
+          <div className={styles.head}>
+            <div>
+              <h2 id="calendar">
+                {quiet ? `Coming up in the next ${COMING_UP_WEEKS} weeks` : "The next 7 days"}
+              </h2>
+              <p className="muted">
+                {usd} and {other} events, in UK time.
+              </p>
+            </div>
+            <SegmentedControl
+              label="Impact"
+              options={IMPACTS}
+              value={impacts}
+              onChange={setImpacts}
+              format={(v) => IMPACT_LABELS[v]}
+            />
+          </div>
+          {quiet ? (
+            <ComingUp events={later} tracked={tracked} impacts={impacts} now={now} />
+          ) : (
+            <DataState result={week} what="events" skeletonRows={6} empty={null}>
+              {(data) => <EventTable events={data} tracked={tracked} now={now} />}
+            </DataState>
+          )}
+          <div className={styles.footnote}>
+            <p className="muted small">
+              Typical move: the median size after 60 minutes, ignoring direction, over every stored
+              release.
             </p>
-          }
-        >
-          {(data) => <NewsList items={data} />}
-        </DataState>
-      </Panel>
-    </div>
+            <Freshness command="ingest calendar" label="Calendar fetched" />
+          </div>
+        </section>
+        <aside aria-labelledby="headlines">
+          <div className={styles.head}>
+            <div>
+              <h2 id="headlines">Headlines</h2>
+              <p className="muted">
+                Last 24 hours, mentioning {usd} or {other}.
+              </p>
+            </div>
+          </div>
+          <DataState
+            result={news}
+            what="headlines"
+            skeletonRows={8}
+            empty={
+              <p>
+                No headlines in the last 24 hours. Fetch them with <code>fxlens update</code>.
+              </p>
+            }
+          >
+            {(data) => <NewsList items={data} />}
+          </DataState>
+        </aside>
+      </div>
+    </>
   );
 }

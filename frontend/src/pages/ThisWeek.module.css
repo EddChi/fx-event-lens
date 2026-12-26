@@ -1,17 +1,45 @@
+/* Shown only when there is no next release to put in the band. */
+.plainTitle {
+  padding: var(--space-6) 0 var(--space-2);
+}
+
+/* Holds the band's place while it loads, so the page does not jump. */
+.waiting {
+  min-height: 480px;
+  margin-top: calc(-1 * var(--page-pad));
+  color: transparent;
+  background: var(--hero-bg);
+  box-shadow: 0 0 0 100vmax var(--hero-bg);
+  clip-path: inset(0 -100vmax);
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* lets wide tables scroll instead of widening the page */
-  gap: var(--space-4);
+  gap: var(--space-7);
+  padding-top: var(--space-6);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
 }
 
 .footnote {
-  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .layout {
-    grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 1fr) 320px;
     align-items: start;
-    gap: var(--space-5);
+    gap: clamp(40px, 5vw, 80px);
+    padding-top: var(--space-7);
   }
 }

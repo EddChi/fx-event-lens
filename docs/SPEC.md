@@ -190,6 +190,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
 | GET | `/api/events/scheduled?days=35&ccy=USD,GBP` | Official dates further ahead (section 29) |
 | GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
+| GET | `/api/events/{code}/paths?limit=12&pair=GBP_USD` | The move minute by minute around past releases (section 31) |
 | GET | `/api/events/{code}/spread?limit=24&pair=GBP_USD` | Bid/ask spread around each past release (section 22) |
 | GET | `/api/backtest?event=US_CPI&mode=follow&entry=1&exit=60&min_move=5&pair=GBP_USD` | One rule over past releases, after the spread (section 18) |
 | GET | `/api/backtest/grid?event=US_CPI&mode=follow&min_move=5&entry=1&entry=5&exit=15&exit=60` | The same rule for every entry and exit time given (section 26) |
@@ -215,7 +216,7 @@ How the endpoints behave (decided 14 Dec 2026):
 
 The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In development, `npm run dev` serves it on port 5173 and forwards `/api` to `fxlens serve` on port 8000, so no CORS set-up is needed. Every time is shown in UK time (`Europe/London`). The TradingView attribution is met by the chart's `attributionLogo` option plus a page footer with the NOTICE text and a link to tradingview.com. Tests use Vitest and Testing Library, formatting uses Prettier, and CI runs the format check, tests and a type-checked build on Node 24.
 
-1. **This Week**: event table (UK time, impact badges, countdown) beside a news feed.
+1. **This Week**: the next release with a countdown and how the pair usually moves after it, then the event table (UK time, impact, typical move) beside a news feed. Redesigned on 25 Dec 2026, see section 31.
 2. **Event Detail**: candlestick chart for one occurrence, release marker, metrics panel, granularity toggle (S5 / M1 / M5). Address `/occurrences/{id}`, and `/events/{code}/latest` opens the newest past release. Axis and labels are in UK time. A dotted line marks the baseline B (M1 only). If no candles are stored for the chosen size, the page shows the `fxlens ingest prices` command to run.
 3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17), then the spread around the release (section 22). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
@@ -385,7 +386,7 @@ Started 16 Dec 2026. Delivered as one PR: backend and a pair switch in the front
 
 ## 16. v2: UI redesign
 
-Started 16 Dec 2026 from a design brief by the owner: dark, dense and data-first, in the spirit of TradingView.
+Started 16 Dec 2026 from a design brief by the owner: dark, dense and data-first, in the spirit of TradingView. Section 31 replaces parts of it: the font, the palette, the impact badges and the layout of This Week.
 
 - **Design tokens:** every colour, size and font is a CSS variable in `frontend/src/styles/tokens.css`. One accent colour (blue) plus neutrals; red, orange and yellow only for impact levels, green and red for up and down. Text colours were checked for WCAG AA against the three background shades.
 - **Meaning never by colour alone:** impact badges show the word and 3, 2 or 1 bars; pip values carry a + or - sign; sentiment tags keep their word; the next event is labelled "Next".
@@ -568,3 +569,19 @@ Started 25 Dec 2026 (Eddy's pick), before the online alerts go live. From then o
 - **Not included:** the Supabase timers and Vault keys, which the snippets in `hosting/supabase/` make again.
 - **Ruled out:** Supabase Pro (paid), a private storage bucket at Cloudflare (needs a card), and Supabase's own storage (lost together with the database).
 - **Tested on 25 Dec 2026** with made-up data and the real PostgreSQL 16 and 17 images: writes during the dump, a wrong passphrase, a damaged file, an empty database and a restore over newer tables. Not yet run against Supabase itself.
+
+## 31. v2: high-end redesign
+
+Started 25 Dec 2026 (Eddy's ask: the site stays private, but it should look and feel very high-end). Eddy approved the look the same day. This Week, Event Detail and Event History are done; Events, Backtest and Paper trading have the new colours, font and section style, and get their own layouts next.
+
+- **The next release leads the page:** a full-width blue band with the event's name, the time left (seconds on the last day), the UK time, and the forecast and previous of every line out at that moment. If several tracked events share the time, the one with the biggest typical move gives the name. An event that is not tracked still gets its countdown, with a note that there are no past moves.
+- **How the pair usually takes it:** one line per release for the last 12, from 10 minutes before to 60 after, in pips from the price just before. The newest is white. The shaded area is the median size of the move at each minute, ignoring direction, mirrored above and below zero, so at every minute half of the moves were smaller. Pointing at a line names the release and its move. It follows the pair and side switches, breaks where prices are missing, and has a table for screen readers. It describes the past and is not a forecast.
+- **API:** `GET /api/events/{code}/paths?limit=12&pair=GBP_USD` (limit up to 24), computed from stored M1 candles on each request, one call instead of one per release. It uses the same price rule as the reaction metrics (`domain/paths.py`), so minutes 1, 5, 15 and 60 equal `pips_t1`, `pips_t5`, `pips_t15` and `pips_t60`. Releases whose hour has not finished, or with no price before them, are left out.
+- **Event table:** the day once per group with "Tomorrow" or "In 3 days", the time once per moment, and the typical move as a figure and a bar. Several calendar lines can belong to one release, so the typical move and the "Past releases" button appear on the first of them only. The title links to the event's history. The per-row countdown is gone, since the band has it. Below 860 px each event is a card.
+- **Two typical figures:** the table and the Events page use every stored release, the band uses the last 12, so they can differ. Each says which it is.
+- **Event Detail:** the band shows the release's move after 60 minutes, its actual, forecast and previous, and links to the releases before and after. The chart beside it draws this release in white among the last 12 and says how many of them it was bigger than, ignoring direction (only releases with a price at 60 minutes are counted). A release older than the last 24 is not in that chart, which then shows the typical move instead. The candle chart and the reaction table follow below.
+- **Event History:** the band shows the chosen number of releases (8, 16 or 24), with the usual time and the typical range. "Did the first move hold?" has a bar of the shares beside the counts. Actual and previous are rounded as the agency publishes them, as in the pop-out, and halves round away from zero everywhere (0.35 is 0.4).
+- **Sections instead of boxes:** a rule and a heading separate the parts of a page (`Panel`), and the blue band is one component (`Band`).
+- **Font:** Archivo, from the `@fontsource-variable/archivo` package (SIL Open Font License), served with the site, so nothing is loaded from another company. This replaces the "no font package" choice of section 16.
+- **Palette:** neutral graphite with one blue. Selected options are light on dark instead of blue, and impact levels are coloured words and bars without a filled background, so red is left for what matters.
+- **Fixed on the way:** the Events page scrolled sideways on phones and tablets, because a hidden table label escaped its scrolling box.

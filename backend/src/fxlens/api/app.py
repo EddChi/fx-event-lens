@@ -27,6 +27,7 @@ from fxlens.api.schemas import (
     CandleOut,
     EventChoice,
     EventHistory,
+    EventPaths,
     EventSpread,
     EventSummary,
     GridCell,
@@ -38,6 +39,7 @@ from fxlens.api.schemas import (
     PaperSaved,
     PaperTradeOut,
     PastRelease,
+    ReleasePath,
     RunOut,
     SpreadMinute,
     SpreadRelease,
@@ -66,6 +68,7 @@ from fxlens.domain.backtest import (
 )
 from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.news_filter import mentions, region
+from fxlens.domain.paths import PATH_MINUTES
 from fxlens.domain.transforms import published, surprise
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
 from fxlens.paper import (
@@ -78,6 +81,7 @@ from fxlens.paper import (
     stop_rule,
     trades_for,
 )
+from fxlens.paths import event_paths
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
@@ -373,6 +377,38 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             if len(out) >= limit:
                 break
         return out
+
+    @app.get("/api/events/{code}/paths", response_model=EventPaths)
+    def paths(
+        code: str,
+        request: Request,
+        conn: Conn,
+        now: Now,
+        limit: Annotated[int, Query(ge=1, le=24)] = 12,
+        pair: PairQuery = DEFAULT_PAIR,
+    ) -> EventPaths:
+        """How the price moved minute by minute around the latest finished releases, in pips
+        from the price before each one (spec section 31). Empty for an event outside the
+        pair's currencies."""
+        pair = _pair(pair)
+        d = conn.get(EventDefinition, code)
+        if d is None:
+            raise HTTPException(404, f"Unknown event code {code!r}")
+        inside = d.currency in PAIRS[pair]
+        found = event_paths(request.app.state.engine, code, pair, now, limit) if inside else []
+        return EventPaths(
+            code=code,
+            pair=pair,
+            first_minute=PATH_MINUTES.start,
+            releases=[
+                ReleasePath(
+                    occurrence_id=r.occurrence_id,
+                    release_at_utc=r.release_at,
+                    moves=[_num(m) for m in r.moves],
+                )
+                for r in found
+            ],
+        )
 
     @app.get("/api/events/{code}/spread", response_model=EventSpread)
     def spread(
