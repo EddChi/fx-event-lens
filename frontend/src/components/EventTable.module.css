@@ -50,6 +50,41 @@
   font-weight: var(--weight-normal);
 }
 
+.opens {
+  cursor: pointer;
+}
+
+.open {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -8px; /* the arrow, not its button, lines up with the edge */
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.open path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.opens:hover .open {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.opens:hover .title a {
+  text-decoration-color: currentColor;
+}
+
 .past {
   color: var(--color-text-muted);
 }

@@ -15,11 +15,13 @@ export default function Reaction({
   name,
   limit = COMPARED,
   selected,
+  directionFirst = false,
 }: {
   code: string;
   name: string;
   limit?: number;
   selected?: number; // occurrence id
+  directionFirst?: boolean; // for a page that already shows the typical move as its figure
 }) {
   const { pair, flipped } = usePair();
   const paths = useApi<EventPaths>(
@@ -51,14 +53,18 @@ export default function Reaction({
             <h2 className={styles.finding}>
               {place !== null
                 ? `A bigger move than ${place.smaller} of the ${place.others} other releases shown`
-                : end === null
-                  ? `${shown} in the first hour`
-                  : `Typical move in the first hour: ${end.toFixed(0)} pips`}
+                : directionFirst
+                  ? `${shown} rose after ${rose} and fell after ${fell}`
+                  : end === null
+                    ? `${shown} in the first hour`
+                    : `Typical move in the first hour: ${end.toFixed(0)} pips`}
             </h2>
             <p className={styles.support}>
               {place !== null && end !== null
                 ? `Sizes after 60 minutes, ignoring direction. The typical one is ${end.toFixed(0)} pips. Half of the moves were smaller than the shaded area.`
-                : `Over the last ${count} releases, ${shown} rose after ${rose} and fell after ${fell}. Half of the moves were smaller than the shaded area.`}
+                : directionFirst
+                  ? `The last ${count} releases with prices, one line each. Half of the moves were smaller than the shaded area.`
+                  : `Over the last ${count} releases, ${shown} rose after ${rose} and fell after ${fell}. Half of the moves were smaller than the shaded area.`}
             </p>
             <PathsChart
               data={data}

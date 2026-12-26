@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The price before a release, the jump, and where it settles. The PNG icons are drawn
+       from this file: 32 px for Safari tabs, 180 px (square corners) for a home screen. -->
+  <rect width="64" height="64" rx="14" fill="#17203f" />
+  <path d="M8 44H26L34 18H46" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="50" cy="18" r="7" fill="#fff" />
+</svg>

@@ -14,8 +14,9 @@ import styles from "./PastReleases.module.css";
 
 const SHOWN = 24;
 
-/** The dialog: past releases of one event, figure against forecast and the move after. */
-function PastReleasesDialog({
+/** The dialog: past releases of one event, figure against forecast and the move after.
+ * It goes in body, so it does not inherit the styles of a table cell it is opened from. */
+export function PastReleasesDialog({
   code,
   title,
   onClose,
@@ -38,7 +39,7 @@ function PastReleasesDialog({
     else dialog.setAttribute("open", "");
   }, []);
 
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       className={styles.dialog}
@@ -145,7 +146,8 @@ function PastReleasesDialog({
           );
         }}
       </DataState>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 
@@ -163,12 +165,7 @@ export default function PastReleasesButton({ code, title }: { code: string; titl
       >
         Past releases
       </button>
-      {/* In body, not in the table cell, so the dialog does not inherit the cell's styles */}
-      {open &&
-        createPortal(
-          <PastReleasesDialog code={code} title={title} onClose={() => setOpen(false)} />,
-          document.body,
-        )}
+      {open && <PastReleasesDialog code={code} title={title} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -14,12 +14,14 @@ import { shortName } from "../nextRelease";
 import { viewLabel } from "../pair";
 import { ukDateTime } from "../time";
 import { isFixed, ruleSentence } from "../rules";
+import { usePageTitle } from "../usePageTitle";
 import { useApi } from "../useApi";
 import styles from "./Paper.module.css";
 
 /** Saved rules tracked on new releases (spec section 23). The results are worked out and
  * stored by the alerts job (section 28 online, `fxlens alerts watch` on a computer). */
 export default function Paper() {
+  usePageTitle("Paper trading");
   const result = useApi<PaperRule[]>("/api/paper");
   const rules = result.state === "ready" ? result.data : [];
   const running = rules.filter((r) => !r.stopped_at).length;
@@ -189,6 +191,7 @@ function RulePanel({ rule, onChange }: { rule: PaperRule; onChange: () => void }
             <TradeTable
               label={`Paper trades, ${rule.event_name}`}
               trades={rule.trades}
+              shown={5}
               pair={rule.pair}
               move={isFixed(rule.rule.mode) ? undefined : `Move at T+${rule.rule.entry}`}
             />

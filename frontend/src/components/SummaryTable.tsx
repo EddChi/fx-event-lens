@@ -3,17 +3,18 @@ import { STAT_ROWS, summarise } from "../stats";
 import { usePair } from "../pair";
 import PipValue from "./PipValue";
 import ScrollTable from "./ScrollTable";
+import styles from "./SummaryTable.module.css";
 
 /** Average, median and direction counts across releases, per horizon. */
 export default function SummaryTable({ releases }: { releases: PastRelease[] }) {
   const { flipped } = usePair();
   return (
     <ScrollTable label="Summary of past reactions">
-      <table>
+      <table className={styles.table}>
         <thead>
           <tr>
             <th scope="col">Horizon</th>
-            <th scope="col" className="num">
+            <th scope="col" className={`num ${styles.count}`}>
               Releases
             </th>
             <th scope="col" className="num">
@@ -37,7 +38,7 @@ export default function SummaryTable({ releases }: { releases: PastRelease[] }) 
             return (
               <tr key={key}>
                 <th scope="row">{label}</th>
-                <td className="num">{s.count}</td>
+                <td className={`num ${styles.count}`}>{s.count}</td>
                 <td className="num">
                   <PipValue value={s.mean} unsigned={range} />
                 </td>

@@ -4,7 +4,9 @@ import { formatFigure } from "../figures";
 import { FOLLOW_THROUGH_LABEL, type FirstMoveMinutes, firstMoveKey, followThrough } from "../stats";
 import { ukDateTime } from "../time";
 import PipValue from "./PipValue";
+import cards from "./CardTable.module.css";
 import ScrollTable from "./ScrollTable";
+import styles from "./ReleaseTable.module.css";
 
 /** One row per past release, newest first, linking to its chart. */
 export default function ReleaseTable({
@@ -16,7 +18,7 @@ export default function ReleaseTable({
 }) {
   return (
     <ScrollTable label="Past releases">
-      <table>
+      <table className={`${cards.cards} ${styles.table}`}>
         <thead>
           <tr>
             <th scope="col">Release (UK time)</th>
@@ -53,27 +55,31 @@ export default function ReleaseTable({
             );
             return (
               <tr key={r.occurrence_id}>
-                <th scope="row">
+                <th scope="row" className={styles.release}>
                   <Link to={`/occurrences/${r.occurrence_id}`}>{ukDateTime(r.release_at_utc)}</Link>
                 </th>
-                <td className="num">{formatFigure(r.actual_published, r.unit)}</td>
-                <td className="num">{formatFigure(r.previous, r.unit)}</td>
-                <td className="num">
+                <td className="num" data-label="Actual">
+                  {formatFigure(r.actual_published, r.unit)}
+                </td>
+                <td className="num" data-label="Previous">
+                  {formatFigure(r.previous, r.unit)}
+                </td>
+                <td className="num" data-label="1 min">
                   <PipValue value={m?.pips_t1 ?? null} />
                 </td>
-                <td className="num">
+                <td className="num" data-label="5 min">
                   <PipValue value={m?.pips_t5 ?? null} />
                 </td>
-                <td className="num">
+                <td className="num" data-label="15 min">
                   <PipValue value={m?.pips_t15 ?? null} />
                 </td>
-                <td className="num">
+                <td className="num" data-label="60 min">
                   <PipValue value={m?.pips_t60 ?? null} />
                 </td>
-                <td className="num">
+                <td className="num" data-label="Range">
                   <PipValue value={m?.range_60 ?? null} unsigned />
                 </td>
-                <td>
+                <td className={styles.outcome} data-label="First move by 60 min">
                   {outcome ? FOLLOW_THROUGH_LABEL[outcome] : <span className="muted">-</span>}
                 </td>
               </tr>

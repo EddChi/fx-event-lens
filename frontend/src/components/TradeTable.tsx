@@ -7,22 +7,21 @@ import PipValue from "./PipValue";
 import ScrollTable from "./ScrollTable";
 import styles from "./TradeTable.module.css";
 
-const SHOWN = 25; // a rule tested on every event has a few hundred
-
 interface Props {
   label: string;
   trades: (PaperTrade | BacktestTrade)[]; // newest first
   pair: string;
   move?: string; // heading of the move at entry; left out for rules that do not use it
+  shown?: number; // how many to list before "Show all"; a rule on every event has hundreds
   names?: Map<string, string>; // event names by code, to show which event each trade is on
 }
 
 /** What a rule did at each release: the backtest's trades or a paper record. */
-export default function TradeTable({ label, trades, pair, move, names }: Props) {
+export default function TradeTable({ label, trades, pair, move, names, shown = 25 }: Props) {
   // A buy of GBP/USD is a sell of USD/GBP, so the side follows the way the pair is shown.
   const { flipped } = usePair();
   const [all, setAll] = useState(false);
-  const rows = all ? trades : trades.slice(0, SHOWN);
+  const rows = all ? trades : trades.slice(0, shown);
   return (
     <>
       <ScrollTable label={label}>

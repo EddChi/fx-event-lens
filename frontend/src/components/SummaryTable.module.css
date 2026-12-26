@@ -1,0 +1,12 @@
+/* On a phone the table fits without scrolling: the up and down counts already say how many
+ * releases there are, and long headings wrap. */
+@media (max-width: 639px) {
+  .table .count {
+    display: none;
+  }
+
+  .table thead th {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+}

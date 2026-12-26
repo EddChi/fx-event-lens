@@ -7,6 +7,7 @@ import { useWidth } from "../useWidth";
 import DataState from "./DataState";
 import Panel from "./Panel";
 import ScrollTable from "./ScrollTable";
+import cards from "./CardTable.module.css";
 import styles from "./SpreadPanel.module.css";
 
 const H = 160;
@@ -147,7 +148,7 @@ export default function SpreadPanel({
             </p>
             <SpreadChart minutes={d.minutes} normal={d.normal} />
             <ScrollTable label="Spread by release">
-              <table>
+              <table className={`${cards.cards} ${styles.table}`}>
                 <thead>
                   <tr>
                     <th scope="col">Release (UK time)</th>
@@ -182,15 +183,25 @@ export default function SpreadPanel({
                           {ukDateTime(r.release_at_utc)}
                         </Link>
                       </th>
-                      <td className="num">{pips(r.normal)}</td>
-                      <td className="num">{pips(r.at_release)}</td>
-                      <td className="num">{pips(r.at_1)}</td>
-                      <td className="num">{pips(r.at_5)}</td>
-                      <td className="num">{pips(r.at_15)}</td>
-                      <td className="num">
+                      <td className="num" data-label="Usual">
+                        {pips(r.normal)}
+                      </td>
+                      <td className="num" data-label="Just before">
+                        {pips(r.at_release)}
+                      </td>
+                      <td className="num" data-label="At T+1">
+                        {pips(r.at_1)}
+                      </td>
+                      <td className="num" data-label="At T+5">
+                        {pips(r.at_5)}
+                      </td>
+                      <td className="num" data-label="At T+15">
+                        {pips(r.at_15)}
+                      </td>
+                      <td className="num" data-label="Widest (minute)">
                         {r.peak === null ? "-" : `${pips(r.peak)} (T+${r.peak_minute})`}
                       </td>
-                      <td className="num">
+                      <td className="num" data-label="Back to usual">
                         {r.back_to_normal !== null ? (
                           `${r.back_to_normal} min`
                         ) : r.normal === null ? (
