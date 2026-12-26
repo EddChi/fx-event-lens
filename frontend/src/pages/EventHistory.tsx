@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import type { EventHistory as History } from "../api";
 import Band from "../components/Band";
 import table from "../components/BandTable.module.css";
+import BigFigure from "../components/BigFigure";
 import DataState from "../components/DataState";
 import FollowThroughTable from "../components/FollowThroughTable";
 import OutsidePair from "../components/OutsidePair";
@@ -13,9 +14,11 @@ import SegmentedControl from "../components/SegmentedControl";
 import SmallChart from "../components/SmallChart";
 import SpreadPanel from "../components/SpreadPanel";
 import SummaryTable from "../components/SummaryTable";
+import { shortName } from "../nextRelease";
 import { pairFollows, pipNote, usePair } from "../pair";
-import { FIRST_MOVE_MINUTES, type FirstMoveMinutes, summarise } from "../stats";
+import { FIRST_MOVE_MINUTES, type FirstMoveMinutes, summarise, typicalMove } from "../stats";
 import { ukDay } from "../time";
+import { usePageTitle } from "../usePageTitle";
 import { useApi } from "../useApi";
 import styles from "./EventHistory.module.css";
 
@@ -31,11 +34,13 @@ export default function EventHistory() {
     `/api/events/${encodeURIComponent(code)}/history?limit=${limit}&pair=${pair}`,
   );
   const h = history.state === "ready" ? history.data : null;
+  usePageTitle(`${shortName(h?.name ?? code)} history`);
   const outside = h !== null && !pairFollows(pair, h.currency);
 
   const ready = h !== null && h.releases.length > 0 && !outside;
   const computed = ready && h.releases.some((r) => r.metrics);
   const latest = ready ? h.releases[0] : null;
+  const typical = ready ? typicalMove(h.releases) : null;
   const range = ready ? summarise(h.releases, "range_60").median : null;
 
   return (
@@ -45,7 +50,7 @@ export default function EventHistory() {
         name={h?.name ?? code}
         picture={
           ready ? (
-            <Reaction code={code} name={h.name} limit={Number(limit)} />
+            <Reaction code={code} name={h.name} limit={Number(limit)} directionFirst />
           ) : (
             <DataState
               result={history}
@@ -63,6 +68,11 @@ export default function EventHistory() {
           )
         }
       >
+        {typical !== null && (
+          <BigFigure value={typical.toFixed(1)}>
+            pips, the typical move after 60 minutes over the releases shown
+          </BigFigure>
+        )}
         <div className={styles.size}>
           <SegmentedControl
             label="Releases shown"

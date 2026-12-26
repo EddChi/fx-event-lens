@@ -33,7 +33,9 @@ export default function ComingUp({ events, tracked, impacts, now }: Props) {
           </p>
         }
       >
-        {(data) => <EventTable events={data} tracked={tracked} now={now} />}
+        {(data) => (
+          <EventTable events={data} tracked={tracked} showImpact={impacts !== "high"} now={now} />
+        )}
       </DataState>
     </>
   );

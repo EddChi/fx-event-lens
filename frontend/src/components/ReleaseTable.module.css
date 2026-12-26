@@ -1,0 +1,20 @@
+/* A card on a phone: the date, then the moves, then the published figures. */
+@media (max-width: 639px) {
+  .table tbody tr {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .table .release {
+    grid-column: 1 / -1;
+  }
+
+  .table [data-label="Actual"],
+  .table [data-label="Previous"],
+  .table .outcome {
+    order: 1;
+  }
+
+  .table .outcome {
+    grid-column: span 3;
+  }
+}

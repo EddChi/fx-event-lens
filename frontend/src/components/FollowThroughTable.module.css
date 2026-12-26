@@ -38,3 +38,40 @@
 .reversed {
   background: var(--color-text);
 }
+
+/* A card on a phone: the bar across, then the three outcomes with their colours. */
+@media (max-width: 639px) {
+  .table tbody tr {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .table tbody th,
+  .table .shares {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .table .isKept,
+  .table .isGaveBack,
+  .table .isReversed {
+    padding-left: var(--space-2);
+    border-left: 3px solid;
+  }
+
+  .table .isKept {
+    border-color: var(--hero-trace);
+  }
+
+  .table .isGaveBack {
+    border-color: var(--hero-fill);
+  }
+
+  .table .isReversed {
+    border-color: var(--color-text);
+  }
+
+  .table [data-label="Clear first move"],
+  .table [data-label="No clear first move"] {
+    order: 1;
+  }
+}

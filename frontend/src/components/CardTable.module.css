@@ -1,0 +1,36 @@
+/* On a phone each row is a small card: the heading row goes and every cell carries its own
+ * label. The table that uses this sets where the cells go. */
+@media (max-width: 639px) {
+  .cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .cards,
+  .cards tbody {
+    display: block;
+  }
+
+  .cards tbody tr {
+    display: grid;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .cards tbody tr > * {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .cards [data-label]::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+}

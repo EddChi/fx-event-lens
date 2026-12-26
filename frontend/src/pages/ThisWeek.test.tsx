@@ -214,10 +214,35 @@ describe("This Week", () => {
       renderPage();
       await eventTable();
       expect(screen.getByText("Next")).toBeTruthy();
-      expect(screen.getByText("High")).toBeTruthy(); // impact as a word
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows the impact, as a word, only when the list can hold more than one", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    const table = await eventTable();
+    expect(table.queryByRole("columnheader", { name: "Impact" })).toBeNull();
+    expect(screen.getByText(/High-impact USD and GBP events/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "High + medium" }));
+    await waitFor(async () =>
+      expect((await eventTable()).getByRole("columnheader", { name: "Impact" })).toBeTruthy(),
+    );
+    expect((await eventTable()).getByText("high")).toBeTruthy();
+  });
+
+  it("opens past releases from a click on the row or its button, but not on the link", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    const table = await eventTable();
+    fireEvent.click(table.getByRole("link", { name: "History of Official Bank Rate" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(table.getByText("4.25%"));
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(table.getByRole("button", { name: "Past releases of Official Bank Rate" }));
+    expect(await screen.findByRole("dialog", { name: "Official Bank Rate" })).toBeTruthy();
   });
 
   it("opens with the next release, the time left and how the pair usually moves", async () => {

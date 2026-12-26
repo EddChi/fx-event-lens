@@ -12,8 +12,10 @@ import Reaction from "../components/Reaction";
 import SegmentedControl from "../components/SegmentedControl";
 import { baseline, formatPips, toBars } from "../chartData";
 import { formatFigure } from "../figures";
+import { shortName } from "../nextRelease";
 import { pairFollows, usePair, viewLabel } from "../pair";
 import { ukDateTime, ukDay } from "../time";
+import { usePageTitle } from "../usePageTitle";
 import { useApi } from "../useApi";
 import styles from "./EventDetail.module.css";
 
@@ -56,6 +58,11 @@ export default function EventDetail() {
       ? history.data.releases.find((r) => r.occurrence_id === win.data.occurrence_id)
       : undefined;
   const title = history.state === "ready" ? history.data.name : (code ?? "Release");
+  usePageTitle(
+    win.state === "ready"
+      ? `${shortName(title)}, ${ukDay(win.data.release_at_utc)} ${win.data.release_at_utc.slice(0, 4)}`
+      : "Release",
+  );
   // History is newest first, so the older release is the next one in the list.
   const list = history.state === "ready" ? history.data.releases : [];
   const at = release ? list.indexOf(release) : -1;

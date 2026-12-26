@@ -9,6 +9,7 @@ import NextRelease from "../components/NextRelease";
 import SegmentedControl from "../components/SegmentedControl";
 import { nextRelease } from "../nextRelease";
 import { usePair } from "../pair";
+import { usePageTitle } from "../usePageTitle";
 import { useApi, useNow } from "../useApi";
 import styles from "./ThisWeek.module.css";
 
@@ -20,6 +21,7 @@ export default function ThisWeek() {
   // The pair's two currencies, USD first: USD and GBP, or USD and EUR.
   const { pair } = usePair();
   const [other, usd] = pair.split("_");
+  usePageTitle("This week");
   const ccy = `${usd},${other}`;
   const [impacts, setImpacts] = useState<Impacts>("high");
   const week = useApi<UpcomingEvent[]>(`/api/events/upcoming?days=7&ccy=${ccy}&impact=${impacts}`);
@@ -57,6 +59,7 @@ export default function ThisWeek() {
                 {quiet ? `Coming up in the next ${COMING_UP_WEEKS} weeks` : "The next 7 days"}
               </h2>
               <p className="muted">
+                {impacts === "high" && "High-impact "}
                 {usd} and {other} events, in UK time.
               </p>
             </div>
@@ -72,13 +75,20 @@ export default function ThisWeek() {
             <ComingUp events={later} tracked={tracked} impacts={impacts} now={now} />
           ) : (
             <DataState result={week} what="events" skeletonRows={6} empty={null}>
-              {(data) => <EventTable events={data} tracked={tracked} now={now} />}
+              {(data) => (
+                <EventTable
+                  events={data}
+                  tracked={tracked}
+                  showImpact={impacts !== "high"}
+                  now={now}
+                />
+              )}
             </DataState>
           )}
           <div className={styles.footnote}>
             <p className="muted small">
               Typical move: the median size after 60 minutes, ignoring direction, over every stored
-              release.
+              release. Select a row for its past releases.
             </p>
             <Freshness command="ingest calendar" label="Calendar fetched" />
           </div>

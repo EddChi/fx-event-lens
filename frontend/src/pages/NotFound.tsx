@@ -1,7 +1,9 @@
 import { Link } from "react-router";
 import Panel from "../components/Panel";
+import { usePageTitle } from "../usePageTitle";
 
 export default function NotFound() {
+  usePageTitle("Page not found");
   return (
     <Panel title="Page not found" level={1}>
       <p>

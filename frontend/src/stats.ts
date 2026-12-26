@@ -1,4 +1,5 @@
 import type { Metrics, PastRelease } from "./api";
+import { median as medianOf } from "./nextRelease";
 
 export type MetricKey = "pips_t1" | "pips_t5" | "pips_t15" | "pips_t60" | "range_60";
 
@@ -44,6 +45,16 @@ export function summarise(releases: PastRelease[], key: MetricKey): Summary {
     up: values.filter((v) => v > 0).length,
     down: values.filter((v) => v < 0).length,
   };
+}
+
+/** The median size of the move after 60 minutes, ignoring direction: what the site calls
+ * the typical move. Null when no release has one. */
+export function typicalMove(releases: PastRelease[]): number | null {
+  const sizes = releases.flatMap((r) =>
+    typeof r.metrics?.pips_t60 === "number" ? [Math.abs(r.metrics.pips_t60)] : [],
+  );
+  const size = medianOf(sizes);
+  return size === null ? null : round1(size);
 }
 
 /** Same rules as backend/src/fxlens/domain/follow_through.py (Telegram summaries).

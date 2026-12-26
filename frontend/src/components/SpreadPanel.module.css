@@ -87,3 +87,22 @@
 .keyNormal {
   border-top: 1px dashed var(--color-text-muted);
 }
+
+/* A card on a phone: the date, then the figures in rows of four. */
+@media (max-width: 639px) {
+  .table tbody tr {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .table [data-label="Widest (minute)"] {
+    grid-column: span 2;
+  }
+
+  .table [data-label="Back to usual"] {
+    white-space: normal; /* "not by T+60" may need two lines */
+  }
+}

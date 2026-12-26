@@ -5,6 +5,7 @@ import {
   type FirstMoveMinutes,
   summariseFollowThrough,
 } from "../stats";
+import cards from "./CardTable.module.css";
 import styles from "./FollowThroughTable.module.css";
 import ScrollTable from "./ScrollTable";
 
@@ -25,7 +26,7 @@ export default function FollowThroughTable({
   return (
     <>
       <ScrollTable label="Did the first move hold">
-        <table>
+        <table className={`${cards.cards} ${styles.table}`}>
           <thead>
             <tr>
               <th scope="col">Horizon</th>
@@ -63,11 +64,21 @@ export default function FollowThroughTable({
                       <span className={styles.reversed} style={{ flexGrow: s.reversed }} />
                     </span>
                   </td>
-                  <td className="num">{s.clear}</td>
-                  <td className="num">{share(s.kept, s.clear)}</td>
-                  <td className="num">{share(s.gaveBack, s.clear)}</td>
-                  <td className="num">{share(s.reversed, s.clear)}</td>
-                  <td className="num">{s.unclear}</td>
+                  <td className="num" data-label="Clear first move">
+                    {s.clear}
+                  </td>
+                  <td className={`num ${styles.isKept}`} data-label="Kept going">
+                    {share(s.kept, s.clear)}
+                  </td>
+                  <td className={`num ${styles.isGaveBack}`} data-label="Gave some back">
+                    {share(s.gaveBack, s.clear)}
+                  </td>
+                  <td className={`num ${styles.isReversed}`} data-label="Reversed">
+                    {share(s.reversed, s.clear)}
+                  </td>
+                  <td className="num" data-label="No clear first move">
+                    {s.unclear}
+                  </td>
                 </tr>
               );
             })}

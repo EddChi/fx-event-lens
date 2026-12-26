@@ -14,6 +14,7 @@ import { formatPips } from "../chartData";
 import { shortName } from "../nextRelease";
 import { usePair, viewLabel } from "../pair";
 import { isFixed, minuteLabel, ruleSentence } from "../rules";
+import { usePageTitle } from "../usePageTitle";
 import { useApi } from "../useApi";
 import { useKept } from "../useKept";
 import styles from "./Backtest.module.css";
@@ -42,6 +43,7 @@ function pick<T extends string>(value: string | null, options: readonly T[], fal
  * choices live in the address, so a result can be bookmarked or shared. */
 export default function Backtest() {
   const { pair, flipped } = usePair();
+  usePageTitle("Backtest");
   const [params, setParams] = useSearchParams();
   const mode = pick(params.get("mode"), MODES, "follow");
   const fixed = isFixed(mode);

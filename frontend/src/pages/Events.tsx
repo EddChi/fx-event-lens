@@ -10,6 +10,7 @@ import ScrollTable from "../components/ScrollTable";
 import TypicalMoves from "../components/TypicalMoves";
 import { pairLabel, usePair } from "../pair";
 import { ukDateTime } from "../time";
+import { usePageTitle } from "../usePageTitle";
 import { useApi } from "../useApi";
 import styles from "./Events.module.css";
 
@@ -20,6 +21,7 @@ function pips(value: number | null): string {
 /** Every tracked event for the pair, with how big its move usually is, biggest first. */
 export default function Events() {
   const { pair } = usePair();
+  usePageTitle("Events");
   const result = useApi<EventSummary[]>(`/api/events?pair=${pair}`);
   const events =
     result.state === "ready"

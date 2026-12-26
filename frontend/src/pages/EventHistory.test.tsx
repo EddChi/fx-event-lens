@@ -126,8 +126,11 @@ describe("Event History", () => {
     expect(await screen.findByText("No candles stored.")).toBeTruthy();
     expect(screen.getByText("08:30 in New York")).toBeTruthy();
     expect(
-      await screen.findByRole("heading", { name: "Typical move in the first hour: 32 pips" }),
+      await screen.findByRole("heading", { name: "GBP/USD rose after 1 and fell after 1" }),
     ).toBeTruthy();
+    // Sizes after 60 minutes are 43.7 and 20.3, so the median is 32.
+    expect(screen.getByText("32.0", { selector: "strong" })).toBeTruthy();
+    expect(document.title).toBe("CPI history | FX Event Lens");
   });
 
   it("asks for more releases", async () => {
