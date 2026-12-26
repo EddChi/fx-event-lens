@@ -1,10 +1,10 @@
 import { useState } from "react";
-import type { EventSummary, NewsItem, UpcomingEvent } from "../api";
+import type { EventSummary, UpcomingEvent } from "../api";
 import ComingUp, { COMING_UP_WEEKS } from "../components/ComingUp";
 import DataState from "../components/DataState";
 import EventTable from "../components/EventTable";
 import Freshness from "../components/Freshness";
-import NewsList from "../components/NewsList";
+import Headlines from "../components/Headlines";
 import NextRelease from "../components/NextRelease";
 import SegmentedControl from "../components/SegmentedControl";
 import { nextRelease } from "../nextRelease";
@@ -31,7 +31,6 @@ export default function ThisWeek() {
     quiet ? `/api/events/scheduled?days=${COMING_UP_WEEKS * 7}&ccy=${ccy}&impact=${impacts}` : null,
   );
   const summaries = useApi<EventSummary[]>(`/api/events?pair=${pair}`);
-  const news = useApi<NewsItem[]>(`/api/news?ccy=${ccy}&hours=24&limit=50`);
   const now = useNow();
 
   // The list works without the typical moves, so it does not wait for them. The band does,
@@ -94,26 +93,8 @@ export default function ThisWeek() {
           </div>
         </section>
         <aside aria-labelledby="headlines">
-          <div className={styles.head}>
-            <div>
-              <h2 id="headlines">Headlines</h2>
-              <p className="muted">
-                Last 24 hours, mentioning {usd} or {other}.
-              </p>
-            </div>
-          </div>
-          <DataState
-            result={news}
-            what="headlines"
-            skeletonRows={8}
-            empty={
-              <p>
-                No headlines in the last 24 hours. Fetch them with <code>fxlens update</code>.
-              </p>
-            }
-          >
-            {(data) => <NewsList items={data} />}
-          </DataState>
+          <h2 id="headlines">Headlines</h2>
+          <Headlines key={ccy} currencies={[usd, other]} />
         </aside>
       </div>
     </>

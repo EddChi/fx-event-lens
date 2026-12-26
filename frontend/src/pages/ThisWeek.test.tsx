@@ -130,6 +130,33 @@ describe("This Week", () => {
     expect(calls).toContain("/api/news?ccy=USD,EUR&hours=24&limit=50");
   });
 
+  it("looks back 3 days for headlines when the last 24 hours have none", async () => {
+    mockApi({
+      "/api/events/upcoming": events,
+      "/api/news": [],
+      "/api/news?ccy=USD,GBP&hours=72": news,
+      "/api/health": health,
+    });
+    renderPage();
+    expect(
+      await screen.findByText(/Last 3 days, mentioning USD or GBP. None in the last 24 hours/),
+    ).toBeTruthy();
+    expect(await screen.findByText("Mon 14 Dec, 09:15")).toBeTruthy();
+  });
+
+  it("says so when there are no headlines at all, without asking for 3 days otherwise", async () => {
+    mockApi({ "/api/events/upcoming": events, "/api/news": [], "/api/health": health });
+    renderPage();
+    expect(
+      await screen.findByText(/No headlines mention USD or GBP in the last 3 days/),
+    ).toBeTruthy();
+    cleanup();
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    await screen.findByText("Sterling slips before Bank of England");
+    expect(vi.mocked(fetch).mock.calls.some(([p]) => String(p).includes("hours=72"))).toBe(false);
+  });
+
   it("lists the next weeks' official dates when this week has no events left", async () => {
     const payrolls: UpcomingEvent = {
       release_at_utc: "2027-01-08T13:30:00Z",
