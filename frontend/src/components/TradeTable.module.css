@@ -1,0 +1,97 @@
+.after {
+  font-weight: var(--weight-bold);
+}
+
+.more {
+  min-height: 38px;
+  margin-top: var(--space-4);
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--color-surface-2);
+}
+
+/* On a phone each release is two or three short lines with the result on the right, so
+ * the column that matters is never off the screen. */
+@media (max-width: 639px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: 5rem 6rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "release release release after"
+      "event event event event"
+      "side move before before";
+    column-gap: var(--space-2);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .table tbody tr > * {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .table .release {
+    grid-area: release;
+  }
+
+  .event {
+    grid-area: event;
+  }
+
+  .side {
+    grid-area: side;
+  }
+
+  .move {
+    grid-area: move;
+  }
+
+  .move::before {
+    content: "Move ";
+    color: var(--color-text-muted);
+  }
+
+  .before {
+    grid-area: before;
+    text-align: right;
+  }
+
+  .before[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--color-text-muted);
+  }
+
+  .after {
+    grid-area: after;
+  }
+
+  .table .side,
+  .table .move,
+  .table .before {
+    font-size: var(--text-xs);
+  }
+
+  .table .move {
+    text-align: left;
+  }
+}

@@ -1,11 +1,44 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* lets the tables scroll instead of widening the page */
-  gap: var(--space-4);
+  gap: var(--space-6);
+  padding-top: var(--space-6);
+}
+
+/* The band is right above, so the first section needs no rule. */
+.layout > section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.intro {
+  max-width: 56ch;
+  margin-top: var(--space-4);
+  font-size: var(--text-md);
+  text-wrap: pretty;
 }
 
 .note {
   max-width: 80ch;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+.outcome {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.summary {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
 }
 
 .stopped {
@@ -47,6 +80,17 @@
   background: var(--color-surface-2);
 }
 
-.trades {
-  margin-top: var(--space-4);
+@media (min-width: 768px) {
+  .layout {
+    gap: var(--space-7);
+    padding-top: var(--space-7);
+  }
+}
+
+@media (min-width: 1024px) {
+  /* The same two columns as the band above. */
+  .record {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(48px, 6vw, 96px);
+  }
 }

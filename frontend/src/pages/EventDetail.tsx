@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router";
 import type { EventHistory, PastRelease, Window } from "../api";
 import Band from "../components/Band";
 import table from "../components/BandTable.module.css";
+import BigFigure from "../components/BigFigure";
 import CandleChart from "../components/CandleChart";
 import DataState from "../components/DataState";
 import MetricsTable from "../components/MetricsTable";
@@ -80,10 +81,9 @@ export default function EventDetail() {
         }
       >
         {t60 !== null && !outside && (
-          <p className={styles.result}>
-            <strong>{formatPips(flipped && t60 !== 0 ? -t60 : t60)}</strong>
-            <span>pips on {viewLabel(pair, flipped)} after 60 minutes</span>
-          </p>
+          <BigFigure value={formatPips(flipped && t60 !== 0 ? -t60 : t60)}>
+            pips on {viewLabel(pair, flipped)} after 60 minutes
+          </BigFigure>
         )}
         {release && (release.actual !== null || release.forecast !== null) && (
           <table className={table.figures}>

@@ -1,7 +1,6 @@
-import type { ReactNode } from "react";
 import type { BacktestSummary } from "../api";
-import PipValue from "./PipValue";
 import { FEW_TRADES } from "../rules";
+import PipValue from "./PipValue";
 import styles from "./TradeSummary.module.css";
 
 function luck(t: number | null, trades: number): string {
@@ -14,9 +13,18 @@ function luck(t: number | null, trades: number): string {
     : "Less likely to be luck alone. Check nearby settings and newer releases.";
 }
 
-/** Trades, wins, totals and the t-score of a set of trades: a backtest or a paper record. */
-export default function TradeSummary({ s, empty }: { s: BacktestSummary; empty: ReactNode }) {
-  if (s.trades === 0) return <p>{empty}</p>;
+/** Whether a set of trades says anything, in words, with its t-score (spec section 18). */
+export function Luck({ s }: { s: BacktestSummary }) {
+  return (
+    <p className={styles.luck}>
+      <strong>Could it be luck?</strong> {luck(s.t_score, s.trades)}
+      {s.t_score !== null && ` The t-score is ${s.t_score.toFixed(2)}.`}
+    </p>
+  );
+}
+
+/** Trades, wins and totals of a set of trades: a backtest or a paper record. */
+export default function TradeSummary({ s }: { s: BacktestSummary }) {
   const pct = Math.round((100 * s.wins) / s.trades);
   return (
     <dl className={styles.summary}>
@@ -51,9 +59,10 @@ export default function TradeSummary({ s, empty }: { s: BacktestSummary; empty: 
         </dd>
       </div>
       <div>
-        <dt>Best / worst</dt>
+        <dt>Best and worst</dt>
         <dd>
-          <PipValue value={s.best} kind="result" /> / <PipValue value={s.worst} kind="result" />
+          <PipValue value={s.best} kind="result" /> <span className="muted">and</span>{" "}
+          <PipValue value={s.worst} kind="result" />
         </dd>
       </div>
       <div>
@@ -65,15 +74,6 @@ export default function TradeSummary({ s, empty }: { s: BacktestSummary; empty: 
       <div>
         <dt>Spread paid per trade</dt>
         <dd>{s.mean_cost === null ? "-" : s.mean_cost.toFixed(1)}</dd>
-      </div>
-      <div className={styles.wide}>
-        <dt>Could it be luck?</dt>
-        <dd>
-          {s.t_score === null ? "" : `t-score ${s.t_score.toFixed(2)}. `}
-          <span className={s.trades < FEW_TRADES ? undefined : "muted"}>
-            {luck(s.t_score, s.trades)}
-          </span>
-        </dd>
       </div>
     </dl>
   );

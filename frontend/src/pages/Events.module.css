@@ -1,0 +1,134 @@
+.layout {
+  padding-top: var(--space-6);
+}
+
+/* The band is right above, so the section needs no rule. */
+.layout > section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.name {
+  font-size: var(--text-md);
+}
+
+.name a {
+  color: inherit;
+  text-decoration-color: var(--color-border-strong);
+}
+
+.name a:hover {
+  color: var(--color-accent);
+  text-decoration-color: currentColor;
+}
+
+.ccy {
+  display: inline-block;
+  width: 30px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.table .more {
+  text-align: right;
+}
+
+.more a {
+  margin-left: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .layout {
+    padding-top: var(--space-7);
+  }
+}
+
+/* One card per event instead of a table that scrolls sideways. */
+@media (max-width: 859px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+    grid-template-areas:
+      "name name name more"
+      "impact last last more"
+      "move range count more";
+    align-items: baseline;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .table tbody tr > * {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .table .name {
+    grid-area: name;
+  }
+
+  .impact {
+    grid-area: impact;
+  }
+
+  .table .figure {
+    text-align: left;
+  }
+
+  .figure::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .last {
+    grid-area: last;
+    color: var(--color-text-muted);
+  }
+
+  .more {
+    grid-area: more;
+    justify-self: end;
+  }
+
+  .more:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 519px) {
+  .table tbody tr {
+    grid-template-areas:
+      "name name name name"
+      "impact last last last"
+      "move range count count"
+      "more more more more";
+  }
+
+  .table .more {
+    justify-self: start;
+  }
+
+  .more:empty {
+    display: none;
+  }
+
+  .more button {
+    margin-left: 0;
+  }
+}

@@ -10,27 +10,6 @@
   gap: var(--space-3);
 }
 
-.result {
-  margin-top: var(--space-5);
-}
-
-.result strong {
-  display: block;
-  font-size: var(--text-3xl);
-  font-stretch: 88%;
-  font-weight: 300;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
-.result span {
-  display: block;
-  margin-top: var(--space-2);
-  color: var(--hero-muted);
-  font-size: var(--text-md);
-}
-
 .steps {
   display: flex;
   flex-wrap: wrap;

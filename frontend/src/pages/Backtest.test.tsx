@@ -213,4 +213,44 @@ describe("Backtest", () => {
     renderPage();
     expect(await screen.findByText(/Only 5 trades, too few to judge/)).toBeTruthy();
   });
+
+  it("adds up the trades and lists the newest 25 until asked for all", async () => {
+    const trades = Array.from({ length: 30 }, (_, i) => ({
+      ...result.trades[0],
+      release_at_utc: new Date(Date.UTC(2026, 10, 30 - i, 13, 30)).toISOString(),
+      net: i === 0 ? -5 : 2,
+    }));
+    mockApi({ ...result, trades, summary: { ...result.summary, trades: 30, mean_net: 1.8 } });
+    renderPage();
+    expect(
+      await screen.findByRole("img", {
+        name: "Running total of 30 trades after the spread, ending at +53.0 pips",
+      }),
+    ).toBeTruthy();
+    expect(screen.getAllByText("Sell")).toHaveLength(25);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 30" }));
+    expect(screen.getAllByText("Sell")).toHaveLength(30);
+  });
+
+  it("keeps the last result on the page while the next one loads", async () => {
+    mockApi();
+    renderPage();
+    await screen.findByText("Sell");
+    vi.stubGlobal("fetch", () => new Promise(() => {})); // never answers
+    fireEvent.click(screen.getByRole("button", { name: "Fade" }));
+    expect(screen.getByText("Sell")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "CPI (headline and core) (USD)" })).toBeTruthy();
+  });
+
+  it("says so when every release was skipped", async () => {
+    mockApi({
+      ...result,
+      trades: [result.trades[1]],
+      summary: { ...summary(0, null, null), releases: 1 },
+    });
+    renderPage();
+    expect(await screen.findByText(/No trades: every release was skipped/)).toBeTruthy();
+    expect(screen.queryByText("Won")).toBeNull();
+    expect(screen.getByText("No trade")).toBeTruthy();
+  });
 });
