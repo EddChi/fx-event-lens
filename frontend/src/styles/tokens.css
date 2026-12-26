@@ -18,13 +18,14 @@
   --color-accent: #a9b8ff;
   --color-selected: #f1f1ee;
 
-  /* The band at the top of This Week. Text on it is white or --hero-muted. */
-  --hero-bg: #2132a8;
-  --hero-deep: #1a2888; /* the typical range, behind the lines */
-  --hero-line: #5566d6; /* decoration only: dividers and grid lines */
-  --hero-trace: #93a2f5;
+  /* The midnight band at the top of each page. Text on it is white or --hero-muted. */
+  --hero-bg: #17203f;
+  --hero-deep: #0b1024; /* the typical range, behind the lines */
+  --hero-line: #3a4775; /* decoration only: dividers and grid lines */
+  --hero-fill: #5f6fa8; /* bars and tags, 3:1 or more on the band and on the page */
+  --hero-trace: #8796c9;
   --hero-text: #ffffff;
-  --hero-muted: #c9d1ff;
+  --hero-muted: #b9c4e6;
 
   /* Meaning. Always paired with a word, sign or shape, never colour alone. */
   --color-up: #3fb950;
@@ -53,7 +54,7 @@
   --text-lg: 20px;
   --text-xl: 26px;
   --text-2xl: clamp(28px, 3.4vw, 40px);
-  --text-3xl: clamp(48px, 6.4vw, 84px);
+  --text-3xl: clamp(42px, 5.5vw, 72px); /* the countdown and the figure a page is about */
   --leading: 1.45;
   --weight-normal: 400;
   --weight-medium: 500;

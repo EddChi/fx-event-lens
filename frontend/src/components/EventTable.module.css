@@ -90,7 +90,7 @@
   border-radius: 3px;
   text-indent: 0;
   display: inline-block;
-  background: var(--hero-bg);
+  background: var(--hero-fill);
   color: var(--hero-text);
   font-size: var(--text-xs);
   white-space: nowrap;
