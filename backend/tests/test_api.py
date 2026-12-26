@@ -210,6 +210,7 @@ def test_openapi_docs(client):
         "/api/events/upcoming",
         "/api/events/scheduled",
         "/api/events/{code}/history",
+        "/api/events/{code}/paths",
         "/api/events/{code}/spread",
         "/api/occurrences/{occurrence_id}/window",
         "/api/news",
@@ -268,6 +269,26 @@ def test_spread(client):
         == []
     )
     assert client.get("/api/events/NOPE/spread").status_code == 404
+
+
+def test_paths(client):
+    body = client.get("/api/events/US_CPI/paths").json()
+    assert (body["pair"], body["first_minute"]) == ("GBP_USD", -10)
+    (r,) = body["releases"]
+    assert r["release_at_utc"] == "2026-12-10T13:30:00Z"
+    assert len(r["moves"]) == 71
+    assert r["moves"][:11] == [0.0] * 11  # flat up to the release
+    # The same figures as the reaction metrics at 1, 5, 15 and 60 minutes.
+    m = client.get("/api/events/US_CPI/history").json()["releases"][0]["metrics"]
+    assert [r["moves"][10 + n] for n in (1, 5, 15, 60)] == [
+        m["pips_t1"], m["pips_t5"], m["pips_t15"], m["pips_t60"],
+    ]  # fmt: skip
+    # Outside the pair's currencies: nothing, not an error.
+    assert (
+        client.get("/api/events/UK_BOE/paths", params={"pair": "EUR_USD"}).json()["releases"] == []
+    )
+    assert client.get("/api/events/NOPE/paths").status_code == 404
+    assert client.get("/api/events/US_CPI/paths?limit=25").status_code == 422
 
 
 def test_events_list(client):

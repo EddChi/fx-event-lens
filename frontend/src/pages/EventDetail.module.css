@@ -1,7 +1,8 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* lets wide tables scroll instead of widening the page */
-  gap: var(--space-4);
+  gap: var(--space-6);
+  padding-top: var(--space-6);
 }
 
 .release {
@@ -9,37 +10,52 @@
   gap: var(--space-3);
 }
 
-.values {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
+.result {
+  margin-top: var(--space-5);
 }
 
-.values dt {
-  color: var(--color-text-muted);
+.result strong {
+  display: block;
+  font-size: var(--text-3xl);
+  font-stretch: 88%;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
-.values dd {
-  margin: 0;
-  text-align: left;
+.result span {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--hero-muted);
+  font-size: var(--text-md);
 }
 
 .steps {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
-  font-size: var(--text-sm);
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.asideTitle {
+  margin-bottom: var(--space-3);
 }
 
 @media (min-width: 1024px) {
   .layout {
-    grid-template-columns: minmax(0, 3fr) minmax(280px, 1fr);
+    grid-template-columns: minmax(0, 1fr) 280px;
     align-items: start;
-    gap: var(--space-5);
+    gap: clamp(40px, 5vw, 80px);
+    padding-top: var(--space-7);
   }
 }

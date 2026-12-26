@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { PastRelease } from "../api";
+import { formatFigure } from "../figures";
 import { FOLLOW_THROUGH_LABEL, type FirstMoveMinutes, firstMoveKey, followThrough } from "../stats";
 import { ukDateTime } from "../time";
 import PipValue from "./PipValue";
@@ -55,8 +56,8 @@ export default function ReleaseTable({
                 <th scope="row">
                   <Link to={`/occurrences/${r.occurrence_id}`}>{ukDateTime(r.release_at_utc)}</Link>
                 </th>
-                <td className="num">{r.actual ?? "-"}</td>
-                <td className="num">{r.previous ?? "-"}</td>
+                <td className="num">{formatFigure(r.actual_published, r.unit)}</td>
+                <td className="num">{formatFigure(r.previous, r.unit)}</td>
                 <td className="num">
                   <PipValue value={m?.pips_t1 ?? null} />
                 </td>

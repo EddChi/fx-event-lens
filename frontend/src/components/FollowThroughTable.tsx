@@ -29,16 +29,20 @@ export default function FollowThroughTable({
           <thead>
             <tr>
               <th scope="col">Horizon</th>
+              <th scope="col" aria-hidden="true" />
               <th scope="col" className="num">
                 Clear first move
               </th>
               <th scope="col" className="num">
+                <span className={`${styles.key} ${styles.kept}`} aria-hidden="true" />
                 Kept going
               </th>
               <th scope="col" className="num">
+                <span className={`${styles.key} ${styles.gaveBack}`} aria-hidden="true" />
                 Gave some back
               </th>
               <th scope="col" className="num">
+                <span className={`${styles.key} ${styles.reversed}`} aria-hidden="true" />
                 Reversed
               </th>
               <th scope="col" className="num">
@@ -52,6 +56,13 @@ export default function FollowThroughTable({
               return (
                 <tr key={key}>
                   <th scope="row">{label}</th>
+                  <td className={styles.shares} aria-hidden="true">
+                    <span className={styles.bar}>
+                      <span className={styles.kept} style={{ flexGrow: s.kept }} />
+                      <span className={styles.gaveBack} style={{ flexGrow: s.gaveBack }} />
+                      <span className={styles.reversed} style={{ flexGrow: s.reversed }} />
+                    </span>
+                  </td>
                   <td className="num">{s.clear}</td>
                   <td className="num">{share(s.kept, s.clear)}</td>
                   <td className="num">{share(s.gaveBack, s.clear)}</td>

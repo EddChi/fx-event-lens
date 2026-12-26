@@ -1,13 +1,13 @@
 import { Link } from "react-router";
-import type { UpcomingEvent } from "../api";
-import { ukDay, ukTime } from "../time";
-import Countdown from "./Countdown";
+import type { EventSummary, UpcomingEvent } from "../api";
+import { relativeDay, ukDay, ukTime } from "../time";
 import ImpactBadge from "./ImpactBadge";
 import PastReleasesButton from "./PastReleases";
 import styles from "./EventTable.module.css";
 
 interface Props {
   events: UpcomingEvent[];
+  tracked: EventSummary[]; // for the typical move; empty while it loads
   now: Date;
 }
 
@@ -20,73 +20,111 @@ function groupByDay(events: UpcomingEvent[]): [string, UpcomingEvent[]][] {
   return [...days.entries()];
 }
 
-/** Upcoming events grouped by day. Below 640px each row becomes a small card. */
-export default function EventTable({ events, now }: Props) {
+/** The median move after 60 minutes, as a figure and a bar against the biggest listed. */
+function TypicalMove({ pips, most }: { pips: number; most: number }) {
+  return (
+    <span className={styles.move}>
+      <span className={styles.pips}>{pips.toFixed(0)} pips</span>
+      <span className={styles.bar} aria-hidden="true">
+        <span style={{ width: `${(pips / most) * 100}%` }} />
+      </span>
+    </span>
+  );
+}
+
+/** Upcoming events grouped by day. Below 860px each row becomes a small card. */
+export default function EventTable({ events, tracked, now }: Props) {
   const next = events.find((e) => Date.parse(e.release_at_utc) >= now.getTime());
+  const byCode = new Map(tracked.map((t) => [t.code, t]));
+  const most = Math.max(
+    1,
+    ...events.map((e) => byCode.get(e.event_code ?? "")?.median_size_t60 ?? 0),
+  );
+  const figures = events.some((e) => e.forecast || e.previous);
   return (
     <table className={styles.table}>
       <caption className="visually-hidden">Upcoming events, times in UK time</caption>
       <thead>
         <tr>
+          <th scope="col">Day</th>
           <th scope="col">Time</th>
-          <th scope="col">Starts</th>
-          <th scope="col">Ccy</th>
-          <th scope="col">Impact</th>
           <th scope="col">Event</th>
-          <th scope="col" className="num">
-            Forecast
-          </th>
-          <th scope="col" className="num">
-            Previous
+          <th scope="col">Impact</th>
+          <th scope="col">Typical move</th>
+          {figures && (
+            <>
+              <th scope="col" className="num">
+                Forecast
+              </th>
+              <th scope="col" className="num">
+                Previous
+              </th>
+            </>
+          )}
+          <th scope="col">
+            <span className="visually-hidden">Past releases</span>
           </th>
         </tr>
       </thead>
       {groupByDay(events).map(([day, rows]) => (
         <tbody key={day}>
-          <tr className={styles.day}>
-            <th scope="rowgroup" colSpan={7}>
-              {day}
-            </th>
-          </tr>
-          {rows.map((e) => {
-            const isNext = e === next;
+          {rows.map((e, i) => {
             const past = Date.parse(e.release_at_utc) < now.getTime();
+            const sameTime = rows[i - 1]?.release_at_utc === e.release_at_utc;
+            // Several lines can belong to one release: its move and button go on the first.
+            const repeat = rows
+              .slice(0, i)
+              .some((r) => r.event_code === e.event_code && r.release_at_utc === e.release_at_utc);
+            const event = byCode.get(e.event_code ?? "");
+            const pips = repeat ? null : event?.median_size_t60;
             return (
               <tr
                 key={`${e.release_at_utc}-${e.currency}-${e.title}`}
-                className={`${styles.row} ${isNext ? styles.next : ""} ${past ? styles.past : ""}`}
+                className={`${styles.row} ${sameTime ? styles.sameTime : ""} ${past ? styles.past : ""} ${e.forecast || e.previous ? "" : styles.noFigures}`}
               >
-                <td data-label="Time" className={styles.time}>
-                  {ukTime(e.release_at_utc)}
+                {i === 0 && (
+                  <th scope="rowgroup" rowSpan={rows.length} className={styles.day}>
+                    {day} <span>{relativeDay(e.release_at_utc, now)}</span>
+                  </th>
+                )}
+                <td className={styles.time}>
+                  {sameTime ? (
+                    <span className="visually-hidden">{ukTime(e.release_at_utc)}</span>
+                  ) : (
+                    ukTime(e.release_at_utc)
+                  )}
                 </td>
-                <td data-label="Starts" className={styles.starts}>
-                  {isNext && <span className={styles.nextTag}>Next</span>}
-                  <Countdown iso={e.release_at_utc} now={now} />
+                <td className={styles.title}>
+                  <span className={styles.ccy}>{e.currency}</span>{" "}
+                  {e.event_code ? (
+                    <Link to={`/events/${e.event_code}`} aria-label={`History of ${e.title}`}>
+                      {e.title}
+                    </Link>
+                  ) : (
+                    <span>{e.title}</span>
+                  )}
+                  {e === next && <span className={styles.nextTag}>Next</span>}
                 </td>
-                <td data-label="Ccy" className={styles.ccy}>
-                  {e.currency}
-                </td>
-                <td data-label="Impact" className={styles.impact}>
+                <td className={styles.impact}>
                   <ImpactBadge impact={e.impact} />
                 </td>
-                <td data-label="Event" className={styles.title}>
-                  <span>{e.title}</span>
-                  {e.event_code && (
-                    <Link
-                      to={`/events/${e.event_code}`}
-                      className={styles.history}
-                      aria-label={`History of ${e.title}`}
-                    >
-                      History
-                    </Link>
+                <td className={styles.typical}>
+                  {pips ? <TypicalMove pips={pips} most={most} /> : null}
+                </td>
+                {figures && (
+                  <>
+                    <td data-label="Forecast" className={`num ${styles.forecast}`}>
+                      {e.forecast ?? <span className="muted">-</span>}
+                    </td>
+                    <td data-label="Previous" className={`num ${styles.previous}`}>
+                      {e.previous ?? <span className="muted">-</span>}
+                    </td>
+                  </>
+                )}
+                <td className={styles.more}>
+                  {e.event_code && !repeat && (
+                    <PastReleasesButton code={e.event_code} title={event?.name ?? e.title} />
                   )}
-                  {e.event_code && <PastReleasesButton code={e.event_code} title={e.title} />}
-                </td>
-                <td data-label="Forecast" className="num">
-                  {e.forecast ?? "-"}
-                </td>
-                <td data-label="Previous" className="num">
-                  {e.previous ?? "-"}
                 </td>
               </tr>
             );

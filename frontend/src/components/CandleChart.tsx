@@ -48,7 +48,7 @@ export default function CandleChart({
       autoSize: true,
       layout: {
         attributionLogo: true,
-        background: { color: token("--color-surface", "#161b22") },
+        background: { color: token("--color-bg", "#0f1013") },
         textColor: token("--color-text-muted", "#9ba3ad"),
         fontFamily: token("--font-sans", "system-ui"),
       },
@@ -75,6 +75,9 @@ export default function CandleChart({
       wickUpColor: up,
       wickDownColor: down,
       borderVisible: false,
+      // The last price means little in a small chart, and its label hides the scale.
+      lastValueVisible: height >= 300,
+      priceLineVisible: height >= 300,
       priceFormat: { type: "price", precision: 5, minMove: 0.00001 },
     });
     series.setData(bars.map((b) => ({ ...b, time: b.time as UTCTimestamp })));

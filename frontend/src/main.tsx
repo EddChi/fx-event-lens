@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import App from "./App";
 import { PairProvider } from "./pair";
+import "@fontsource-variable/archivo/standard.css";
 import "./styles/global.css";
 
 createRoot(document.getElementById("root")!).render(

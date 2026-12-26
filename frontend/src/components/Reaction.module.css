@@ -1,0 +1,9 @@
+.finding {
+  font-size: var(--text-lg);
+}
+
+.support {
+  margin: var(--space-1) 0 var(--space-4);
+  max-width: 62ch;
+  color: var(--hero-muted);
+}

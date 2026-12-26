@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import type { EventHistory, PastRelease, Window } from "../api";
+import Band from "../components/Band";
+import table from "../components/BandTable.module.css";
 import CandleChart from "../components/CandleChart";
 import DataState from "../components/DataState";
 import MetricsTable from "../components/MetricsTable";
 import OutsidePair from "../components/OutsidePair";
-import Panel from "../components/Panel";
+import Reaction from "../components/Reaction";
 import SegmentedControl from "../components/SegmentedControl";
-import { baseline, toBars } from "../chartData";
+import { baseline, formatPips, toBars } from "../chartData";
+import { formatFigure } from "../figures";
 import { pairFollows, usePair, viewLabel } from "../pair";
-import { ukDateTime } from "../time";
+import { ukDateTime, ukDay } from "../time";
 import { useApi } from "../useApi";
 import styles from "./EventDetail.module.css";
 
@@ -58,95 +61,145 @@ export default function EventDetail() {
   const older = at >= 0 ? list[at + 1] : undefined;
   const newer = at > 0 ? list[at - 1] : undefined;
 
+  const t60 = release?.metrics?.pips_t60 ?? null;
+  const unit = release?.unit ?? null;
+
   return (
-    <div className={styles.layout}>
-      <Panel
-        title={title}
-        level={1}
-        description={
-          win.state === "ready" ? (
-            <>
-              {ukDateTime(win.data.release_at_utc)} UK time, {viewLabel(pair, flipped)} mid prices.{" "}
-              <Link to={`/events/${win.data.event_code}`}>All releases of this event</Link>
-            </>
-          ) : null
+    <>
+      <Band
+        kicker={
+          win.state === "ready" ? `${ukDateTime(win.data.release_at_utc)} UK time` : "Past release"
         }
-        actions={
-          <SegmentedControl
-            label="Candle size"
-            options={GRANULARITIES}
-            value={gran}
-            onChange={setGran}
-          />
+        name={title}
+        picture={
+          outside ? (
+            <OutsidePair pair={pair} />
+          ) : (
+            code && <Reaction code={code} name={title} selected={Number(id)} />
+          )
         }
       >
-        <DataState
-          result={win}
-          what="prices"
-          skeletonRows={10}
-          isEmpty={(w) => w.candles.length === 0}
-          empty={
-            outside ? (
-              <OutsidePair pair={pair} />
-            ) : (
-              <p>
-                No {gran} candles stored for this release. Run{" "}
-                <code>
-                  fxlens ingest prices --event {code}
-                  {pair === "GBP_USD" ? "" : ` --instrument ${pair}`}
-                  {gran === "M1" ? "" : ` --granularity ${gran}`}
-                </code>
-                .
-              </p>
-            )
-          }
-        >
-          {(w) => (
-            <CandleChart
-              bars={toBars(w.candles, flipped)}
-              releaseTime={Date.parse(w.release_at_utc) / 1000}
-              baseline={baseline(w.candles, w.release_at_utc, w.granularity, flipped)}
-              showSeconds={gran === "S5"}
-              label={`${viewLabel(pair, flipped)} ${gran} candles around the release at ${ukDateTime(w.release_at_utc)} UK time`}
-            />
-          )}
-        </DataState>
-        <p className="muted small">
-          Candles are stamped with their start time. B is the close of the minute before the
-          release.
-        </p>
-        {(older || newer) && (
+        {t60 !== null && !outside && (
+          <p className={styles.result}>
+            <strong>{formatPips(flipped && t60 !== 0 ? -t60 : t60)}</strong>
+            <span>pips on {viewLabel(pair, flipped)} after 60 minutes</span>
+          </p>
+        )}
+        {release && (release.actual !== null || release.forecast !== null) && (
+          <table className={table.figures}>
+            <caption className="visually-hidden">Published figures</caption>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="visually-hidden">Unit</span>
+                </th>
+                {["Actual", "Forecast", "Previous"].map((label) => (
+                  <th key={label} scope="col" className="num">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">{unit === "change" ? "thousand jobs" : (unit ?? "Figure")}</th>
+                <td className="num">{formatFigure(release.actual_published, unit)}</td>
+                <td className="num">{formatFigure(release.forecast, unit)}</td>
+                <td className="num">{formatFigure(release.previous, unit)}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+        {code && (
           <nav aria-label="Other releases of this event" className={styles.steps}>
-            {older ? (
+            {older && (
               <Link to={`/occurrences/${older.occurrence_id}`} rel="prev">
-                Previous: {ukDateTime(older.release_at_utc)}
+                Previous: {ukDay(older.release_at_utc)}
               </Link>
-            ) : (
-              <span />
             )}
             {newer && (
               <Link to={`/occurrences/${newer.occurrence_id}`} rel="next">
-                Next: {ukDateTime(newer.release_at_utc)}
+                Next: {ukDay(newer.release_at_utc)}
               </Link>
             )}
+            <Link to={`/events/${code}`}>All releases</Link>
           </nav>
         )}
-      </Panel>
-      <Panel as="aside" title="Reaction (pips)">
-        {outside ? (
-          <OutsidePair pair={pair} />
-        ) : (
+      </Band>
+      <div className={styles.layout}>
+        <section aria-labelledby="price">
+          <div className={styles.head}>
+            <div>
+              <h2 id="price">Price, minute by minute</h2>
+              <p className="muted">
+                {viewLabel(pair, flipped)} mid prices from 30 minutes before to 2 hours after, UK
+                time.
+              </p>
+            </div>
+            <SegmentedControl
+              label="Candle size"
+              options={GRANULARITIES}
+              value={gran}
+              onChange={setGran}
+            />
+          </div>
           <DataState
-            result={history}
-            what="the reaction"
-            isEmpty={() => release === undefined}
-            empty={<p>This release is not in the event's history.</p>}
+            result={win}
+            what="prices"
+            skeletonRows={10}
+            isEmpty={(w) => w.candles.length === 0}
+            empty={
+              outside ? (
+                <OutsidePair pair={pair} />
+              ) : (
+                <p>
+                  No {gran} candles stored for this release. Run{" "}
+                  <code>
+                    fxlens ingest prices --event {code}
+                    {pair === "GBP_USD" ? "" : ` --instrument ${pair}`}
+                    {gran === "M1" ? "" : ` --granularity ${gran}`}
+                  </code>
+                  .
+                </p>
+              )
+            }
           >
-            {() => <ReleasePanel release={release!} />}
+            {(w) => (
+              <CandleChart
+                bars={toBars(w.candles, flipped)}
+                releaseTime={Date.parse(w.release_at_utc) / 1000}
+                baseline={baseline(w.candles, w.release_at_utc, w.granularity, flipped)}
+                showSeconds={gran === "S5"}
+                label={`${viewLabel(pair, flipped)} ${gran} candles around the release at ${ukDateTime(w.release_at_utc)} UK time`}
+              />
+            )}
           </DataState>
+          <p className="muted small">
+            Candles are stamped with their start time. B is the close of the minute before the
+            release.
+          </p>
+        </section>
+        {win.state !== "error" && (
+          <aside aria-labelledby="reaction">
+            <h2 id="reaction" className={styles.asideTitle}>
+              Reaction in pips
+            </h2>
+            {outside ? (
+              <OutsidePair pair={pair} />
+            ) : (
+              <DataState
+                result={history}
+                what="the reaction"
+                isEmpty={() => release === undefined}
+                empty={<p>This release is not in the event's history.</p>}
+              >
+                {() => <ReleasePanel release={release!} />}
+              </DataState>
+            )}
+          </aside>
         )}
-      </Panel>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -164,16 +217,6 @@ function ReleasePanel({ release }: { release: PastRelease }) {
         Highs and lows are quoted extremes, often one wick in the release minute, not prices you
         could have traded at.
       </p>
-      {(release.actual !== null || release.previous !== null) && (
-        <dl className={styles.values}>
-          <dt>Actual</dt>
-          <dd className="num">{release.actual ?? "-"}</dd>
-          <dt>Previous</dt>
-          <dd className="num">{release.previous ?? "-"}</dd>
-          <dt>Unit</dt>
-          <dd>{release.unit ?? "-"}</dd>
-        </dl>
-      )}
     </div>
   );
 }

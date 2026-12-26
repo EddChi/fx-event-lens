@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, ukDay, ukTime } from "./time";
+import { relativeDay, timeLeft, ukDay, ukTime } from "./time";
 
 describe("UK time", () => {
   it("shows GMT in winter", () => {
@@ -12,15 +12,29 @@ describe("UK time", () => {
   });
 });
 
-describe("countdown", () => {
+describe("relativeDay", () => {
+  // 23:30 UTC on 30 June is already 1 July in the UK (BST).
+  const now = new Date("2026-06-30T23:30:00Z");
+  it.each([
+    ["2026-07-01T11:00:00Z", "Today"],
+    ["2026-07-02T06:00:00Z", "Tomorrow"],
+    ["2026-07-04T06:00:00Z", "In 3 days"],
+  ])("%s is %s", (iso, expected) => {
+    expect(relativeDay(iso, now)).toBe(expected);
+  });
+});
+
+describe("timeLeft", () => {
   const now = new Date("2026-12-14T12:00:00Z");
   it.each([
-    ["2026-12-14T12:00:20Z", "now"],
-    ["2026-12-14T12:12:00Z", "in 12m"],
-    ["2026-12-14T15:05:00Z", "in 3h 05m"],
-    ["2026-12-16T16:00:00Z", "in 2d 4h"],
-    ["2026-12-14T11:48:00Z", "12m ago"],
+    ["2026-12-17T15:48:12Z", "3d 3h 48m"],
+    ["2026-12-14T13:30:05Z", "1h 30m 5s"],
+    ["2026-12-14T11:59:00Z", "0h 0m 0s"],
   ])("%s gives %s", (iso, expected) => {
-    expect(countdown(iso, now)).toBe(expected);
+    expect(
+      timeLeft(iso, now)
+        .map(([value, unit]) => `${value}${unit}`)
+        .join(" "),
+    ).toBe(expected);
   });
 });

@@ -1,0 +1,88 @@
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y; /* the page still scrolls when a finger starts on the chart */
+  cursor: crosshair;
+}
+
+.range {
+  fill: var(--hero-deep);
+}
+
+.zero {
+  stroke: var(--hero-line);
+}
+
+.release {
+  stroke: var(--hero-muted);
+  stroke-dasharray: 2 4;
+}
+
+.trace,
+.shown {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.trace {
+  stroke: var(--hero-trace);
+  stroke-width: 1.25;
+  opacity: 0.75;
+}
+
+.shown {
+  stroke: var(--hero-text);
+  stroke-width: 2.5;
+}
+
+.dot {
+  fill: var(--hero-text);
+  stroke: var(--hero-bg);
+  stroke-width: 2;
+}
+
+.label,
+.tick {
+  fill: var(--hero-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  fill: var(--hero-text);
+  font-size: 14px;
+  font-weight: var(--weight-bold);
+}
+
+.tick {
+  text-anchor: middle;
+}
+
+.readout {
+  margin-bottom: var(--space-2);
+  color: var(--hero-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Room for two lines, so the chart does not move when the text wraps. */
+@media (max-width: 479px) {
+  .readout {
+    min-height: calc(2em * var(--leading));
+  }
+}
+
+.readout strong {
+  color: var(--hero-text);
+}
+
+.key {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-right: var(--space-2);
+  border-top: 2.5px solid var(--hero-text);
+  border-radius: 2px;
+  vertical-align: middle;
+}

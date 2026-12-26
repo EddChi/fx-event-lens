@@ -16,6 +16,7 @@
     "lint": "oxlint --deny-warnings src"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.0",
     "lightweight-charts": "^5.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

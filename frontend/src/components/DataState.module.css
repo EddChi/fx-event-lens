@@ -51,3 +51,9 @@
   border-radius: var(--radius);
   color: var(--color-text-muted);
 }
+
+/* A whole section as the empty message: the dashed box replaces its rule. */
+.empty > section {
+  padding-top: 0;
+  border-top: 0;
+}
