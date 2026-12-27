@@ -22,6 +22,16 @@
   letter-spacing: 0;
 }
 
+.untracked {
+  max-width: 60ch;
+  margin-bottom: var(--space-5);
+  color: var(--hero-muted);
+}
+
+.untracked a {
+  color: var(--hero-text);
+}
+
 .links {
   display: flex;
   align-items: center;
