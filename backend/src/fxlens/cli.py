@@ -16,6 +16,7 @@ from fxlens.compute_reactions import compute_reactions
 from fxlens.config import (
     find_repo_root,
     find_seeds_dir,
+    load_finance_calendar_api_key,
     load_finnhub_api_key,
     load_fred_api_key,
     load_oanda_settings,
@@ -29,6 +30,7 @@ from fxlens.domain.backtest import MAX_EXIT_MINUTES, MIN_ENTRY_MINUTES, Rule, mi
 from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
+from fxlens.ingest_consensus import ingest_consensus
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
@@ -49,6 +51,11 @@ from fxlens.paper import (
 )
 from fxlens.seed import run_seed
 from fxlens.sentiment import SentimentNotInstalled, compute_sentiment, finbert_scorer
+from fxlens.sources.financecalendar import (
+    CONSENSUS_SERIES,
+    FinanceCalendarClient,
+    FinanceCalendarError,
+)
 from fxlens.sources.finnhub import CATEGORIES, FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked, fetch_this_week
 from fxlens.sources.fred import FredClient
@@ -56,6 +63,7 @@ from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
 from fxlens.sources.telegram import TelegramClient, TelegramError
 from fxlens.summaries import oanda_bars, summarise
+from fxlens.surprise_study import run_study
 from fxlens.timed_alerts import COMMAND as TIMED_ALERTS
 from fxlens.timed_alerts import last_run
 from fxlens.update import run_update
@@ -84,6 +92,8 @@ ingest_app = typer.Typer(help="Fetch data from vendors into the database.", no_a
 app.add_typer(ingest_app, name="ingest")
 compute_app = typer.Typer(help="Compute results from stored data.", no_args_is_help=True)
 app.add_typer(compute_app, name="compute")
+study_app = typer.Typer(help="Answer one question from stored data.", no_args_is_help=True)
+app.add_typer(study_app, name="study")
 
 
 def _done(engine, command: str, summary: str) -> None:
@@ -247,6 +257,38 @@ def ingest_ons_cmd(
     )
     typer.echo(summary)
     _done(engine, "ingest ons", summary)
+
+
+@ingest_app.command("consensus")
+def ingest_consensus_cmd(
+    event: Annotated[
+        list[str] | None,
+        typer.Option(help="US event code. Repeat for several. Default: every one it covers."),
+    ] = None,
+) -> None:
+    """Fill in past forecasts of stored US releases from Finance Calendar (paid plan)."""
+    engine = make_engine(load_settings().database_url)
+    client = FinanceCalendarClient(load_finance_calendar_api_key())
+    filled = []
+    for code in event or CONSENSUS_SERIES:
+        try:
+            r = ingest_consensus(engine, client, code, raw_data_dir())
+        except (ValueError, FinanceCalendarError) as err:
+            typer.echo(f"{code}: {err}")
+            raise typer.Exit(1) from err
+        typer.echo(
+            f"{code}: {r.received} past forecasts from {r.first} to {r.last}. {r.filled} filled "
+            f"in, {r.kept} already had one, {r.not_stored} for releases not stored."
+        )
+        checks = (
+            (f"{len(r.kept_different)} differ from the forecast we had", r.kept_different),
+            (f"{len(r.other_time)} came out at another time, left empty", r.other_time),
+            (f"{len(r.other_actual)} of {r.compared} results differ from ours", r.other_actual),
+        )
+        for text, items in checks:
+            typer.echo(f"  {text}{': ' + '; '.join(items[:5]) if items else '.'}")
+        filled.append(f"{code} {r.filled}")
+    _done(engine, "ingest consensus", "forecasts filled in: " + ", ".join(filled))
 
 
 @ingest_app.command("calendar")
@@ -485,6 +527,47 @@ def backtest(
                 f"t-score {s.t_score}: less likely to be luck alone, but check nearby "
                 "settings and newer releases."
             )
+
+
+@study_app.command("surprises")
+def study_surprises_cmd(
+    event: Annotated[
+        list[str] | None,
+        typer.Option(help="US event code. Repeat for several. Default: every one with forecasts."),
+    ] = None,
+    pair: Annotated[str, typer.Option(help="GBP_USD or EUR_USD.")] = "GBP_USD",
+) -> None:
+    """Does the actual against the forecast move the pair, and does the move carry on?
+
+    Trades buy the dollar 1 minute after a figure above forecast and sell it after one
+    below, and pay the spread. Reads stored data only.
+    """
+    engine = make_engine(load_settings().database_url)
+    for code in event or CONSENSUS_SERIES:
+        s, no_prices = run_study(engine, code, pair, now=datetime.now(UTC))
+        typer.echo(
+            f"{code}, {pair}: {s.releases} releases with a forecast and prices, "
+            f"{s.no_surprise} of them exactly as forecast, {no_prices} left out without prices."
+        )
+        if not s.groups:
+            continue
+        typer.echo(
+            f"  Link between surprise and move (0 none, 1 perfect): {s.corr_t1} after 1 min, "
+            f"{s.corr_t60} after 60 min. A large surprise is {float(s.big):g} or more."
+        )
+        typer.echo(f"  {'':<34}{'went the expected way':>26}{'pips after the spread':>44}")
+        typer.echo(
+            f"  {'':<29}{'n':>5}{'1 min':>13}{'60 min':>13}"
+            f"{'T+1 to T+15 (t)':>22}{'T+1 to T+60 (t)':>22}"
+        )
+        for g in s.groups:
+            way = "".join(f"{f'{a} of {b}':>13}" for a, b in (g.right_t1, g.right_t60))
+            nets = "".join(f"{f'{_fmt(t.mean_net)} ({t.t_score})':>22}" for t in g.trades.values())
+            typer.echo(f"  {g.name:<29}{g.releases:>5}{way}{nets}")
+    typer.echo(
+        "t is the t-score: under about 2 could well be luck. Many figures are shown at once, "
+        "so one above 2 on its own proves little."
+    )
 
 
 @app.command()
