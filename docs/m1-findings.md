@@ -1,6 +1,6 @@
 # M1 findings: US CPI, 10 Dec 2026
 
-Notebook: [`notebooks/m1_us_cpi_2026_12.ipynb`](../notebooks/m1_us_cpi_2026_12.ipynb). Run on 13 Dec 2026 against the OANDA practice API.
+Notebook: [`notebooks/m1_us_cpi_2026_12.ipynb`](../notebooks/m1_us_cpi_2026_12.ipynb). Run on 13 Dec 2026 against the OANDA practice API. The saved output was cleared on 27 Dec 2026, because the repo is public and OANDA's terms do not allow showing its prices to others. Run the notebook with your own OANDA key to see the candles and the chart.
 
 ## Event
 

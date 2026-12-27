@@ -267,7 +267,7 @@ fx-event-lens/
 │   ├── event_definitions.csv
 │   ├── fomc_dates.csv
 │   └── boe_mpc_dates.csv
-├── notebooks/                 ← exploration only; nothing the app depends on
+├── notebooks/                 ← exploration only; nothing the app depends on; commit without output
 ├── hosting/                   ← Cloudflare Worker for the hosted copy (section 27)
 ├── docker-compose.yml         ← added in M2 (PostgreSQL)
 ├── .env.example
@@ -442,6 +442,7 @@ Started 18 Dec 2026, after Eddy liked the graph pop-out on Forex Factory's calen
 - **Published actual and surprise:** `/api/events/{code}/history` adds `actual_published` (the actual rounded as the agency publishes it: 1 dp for percentages, whole thousands for payrolls, so 0.27 shows as 0.3) and `surprise` (published actual minus forecast, null when either is missing).
 - **Pop-out:** a "Past releases" button beside each tracked event on the Events page, and each tracked row on This Week (section 31), opens a dialog with the last 24 releases: a bar chart of the actual with the forecast as a tick (only when the event has either), a second bar chart of the pair's move after 60 minutes (green up, red down, following the side switch of section 19), and a table with the release time (links to Event Detail), actual, forecast, surprise and the moves after 1 and 60 minutes. Two charts rather than one with two scales, because a percentage and a pip count do not share an axis. Escape or the Close button closes it. Notes in the dialog say when no actuals or forecasts are stored, and that whether a higher figure is good for the currency depends on the event.
 - **Caution:** with forecasts only from mid-December 2026, the surprise column is nearly empty for months. Until then the pop-out shows the size and direction of past moves, not what drove them.
+- **Past forecasts, checked 27 Dec 2026:** the online database holds 5 releases with a forecast, so surprise analysis cannot start from the free feed for a year or more. MetaTrader 5's free calendar is ruled out: its forecasts are not the market's (US CPI m/m on 11 Sep 2026: 0.0% there, 0.4% on Forex Factory; 14 Jul 2026: 0.5% against -0.1%). Forex Factory's own past pages and the scraped copies of them are ruled out by its terms. The cheapest licensed source found is Finance Calendar, US$9.99 for a month with 10 years of forecasts for 26 US series and none for the UK. Its figures have not been checked yet, and it says older ones may not be proven to date from before the release.
 - **Later:** UK actuals (ONS), and actuals for rate decisions, so UK events and the BoE also get the actual-against-forecast chart.
 
 ## 21. v2: UK data releases from the ONS
@@ -589,6 +590,6 @@ Started 25 Dec 2026 (Eddy's ask: the site stays private, but it should look and 
 - **Font:** Archivo, from the `@fontsource-variable/archivo` package (SIL Open Font License), served with the site, so nothing is loaded from another company. This replaces the "no font package" choice of section 16. The countdown and the big figures use its medium weight, slightly wide, with digits of equal width so nothing jumps as the clock ticks (Eddy's pick, 26 Dec 2026).
 - **Palette:** neutral graphite with one blue, midnight for the band and a light tint of it for links. The first version of the band was a bright cobalt; Eddy chose midnight on 26 Dec 2026, because it competes less with the numbers. Selected options are light on dark instead of blue, and impact levels are coloured words and bars without a filled background, so red is left for what matters.
 - **Headlines:** This Week lists the last 24 hours. When no headline there mentions either currency, as over Christmas 2026, it shows the last 3 days instead, with the day beside each time, and says so.
-- **README pictures:** retaken on 26 Dec 2026 on made-up data, because the repo is public and OANDA's terms do not allow showing its prices to others. Never commit a picture with real prices.
+- **README pictures:** retaken on 26 Dec 2026 on made-up data, because the repo is public and OANDA's terms do not allow showing its prices to others. Never commit a picture with real prices, or a notebook with its output (the M1 notebook's was cleared on 27 Dec 2026).
 - **Browser tab:** each page names its tab ("CPI history | FX Event Lens"). The icon is `frontend/public/icon.svg`, a price that jumps at a release; the two PNG files beside it are drawn from it, for Safari and for a phone's home screen.
 - **Fixed on the way:** the Events page scrolled sideways on phones and tablets, because a hidden table label escaped its scrolling box.
