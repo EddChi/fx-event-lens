@@ -107,6 +107,49 @@ export interface SurpriseStudy {
   groups: SurpriseGroup[]; // empty for an event that is not part of the study
 }
 
+export type Verdict = "holds" | "luck" | "few";
+
+/** How often something happened, and whether that holds up (spec section 35). */
+export interface Tally {
+  hits: number;
+  of: number;
+  verdict: Verdict;
+}
+
+export interface ExpectSize {
+  releases: number;
+  typical: number; // half of the moves after 60 minutes were smaller
+  most: number; // 8 in 10 were no larger
+}
+
+/** What past releases say to expect. Directions are the event's own currency. */
+export interface EventExpect {
+  code: string;
+  pair: string;
+  name: string;
+  currency: string;
+  releases: number;
+  since: string | null;
+  recent: ExpectSize | null; // since 2025
+  all_years: ExpectSize | null;
+  stands_out: Tally; // the half hour after moved more than the half hour before
+  up_t60: Tally;
+  surprises: {
+    beats: number;
+    beats_up: number;
+    misses: number;
+    misses_down: number;
+    right_t1: Tally;
+    right_t60: Tally;
+    bigger: {
+      larger_from: number;
+      after_smaller: number | null;
+      after_larger: number | null;
+      verdict: Verdict;
+    } | null;
+  } | null; // null for an event without past forecasts
+}
+
 export interface Run {
   command: string;
   finished_at: string;

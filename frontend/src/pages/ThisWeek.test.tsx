@@ -1,7 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { EventPaths, EventSummary, Health, NewsItem, UpcomingEvent } from "../api";
+import type {
+  EventExpect,
+  EventPaths,
+  EventSummary,
+  Health,
+  NewsItem,
+  UpcomingEvent,
+} from "../api";
 import ThisWeek from "./ThisWeek";
 import { PairProvider } from "../pair";
 
@@ -61,12 +68,27 @@ const paths: EventPaths = {
   ],
 };
 
+const expected: EventExpect = {
+  code: "UK_BOE",
+  pair: "GBP_USD",
+  name: "BoE Bank Rate decision",
+  currency: "GBP",
+  releases: 3,
+  since: "2026-07-30T11:00:00Z",
+  recent: null,
+  all_years: { releases: 3, typical: 30, most: 40 },
+  stands_out: { hits: 2, of: 3, verdict: "few" },
+  up_t60: { hits: 1, of: 3, verdict: "few" },
+  surprises: null,
+};
+
 /** The table of upcoming events. The band above it names the next one too. */
 async function eventTable() {
   return within(await screen.findByRole("table", { name: /Upcoming events/ }));
 }
 
-function mockApi(responses: Record<string, unknown>) {
+function mockApi(given: Record<string, unknown>) {
+  const responses = { "/api/events/UK_BOE/expect": expected, ...given };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) => {
@@ -75,7 +97,9 @@ function mockApi(responses: Record<string, unknown>) {
         .filter((k) => path.startsWith(k))
         .sort((a, b) => b.length - a.length)[0];
       if (!key) return new Response("not found", { status: 404 });
-      return new Response(JSON.stringify(responses[key]), { status: 200 });
+      return new Response(JSON.stringify(responses[key as keyof typeof responses]), {
+        status: 200,
+      });
     }),
   );
 }
@@ -342,6 +366,9 @@ describe("This Week", () => {
         screen.getByText(/Over the last 3 releases, GBP\/USD rose after 1 and fell after 2/),
       ).toBeTruthy();
       expect((await eventTable()).getByText("29 pips")).toBeTruthy();
+      expect(
+        await screen.findByRole("heading", { name: "What to expect from BoE Bank Rate decision" }),
+      ).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

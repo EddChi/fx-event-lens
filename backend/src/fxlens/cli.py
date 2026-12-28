@@ -8,6 +8,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import typer
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from fxlens.alerts import check, refresh_calendar_if_stale
@@ -24,10 +25,13 @@ from fxlens.config import (
     load_telegram_settings,
     raw_data_dir,
 )
+from fxlens.db.models import EventDefinition
 from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
 from fxlens.domain.backtest import MAX_EXIT_MINUTES, MIN_ENTRY_MINUTES, Rule, minute_label
 from fxlens.domain.backtest import summarise as summarise_trades
+from fxlens.domain.expect import Tally
+from fxlens.expect import run_expect
 from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_consensus import ingest_consensus
@@ -35,6 +39,7 @@ from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.pairs import PAIRS
 from fxlens.paper import (
     NotStopped,
     add_rule,
@@ -569,6 +574,58 @@ def study_surprises_cmd(
         "t is the t-score: under about 2 could well be luck. Many figures are shown at once, "
         "so one above 2 on its own proves little."
     )
+
+
+@study_app.command("expect")
+def study_expect_cmd(
+    event: Annotated[
+        list[str] | None, typer.Option(help="Event code. Repeat for several. Default: all.")
+    ] = None,
+    pair: Annotated[str, typer.Option(help="GBP_USD or EUR_USD.")] = "GBP_USD",
+) -> None:
+    """What past releases say to expect, as on This Week, for every event side by side.
+
+    A pattern "holds" with 30 releases or more, a chance under 1% of being luck, and the
+    same in the older and the newer half (spec section 35). Reads stored data only.
+    """
+    engine = make_engine(load_settings().database_url)
+    with engine.connect() as conn:
+        codes = (
+            event
+            or conn.scalars(
+                select(EventDefinition.code)
+                .where(EventDefinition.currency.in_(PAIRS[pair]))
+                .order_by(EventDefinition.code)
+            ).all()
+        )
+
+    def show(label: str, t: Tally) -> None:
+        chance = "" if t.chance is None else f", chance of luck {t.chance:.1%}"
+        typer.echo(f"  {label:<44}{t.hits:>4} of {t.of:<4} {t.verdict}{chance}")
+
+    for code in codes:
+        r = run_expect(engine, code, pair, datetime.now(UTC))
+        p = r.patterns
+        since = "none" if r.since is None else f"{r.since:%b %Y}"
+        typer.echo(f"{code}, {pair}: {p.releases} releases since {since}")
+        for label, s in (("since 2025", r.recent), ("every year", r.all_years)):
+            if s:
+                typer.echo(
+                    f"  60 min move, {label}: typical {s.typical}, 8 in 10 within {s.most} "
+                    f"({s.releases} releases)"
+                )
+        show("half hour after moved more than before", p.stands_out)
+        show("currency up after 60 min", p.up_t60)
+        if p.surprises is None:
+            continue
+        show("went the surprise's way after 1 min", p.surprises.right_t1)
+        show("went the surprise's way after 60 min", p.surprises.right_t60)
+        if b := p.surprises.bigger:
+            typer.echo(
+                f"  bigger surprise, bigger move: {b.after_smaller} pips below a surprise of "
+                f"{float(b.larger_from):g}, {b.after_larger} from there, link {b.link}, "
+                f"{b.verdict}"
+            )
 
 
 @app.command()

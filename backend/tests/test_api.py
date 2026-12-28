@@ -218,6 +218,7 @@ def test_openapi_docs(client):
         "/api/events/{code}/paths",
         "/api/events/{code}/spread",
         "/api/events/{code}/surprises",
+        "/api/events/{code}/expect",
         "/api/occurrences/{occurrence_id}/window",
         "/api/news",
         "/api/backtest",

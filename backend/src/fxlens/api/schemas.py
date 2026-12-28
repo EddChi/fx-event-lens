@@ -1,6 +1,7 @@
 """Response models. Prices, values and pips are floats in JSON; times are UTC ISO strings."""
 
 from datetime import datetime, time
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -189,6 +190,55 @@ class SurpriseStudy(BaseModel):
     releases: int  # with a result, a forecast and prices
     no_surprise: int  # of them, exactly as forecast
     groups: list[SurpriseGroup]  # empty for an event that is not part of the study
+
+
+class ExpectTally(BaseModel):
+    """How often something happened. "holds" when it is unlikely to be luck and both halves
+    of the releases show it, "luck" when it could be, "few" below 30 releases."""
+
+    hits: int
+    of: int
+    verdict: Literal["holds", "luck", "few"]
+
+
+class ExpectSize(BaseModel):
+    releases: int
+    typical: float  # pips after 60 minutes, ignoring direction: half were smaller
+    most: float  # 8 in 10 were no larger
+
+
+class ExpectBigger(BaseModel):
+    larger_from: float  # surprises of at least this size count as the larger half
+    after_smaller: float | None  # typical move after 60 minutes, pips
+    after_larger: float | None
+    verdict: Literal["holds", "luck", "few"]
+
+
+class ExpectSurprises(BaseModel):
+    beats: int  # figures above forecast that moved the pair in the first minute
+    beats_up: int  # the event's currency gained after them
+    misses: int
+    misses_down: int
+    right_t1: ExpectTally  # the currency went the way the surprise pointed
+    right_t60: ExpectTally
+    bigger: ExpectBigger | None
+
+
+class EventExpect(BaseModel):
+    """What past releases say to expect (spec section 35). Directions are the event's own
+    currency, not the pair."""
+
+    code: str
+    pair: str
+    name: str
+    currency: str
+    releases: int
+    since: datetime | None
+    recent: ExpectSize | None  # since 2025
+    all_years: ExpectSize | None
+    stands_out: ExpectTally  # the half hour after moved more than the half hour before
+    up_t60: ExpectTally
+    surprises: ExpectSurprises | None  # None for an event without past forecasts
 
 
 class EventSummary(BaseModel):
