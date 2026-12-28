@@ -26,6 +26,7 @@ FF_TITLES: dict[tuple[str, str], str] = {
     ("USD", "Core PPI m/m"): "US_PPI",
     ("USD", "JOLTS Job Openings"): "US_JOLTS",
     ("USD", "ADP Non-Farm Employment Change"): "US_ADP",
+    ("USD", "Unemployment Claims"): "US_CLAIMS",  # seen
     ("USD", "ISM Manufacturing PMI"): "US_ISM_MFG",
     ("USD", "ISM Manufacturing Prices"): "US_ISM_MFG",
     ("USD", "ISM Services PMI"): "US_ISM_SVC",
@@ -64,6 +65,7 @@ HEADLINE_TITLES: dict[str, tuple[str, str]] = {
     "US_PPI": ("USD", "PPI m/m"),
     "US_JOLTS": ("USD", "JOLTS Job Openings"),
     "US_ADP": ("USD", "ADP Non-Farm Employment Change"),
+    "US_CLAIMS": ("USD", "Unemployment Claims"),
     "US_ISM_MFG": ("USD", "ISM Manufacturing PMI"),
     "US_ISM_SVC": ("USD", "ISM Services PMI"),
     "US_UMICH": ("USD", "Prelim UoM Consumer Sentiment"),
@@ -79,7 +81,8 @@ _HEADLINE_CODES = {line: code for code, line in HEADLINE_TITLES.items()}
 
 # A figure as Forex Factory writes it: "0.3%", "-0.1%", "50K", "1.2M", "4.25%".
 _FIGURE = re.compile(r"^(-?\d+(?:\.\d+)?)([%KMB]?)$")
-# Payrolls and job openings are stored in thousands, so K is the unit and M is a thousand of them.
+# Payrolls, job openings and jobless claims are stored in thousands, so K is the unit and M is
+# a thousand of them.
 _SCALE = {"": 1, "%": 1, "K": 1, "M": 1000, "B": 1_000_000}
 
 

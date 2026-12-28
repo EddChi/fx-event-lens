@@ -1,6 +1,13 @@
 from decimal import Decimal as D
 
-from fxlens.domain.transforms import TRANSFORMS, annualised_pct_change, diff, pct_change, published
+from fxlens.domain.transforms import (
+    TRANSFORMS,
+    annualised_pct_change,
+    diff,
+    pct_change,
+    published,
+    surprise,
+)
 
 
 def test_pct_change_month_on_month():
@@ -32,3 +39,9 @@ def test_job_openings_are_the_level_to_the_nearest_ten_thousand():
 def test_annualised_quarterly_change():
     # 0.946% in a quarter is about 3.84% at an annual rate.
     assert annualised_pct_change(D("23770.976"), D("23548.210")) == D("3.8380")
+
+
+def test_jobless_claims_are_the_level_in_thousands():
+    func, unit = TRANSFORMS["claims"]
+    assert func(D("214000"), D("220000")) == D("214")
+    assert surprise(D("214"), D("222"), unit) == D("-8")

@@ -62,7 +62,11 @@ describe("formatFigure", () => {
     expect(formatFigure(null, "% m/m")).toBe("-");
     expect(formatSurprise(0.1, "% m/m")).toBe("+0.1%");
     expect(formatSurprise(-36, "change")).toBe("-36K");
-    expect([0.1, 0, -36].map(surpriseWord)).toEqual(["Beat", "In line", "Missed"]);
+    const words = (unit: string) => [0.1, 0, -36].map((v) => surpriseWord(v, unit));
+    expect(words("% m/m")).toEqual(["Beat", "In line", "Missed"]);
+    // More people out of work is no "beat".
+    expect(words("%")).toEqual(["Above", "In line", "Below"]);
+    expect(words("claims")).toEqual(["Above", "In line", "Below"]);
   });
 });
 

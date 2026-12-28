@@ -241,7 +241,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         code: str,
         conn: Conn,
         now: Now,
-        limit: Annotated[int, Query(ge=1, le=200)] = 8,
+        limit: Annotated[int, Query(ge=1, le=1000)] = 8,
         pair: PairQuery = DEFAULT_PAIR,
     ) -> EventHistory:
         """The latest past releases of an event, newest first, with reaction metrics for

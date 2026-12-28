@@ -19,7 +19,7 @@ def test_seed_is_idempotent(engine, seeds_dir):
     first = run_seed(engine, seeds_dir)
     second = run_seed(engine, seeds_dir)
     assert first == second
-    assert first.event_definitions == 19
+    assert first.event_definitions == 20
     assert first.event_occurrences == sum(
         len(_rows(seeds_dir / filename)) for filename in DATE_FILES.values()
     )

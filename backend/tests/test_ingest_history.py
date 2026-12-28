@@ -10,9 +10,9 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 import responses
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 
-from fxlens.db.models import EventOccurrence
+from fxlens.db.models import EventOccurrence, ReactionMetric
 from fxlens.ingest_history import first_print, ingest_history
 from fxlens.seed import run_seed
 from fxlens.sources.fred import FredClient, parse_observations
@@ -50,6 +50,14 @@ def test_first_print_leaves_actual_empty_over_a_missing_month():
     result = first_print(today, before, "pct_change")
     assert result["actual"] is None
     assert result["previous"] == D("0.30")
+
+
+def test_first_print_of_a_weekly_figure():
+    today = obs(("2026-11-28", "220000"), ("2026-12-05", "214000"), ("2026-12-12", "230000"))
+    result = first_print(today, today[:-1], "claims")
+    assert (result["actual"], result["previous"], result["unit"]) == (D("230"), D("214"), "claims")
+    gap = [today[0], today[2]]  # a week is missing
+    assert first_print(gap, today[:1], "claims")["actual"] is None
 
 
 # ---- parse_observations --------------------------------------------------------------
@@ -160,6 +168,51 @@ def test_ingest_history_rejects_events_without_fred_series(engine, seeds_dir, tm
         ingest_history(
             engine, client, "UK_CPI", date(2026, 1, 1), date(2026, 2, 1), tmp_path, seeds_dir
         )
+
+
+@responses.activate
+def test_jobless_claims_leave_out_weeks_shared_with_another_release(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    weeks = {"2026-12-03": "2026-11-28", "2026-12-10": "2026-12-05"}  # release day: week
+    responses.get(f"{BASE}/release/dates", json={"release_dates": [{"date": day} for day in weeks]})
+    responses.get(
+        f"{BASE}/series/observations",
+        json={
+            "observations": [
+                {"realtime_start": day, "realtime_end": "9999-12-31", "date": week, "value": "2E5"}
+                for day, week in weeks.items()
+            ]
+        },
+    )
+    client = FredClient("test-key", min_interval=0)
+
+    def claims() -> list[int]:
+        span = (date(2026, 12, 1), date(2026, 12, 14))
+        ingest_history(engine, client, "US_CLAIMS", *span, tmp_path, seeds_dir)
+        query = select(EventOccurrence.release_at_utc).order_by(EventOccurrence.release_at_utc)
+        with engine.connect() as conn:
+            return [
+                t.day for t in conn.scalars(query.where(EventOccurrence.event_code == "US_CLAIMS"))
+            ]
+
+    assert claims() == [3, 10]
+    with engine.begin() as conn:  # CPI of the 10th arrives later, after a reaction was stored
+        at = datetime(2026, 12, 10, 13, 30, tzinfo=UTC)
+        row = {"release_at_utc": at, "source": "test", "fetched_at": at}
+        conn.execute(insert(EventOccurrence).values(event_code="US_CPI", **row))
+        shared = conn.scalar(
+            select(EventOccurrence.id).where(
+                EventOccurrence.event_code == "US_CLAIMS", EventOccurrence.release_at_utc == at
+            )
+        )
+        conn.execute(
+            insert(ReactionMetric).values(
+                occurrence_id=shared, instrument="GBP_USD", computed_at=at
+            )
+        )
+    assert claims() == [3]
+    with engine.connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(ReactionMetric)) == 0
 
 
 @responses.activate

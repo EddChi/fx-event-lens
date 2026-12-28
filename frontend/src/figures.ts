@@ -8,11 +8,11 @@ function round(value: number, digits: number): string {
   return (value < 0 && size > 0 ? -size : size).toFixed(digits);
 }
 
-/** Format a release figure by its stored unit. Payroll changes and job
- * openings are in thousands. */
+/** Format a release figure by its stored unit. Payroll changes, job openings
+ * and jobless claims are in thousands. */
 export function formatFigure(value: number | null, unit: string | null): string {
   if (value === null) return "-";
-  if (unit === "change") return `${round(value, 0)}K`;
+  if (unit === "change" || unit === "claims") return `${round(value, 0)}K`;
   if (unit === "openings") return `${round(value / 1000, 2)}M`;
   if (unit?.startsWith("%")) return `${round(value, 1)}%`;
   if (unit === "index") return round(value, 1);
@@ -27,8 +27,10 @@ export function formatSurprise(value: number | null, unit: string | null): strin
 }
 
 /** How a figure came in against its forecast. Higher is "beat", as calendars say it, also
- * for inflation, where a higher figure is not a better one. */
-export function surpriseWord(value: number): string {
+ * for inflation, where a higher figure is not a better one. For the UK unemployment rate ("%")
+ * and jobless claims a higher figure is a weaker economy, so those say above or below. */
+export function surpriseWord(value: number, unit: string | null): string {
   if (value === 0) return "In line";
+  if (unit === "%" || unit === "claims") return value > 0 ? "Above" : "Below";
   return value > 0 ? "Beat" : "Missed";
 }

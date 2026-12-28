@@ -9,6 +9,7 @@ US_RETAIL,Retail Sales,USD,high,08:30,America/New_York,true,https://www.census.g
 US_PPI,PPI (final demand),USD,high,08:30,America/New_York,true,https://www.bls.gov/schedule/news_release/ppi.htm,46,PPIFIS,pct_change
 US_JOLTS,JOLTS job openings,USD,medium,10:00,America/New_York,true,https://www.bls.gov/schedule/news_release/jolts.htm,192,JTSJOL,openings
 US_ADP,ADP private payrolls,USD,medium,08:15,America/New_York,true,https://mediacenter.adp.com/,194,ADPMNUSNERSA,diff_thousands
+US_CLAIMS,Weekly jobless claims,USD,medium,08:30,America/New_York,true,https://oui.doleta.gov/unemploy/archive.asp,180,ICSA,claims
 US_ISM_MFG,ISM Manufacturing PMI,USD,high,10:00,America/New_York,true,https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/,,,
 US_ISM_SVC,ISM Services PMI,USD,high,10:00,America/New_York,true,https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/,,,
 US_UMICH,Michigan consumer sentiment (preliminary),USD,medium,10:00,America/New_York,true,https://www.sca.isr.umich.edu/,,,
