@@ -103,7 +103,7 @@ def test_lists_official_dates_and_central_banks_in_order(client):
 
 def test_filters_by_currency_and_impact(client):
     assert [c for _, c, _, _ in listed(client, "?ccy=GBP")] == ["UK_CPI"]
-    assert listed(client, "?impact=medium") == []
+    assert [c for _, c, _, _ in listed(client, "?impact=medium")] == ["US_UMICH", "US_CB_CONF"]
 
 
 def stored(engine, code):

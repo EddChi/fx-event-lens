@@ -184,6 +184,26 @@ def test_ism_results_are_filled_in_too(engine, seeds_dir, tmp_path):
 
 
 @responses.activate
+def test_michigan_keeps_the_preliminary_reading_only(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    responses.get(
+        URL,
+        json=page(  # made-up figures: the final reading of November, then December's two
+            row("2026-11-20T15:00:00Z", "61.0", "62.0", unit="index"),
+            row("2026-12-04T15:00:00Z", "63.0", "64.0", unit="index"),
+            row("2026-12-18T15:00:00Z", "64.0", "65.0", unit="index"),
+        ),
+    )
+    r = ingest(engine, "US_UMICH", tmp_path)
+    assert (r.received, r.actuals, r.filled, r.not_stored, r.other_time) == (3, 1, 1, 2, [])
+    query = select(
+        EventOccurrence.actual, EventOccurrence.previous, EventOccurrence.forecast
+    ).where(EventOccurrence.event_code == "US_UMICH", EventOccurrence.actual.is_not(None))
+    with engine.connect() as conn:  # previous is the final reading of the month before
+        assert conn.execute(query).all() == [(D("64.0"), D("62.0"), D("63.0"))]
+
+
+@responses.activate
 def test_a_refusal_shows_its_reason(engine, seeds_dir, tmp_path):
     run_seed(engine, seeds_dir)
     responses.get(URL, status=402, json={"error": "Paid activation is required"})

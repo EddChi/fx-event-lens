@@ -164,7 +164,7 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     assert by_pair["GBP_USD"] - by_pair["EUR_USD"] == 15
     assert boe_on_eurusd == 0
     assert "GBP_USD: UK_BOE 15" in results[7].message
-    assert "EUR_USD: US_CPI 3, US_FOMC 16" in results[7].message
+    assert "EUR_USD: US_CB_CONF 23, US_CPI 3, US_FOMC 16" in results[7].message
 
     later = FakeOanda()
     again = run(engine, tmp_path, oanda=later, now=NOW + timedelta(hours=6))

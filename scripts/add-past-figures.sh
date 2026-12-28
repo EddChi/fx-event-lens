@@ -1,15 +1,24 @@
 #!/bin/bash
 # Fills in the UK releases since 2017 from the ONS, and past forecasts of the US releases and
-# the ISM results from Finance Calendar (paid plan, spec section 33). First in the local database, then, after you have read the
-# checks and typed yes, in the hosted one. Run it by hand on the Mac, from the repo root:
-#   ./scripts/add-past-figures.sh
+# the results of the surveys (ISM, Michigan, Conference Board) from Finance Calendar (paid
+# plan, spec section 33). First in the local database, then, after you have read the checks and
+# typed yes, in the hosted one. Run it by hand on the Mac, from the repo root:
+#   ./scripts/add-past-figures.sh                    everything, about 25 minutes
+#   ./scripts/add-past-figures.sh --forecasts-only   Finance Calendar only, a few minutes
 #
-# Forecasts and ISM results are only filled in where empty, so running it again is safe.
+# Forecasts and survey results are only filled in where empty, so running it again is safe.
 # Needs FRED_API_KEY, FINANCE_CALENDAR_API_KEY and HOSTED_DATABASE_URL in .env.
 #
 # Written for the /bin/bash 3.2 that ships with macOS.
 
 set -euo pipefail
+
+forecasts_only=false
+case "${1:-}" in
+    "") ;;
+    --forecasts-only) forecasts_only=true ;;
+    *) echo "Unknown option: $1" && exit 2 ;;
+esac
 
 cd "$(dirname "$0")/.."
 bin="$PWD/backend/.venv/bin"
@@ -22,6 +31,14 @@ fi
 # first, so that corrections to how they are stored reach old releases as well.
 fill() {
     "$bin/fxlens" seed
+    if [ "$forecasts_only" = false ]; then
+        releases
+    fi
+    "$bin/fxlens" ingest consensus
+}
+
+# Every past release with its figure, from FRED and the ONS.
+releases() {
     for event in US_NFP US_CPI US_PCE US_GDP US_RETAIL US_PPI US_JOLTS; do
         "$bin/fxlens" ingest history --event "$event" --since 2017-01-01
     done
@@ -31,10 +48,9 @@ fill() {
     for event in UK_CPI UK_LABOUR UK_GDP UK_RETAIL; do
         "$bin/fxlens" ingest ons --event "$event" --since 2017-01-01
     done
-    "$bin/fxlens" ingest consensus
 }
 
-echo "Local database (about 10 minutes):"
+echo "Local database:"
 fill
 
 url="$(sed -n 's/^HOSTED_DATABASE_URL=//p' .env | tail -n 1 | tr -d "\"'\r")"
@@ -52,7 +68,7 @@ if [ "$answer" != "yes" ]; then
     exit 1
 fi
 case "$url" in postgresql://*) url="postgresql+psycopg://${url#postgresql://}" ;; esac
-echo "Online database (about 15 minutes):"
+echo "Online database (slower, every row crosses the internet):"
 export DATABASE_URL="$url" # wins over the one in .env
 fill
 echo "Done. The next update fetches the prices of the releases that have none yet."

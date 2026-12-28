@@ -19,7 +19,7 @@ def test_seed_is_idempotent(engine, seeds_dir):
     first = run_seed(engine, seeds_dir)
     second = run_seed(engine, seeds_dir)
     assert first == second
-    assert first.event_definitions == 17
+    assert first.event_definitions == 19
     assert first.event_occurrences == sum(
         len(_rows(seeds_dir / filename)) for filename in DATE_FILES.values()
     )
@@ -141,7 +141,19 @@ def test_seed_files_are_consistent(seeds_dir):
     not_wednesday = [d for d in days["fomc_dates.csv"] if d.weekday() != 2]
     assert not_wednesday == [date(2018, 11, 8), date(2020, 11, 5), date(2024, 11, 7)]
     assert all(d.weekday() == 3 for d in days["boe_mpc_dates.csv"])
-    # Both ISM reports come out once a month.
-    for filename in ("ism_manufacturing_dates.csv", "ism_services_dates.csv"):
+    # Michigan's first reading comes on a Friday, or the day before Good Friday.
+    michigan = days["michigan_sentiment_dates.csv"]
+    not_friday = [d for d in michigan if d.weekday() != 4]
+    assert not_friday == [date(2017, 4, 13), date(2020, 4, 9), date(2022, 4, 14)]
+    # The Conference Board publishes on the last Tuesday, except around Christmas.
+    board = [d for d in days["consumer_confidence_dates.csv"] if d.month != 12]
+    assert all(d.weekday() == 1 and (d + timedelta(days=7)).month != d.month for d in board)
+    # The surveys come out once a month.
+    for filename in (
+        "ism_manufacturing_dates.csv",
+        "ism_services_dates.csv",
+        "michigan_sentiment_dates.csv",
+        "consumer_confidence_dates.csv",
+    ):
         months = [(d.year, d.month) for d in days[filename]]
         assert months == [(y, m) for y in range(2017, 2028) for m in range(1, 13)]
