@@ -107,6 +107,9 @@ All stored in `.env` (git-ignored), with a committed `.env.example`.
 | `US_PCE` | Core PCE | USD | FRED (Personal Income and Outlays) | 08:30 ET |
 | `US_GDP` | GDP (advance) | USD | FRED | 08:30 ET |
 | `US_RETAIL` | Retail Sales | USD | FRED | 08:30 ET |
+| `US_PPI` | PPI, final demand (added 28 Dec 2026) | USD | FRED (PPI release) | 08:30 ET |
+| `US_JOLTS` | JOLTS job openings (added 28 Dec 2026, medium impact) | USD | FRED (JOLTS release) | 10:00 ET |
+| `US_ADP` | ADP private payrolls (added 28 Dec 2026, medium impact) | USD | FRED (ADP release) | 08:15 ET |
 | `US_ISM_MFG` | ISM Manufacturing PMI (added 28 Dec 2026) | USD | Seed CSV (ISM press releases and calendar) | 10:00 ET |
 | `US_ISM_SVC` | ISM Services PMI (added 28 Dec 2026) | USD | Seed CSV (ISM press releases and calendar) | 10:00 ET |
 | `UK_BOE` | BoE Bank Rate decision | GBP | Seed CSV (BoE MPC dates) | 12:00 UK |
@@ -119,9 +122,11 @@ All stored in `.env` (git-ignored), with a committed `.env.example`.
 
 **ISM reports** (added 28 Dec 2026, Eddy's ask that every event has its own chart): FRED does not carry them, so their dates are kept by hand, 24 past releases of each since January 2025 and ISM's own calendar for 2027. Their figures are never committed: this repo is public, and ISM's terms allow personal viewing but not copying or archiving. Section 33 says how they reach the private database. The forecast is saved from the calendar as for the other events.
 
+**PPI, JOLTS and ADP** (added 28 Dec 2026, same ask): FRED has all three, so their dates and results come in by themselves. JOLTS is a level and not a change. It is stored in thousands, and shown and compared to the nearest ten thousand as calendars write it (7.74M). FRED gives ADP in single persons, stored here in thousands. The impact is this project's own rating. JOLTS shares some release times with ISM, for example 5 Jan 2027, and both then show the same move. ADP also publishes a weekly estimate, which is not tracked. Weekly jobless claims are left for later: they would add about 100 releases, and Finance Calendar has no past forecasts for them.
+
 **Seeded dates that change:** `fxlens seed` removes a future date that is no longer in its file and never touches a past one. Added on 28 Dec 2026 because the October 2027 FOMC meeting no longer has a policy decision (Fed announcement of 12 Nov 2026), so its row was taken out of `fomc_dates.csv`.
 
-FRED `release_id`s are pinned in `seeds/event_definitions.csv`, each checked on its FRED release page (14 Dec 2026). Never hard-code a guessed ID.
+FRED `release_id`s are pinned in `seeds/event_definitions.csv`, each checked on its FRED page (14 Dec 2026, the last three on 28 Dec). Never hard-code a guessed ID.
 
 | Code | FRED release | Series | Headline (`value_transform`) |
 |---|---|---|---|
@@ -130,6 +135,9 @@ FRED `release_id`s are pinned in `seeds/event_definitions.csv`, each checked on 
 | `US_PCE` | 54 Personal Income and Outlays | `PCEPILFE` | % m/m (`pct_change`) |
 | `US_GDP` | 53 Gross Domestic Product | `GDPC1` | % q/q annualised (`annualised_pct_change`) |
 | `US_RETAIL` | 9 Advance Monthly Sales for Retail and Food Services | `RSAFS` | % m/m (`pct_change`) |
+| `US_PPI` | 46 Producer Price Index | `PPIFIS` | % m/m (`pct_change`) |
+| `US_JOLTS` | 192 Job Openings and Labor Turnover Survey | `JTSJOL` | thousands of openings (`openings`) |
+| `US_ADP` | 194 ADP National Employment Report | `ADPMNUSNERSA` | change in thousands of jobs (`diff_thousands`) |
 
 How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 - Both use the data **as published on the release day** (ALFRED vintage), so later revisions do not leak in.
@@ -567,9 +575,9 @@ Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac 
 Started 24 Dec 2026 (Eddy's idea), after This Week showed only "No events in the next 7 days" from midweek before Christmas. The free Forex Factory feed covers the current week only, so the page now looks further ahead with other sources.
 
 - **What:** when This Week has nothing left for the chosen currencies and impact, it says why and lists the tracked events with an official date in the next 5 weeks. As soon as the weekly calendar has events again, the normal list returns.
-- **Dates:** FRED's release calendar for the US events (`fred/release/dates` with `include_release_dates_with_no_data`), the ONS release calendar for the UK ones (`release-type=type-upcoming`), and the seeded FOMC (decisions and minutes), BoE and ISM dates. The first real run on 24 Dec 2026 showed that FRED had no 2027 dates yet, so `seeds/us_release_dates.csv` holds the official 2027 dates of the five US data events and is used past the last date FRED has. Where FRED has a date, FRED wins. All free, with the keys already in use. US times are the usual release time from the seeds; ONS gives its own.
+- **Dates:** FRED's release calendar for the US events (`fred/release/dates` with `include_release_dates_with_no_data`), the ONS release calendar for the UK ones (`release-type=type-upcoming`), and the seeded FOMC (decisions and minutes), BoE and ISM dates. The first real run on 24 Dec 2026 showed that FRED had no 2027 dates yet, so `seeds/us_release_dates.csv` holds the official 2027 dates of the US data events and is used past the last date FRED has. Where FRED has a date, FRED wins. All free, with the keys already in use. US times are the usual release time from the seeds; ONS gives its own.
 - **Limits:** only the events in `event_definitions`, so the flash PMIs and speeches are missing. No forecasts. The impact is this project's own rating, not Forex Factory's. FRED lists all three estimates of each quarter's GDP, so those rows say "GDP" without naming the estimate. Dates can move; each update replaces them.
-- **Storage:** `scheduled_releases` (event, time, source, fetched time; migration 79c8cd03eca5), the next 60 days, replaced per event by the "schedule" step of `fxlens update`. The step fails, and names the events, if any of them has no date in those 60 days: all of them come out monthly, so that means a source has run dry. Kept apart from `event_occurrences` on purpose: alerts, backtests, reactions and paper trading read that table, and a planned date must not trigger any of them.
+- **Storage:** `scheduled_releases` (event, time, source, fetched time; migration 79c8cd03eca5), the next 60 days, replaced per event by the "schedule" step of `fxlens update`. The step fails, and names the events, if any of them has no date in those 60 days: all of them come out about once a month, so that means a source has run dry. Kept apart from `event_occurrences` on purpose: alerts, backtests, reactions and paper trading read that table, and a planned date must not trigger any of them.
 - **API:** `GET /api/events/scheduled?days=35&ccy=USD,GBP&impact=high`, same shape as `/api/events/upcoming`.
 
 ## 30. v2: backups of the hosted database
@@ -613,8 +621,10 @@ Started 27 Dec 2026 (Eddy's pick, after section 20 showed that free sources hold
 
 - **Question:** when a US figure beats or misses its forecast, does the pair move the way that suggests, and does the move carry on after the first minute? It cannot say what the surprise will be.
 - **Past forecasts** (`fxlens ingest consensus`, `sources/financecalendar.py`): `GET /history/consensus` for the five US events with an actual from FRED (`us-nfp`, `us-cpi-mom`, `us-core-pce-mom`, `us-gdp-qoq-annualised` advance only, `us-retail-sales`). It only fills `forecast` on releases already stored at the same time. A forecast from the Forex Factory snapshots is kept. A release at another time than stored is left empty and listed. An unexpected unit stops the command before anything is stored. Our own actuals stay, and theirs are compared as a check.
-- **First real run, 28 Dec 2026** (releases since 2025): its results matched ours in 91 of 96 cases. In the other five ours was 0.1 higher, which fits the rounding in section 5; the 2024 retail sales figure proves it. Both forecasts we already had from Forex Factory were the same. It listed three releases at another time than stored, and BEA's pages showed that we were wrong. Its forecasts still have to be compared with Forex Factory's public figures before the study is believed. Finance Calendar says older forecasts may not be proven to date from before the release.
+- **First real run, 28 Dec 2026** (releases since 2025): its results matched ours in 91 of 96 cases. In the other five ours was 0.1 higher, which fits the rounding in section 5; the 2024 retail sales figure proves it. Both forecasts we already had from Forex Factory were the same. It listed three releases at another time than stored, and BEA's pages showed that we were wrong. Its forecasts for June to December 2026 were then compared with Forex Factory's sister site: CPI was the same all seven times, and payrolls were within 5K and never on the other side of the result. Older forecasts were not compared. Finance Calendar says older forecasts may not be proven to date from before the release.
 - **The study** (`fxlens study surprises`, `domain/surprise_study.py`): the surprise is the published figure minus the forecast. For all five events a higher figure should help the dollar, so the trade buys the dollar 1 minute after a figure above forecast and sells it after one below, closes after 15 or 60 minutes, and pays the spread. It is shown for every surprise, the larger half, and the older and newer halves of the releases. These groups were chosen before any result was seen, so that the best looking of many tries is not mistaken for an edge.
+- **Result, 28 Dec 2026 (GBP/USD, about 10 years, 508 releases): no edge.** GBP/USD went the expected way in the first minute after 285 of the 380 surprises that moved it (75%), most clearly for CPI (61 of 71). Entering after that minute did not pay reliably for any event at either exit: the best average was +2.8 pips a trade with a t-score of 0.65. CPI made 8.1 pips a trade in the newer half of the releases and lost 4.1 in the older half. Retail sales lost steadily (4.6 pips over 15 minutes, t -3.48), but the opposite trade pays the spread as well and was not part of the question. It may be paper traded, not claimed.
+- **Limits of that result:** six core PCE releases that came out at 10:00 were left out. For CPI and core PCE the larger half of the surprises is every surprise, because most are exactly 0.1. The link between surprise and move for payrolls and retail sales says little, since the figures of 2020 were many times larger than any other.
 - **Kept apart:** `scripts/study-surprises.sh` collects the releases since 2017 in its own file, `data/surprise-study.db`. Ten years in the app's database would change every typical move on the site.
 - **Private:** the data may be stored and used privately. The key stays in `.env`, and the answers stay under `data/`, which git ignores.
 
@@ -622,7 +632,7 @@ Started 27 Dec 2026 (Eddy's pick, after section 20 showed that free sources hold
 
 Started 28 Dec 2026 (Eddy's ask: use the paid month of Finance Calendar for the site as well, ISM included).
 
-- **What:** past forecasts of the five US events, and for the two ISM reports the forecast, the result and the previous figure. They appear where the site already shows figures: Event History, Event Detail and past releases. The graphs come from prices alone and do not need them. The FOMC minutes have no figure.
+- **What:** past forecasts of the US data events, PPI, JOLTS and ADP included, and for the two ISM reports the forecast, the result and the previous figure. They appear where the site already shows figures: Event History, Event Detail and past releases. The graphs come from prices alone and do not need them. The FOMC minutes have no figure.
 - **How:** `scripts/add-past-figures.sh`, by hand on the Mac. It runs `fxlens ingest consensus` on the local database, prints the checks of section 32, and does the same for the hosted database only after a typed yes. Only empty figures are filled in.
 - **ISM:** a result is stored only while ours is empty, with the unit `index`, shown to one decimal. The previous figure is the result of the release a month earlier in the same answer, and stays empty after a gap. It can be a revised figure.
 - **Private use, Eddy's decision (28 Dec 2026):** ISM's terms do not clearly allow storing its figures, and Finance Calendar's plan does not include ISM's permission. He chose to keep them for himself: in the private databases and behind the sign-in, never in this repo or a public picture.

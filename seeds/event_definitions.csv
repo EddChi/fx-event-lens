@@ -6,6 +6,9 @@ US_FOMC_MIN,FOMC meeting minutes,USD,high,14:00,America/New_York,true,https://ww
 US_PCE,Core PCE (Personal Income and Outlays),USD,high,08:30,America/New_York,true,https://www.bea.gov/news/schedule,54,PCEPILFE,pct_change
 US_GDP,GDP (advance),USD,high,08:30,America/New_York,true,https://www.bea.gov/news/schedule,53,GDPC1,annualised_pct_change
 US_RETAIL,Retail Sales,USD,high,08:30,America/New_York,true,https://www.census.gov/retail/marts/www/marts_current.pdf,9,RSAFS,pct_change
+US_PPI,PPI (final demand),USD,high,08:30,America/New_York,true,https://www.bls.gov/schedule/news_release/ppi.htm,46,PPIFIS,pct_change
+US_JOLTS,JOLTS job openings,USD,medium,10:00,America/New_York,true,https://www.bls.gov/schedule/news_release/jolts.htm,192,JTSJOL,openings
+US_ADP,ADP private payrolls,USD,medium,08:15,America/New_York,true,https://mediacenter.adp.com/,194,ADPMNUSNERSA,diff_thousands
 US_ISM_MFG,ISM Manufacturing PMI,USD,high,10:00,America/New_York,true,https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/,,,
 US_ISM_SVC,ISM Services PMI,USD,high,10:00,America/New_York,true,https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/,,,
 UK_BOE,BoE Bank Rate decision,GBP,high,12:00,Europe/London,true,https://www.bankofengland.co.uk/news/2025/may/statement-on-the-timing-of-the-mpr-and-mpc-minutes,,,

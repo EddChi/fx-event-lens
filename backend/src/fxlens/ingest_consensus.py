@@ -81,8 +81,9 @@ def ingest_consensus(
             ours = published(occ["actual"], occ["unit"])
             if ours is not None and r.actual is not None:
                 out.compared += 1
-                if ours != r.actual:
-                    out.other_actual.append(f"{day} {r.actual:f}, stored {ours:f}")
+                theirs = published(r.actual, occ["unit"])
+                if ours != theirs:
+                    out.other_actual.append(f"{day} {theirs:f}, stored {ours:f}")
             if series.keep_actual and occ["actual"] is None and r.actual is not None:
                 near = before and r.release_at_utc - before.release_at_utc < PREVIOUS_WITHIN
                 conn.execute(

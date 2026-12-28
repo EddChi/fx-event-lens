@@ -22,7 +22,7 @@ fi
 # first, so that corrections to how they are stored reach old releases as well.
 fill() {
     "$bin/fxlens" seed
-    for event in US_NFP US_CPI US_PCE US_GDP US_RETAIL; do
+    for event in US_NFP US_CPI US_PCE US_GDP US_RETAIL US_PPI US_JOLTS US_ADP; do
         "$bin/fxlens" ingest history --event "$event"
     done
     "$bin/fxlens" ingest consensus
