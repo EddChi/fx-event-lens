@@ -137,6 +137,41 @@ def test_only_the_advance_gdp_estimate(engine, seeds_dir, tmp_path):
 
 
 @responses.activate
+def test_ism_results_are_filled_in_too(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)  # has the ISM dates
+    at = ["2026-07-01T14:00:00Z", "2026-10-01T14:00:00Z", "2026-11-02T15:00:00Z"]
+    responses.get(
+        URL,
+        json=page(  # made-up figures, newest first
+            row(at[2], None, "50.0", unit="index"),
+            row(at[1], "51.0", "52.0", unit="index"),
+            row(at[0], "53.0", "54.0", unit="index"),
+        ),
+    )
+    r = ingest(engine, "US_ISM_MFG", tmp_path)
+    assert (r.received, r.actuals, r.filled) == (3, 3, 2)
+    query = (
+        select(
+            EventOccurrence.actual, EventOccurrence.previous, EventOccurrence.forecast,
+            EventOccurrence.unit,
+        )
+        .where(EventOccurrence.event_code == "US_ISM_MFG", EventOccurrence.actual.is_not(None))
+        .order_by(EventOccurrence.release_at_utc)
+    )  # fmt: skip
+    expected = [
+        (D("54.0"), None, D("53.0"), "index"),
+        (D("52.0"), None, D("51.0"), "index"),  # the month before is missing
+        (D("50.0"), D("52.0"), None, "index"),
+    ]
+    with engine.connect() as conn:
+        assert [tuple(x) for x in conn.execute(query)] == expected
+    assert ingest(engine, "US_ISM_MFG", tmp_path).actuals == 0  # again changes nothing
+    run_seed(engine, seeds_dir)  # nor does a new seed
+    with engine.connect() as conn:
+        assert [tuple(x) for x in conn.execute(query)] == expected
+
+
+@responses.activate
 def test_a_refusal_shows_its_reason(engine, seeds_dir, tmp_path):
     run_seed(engine, seeds_dir)
     responses.get(URL, status=402, json={"error": "Paid activation is required"})

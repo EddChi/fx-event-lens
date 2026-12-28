@@ -13,6 +13,7 @@ export function formatFigure(value: number | null, unit: string | null): string 
   if (value === null) return "-";
   if (unit === "change") return `${round(value, 0)}K`;
   if (unit?.startsWith("%")) return `${round(value, 1)}%`;
+  if (unit === "index") return round(value, 1);
   return `${Number(value.toFixed(2))}`;
 }
 

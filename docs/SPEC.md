@@ -117,7 +117,7 @@ All stored in `.env` (git-ignored), with a committed `.env.example`.
 
 **FOMC minutes** (added 28 Dec 2026, Eddy's ask, after they were the week's only event and had no chart): 16 past releases from 8 Jan 2025, each date and time checked on the Fed's own press release. They have no figure, so no actual, forecast or previous. They count as one more event wherever a rule or a page covers "every event".
 
-**ISM reports** (added 28 Dec 2026, Eddy's ask that every event has its own chart): FRED does not carry them, so their dates are kept by hand, 24 past releases of each since January 2025 and ISM's own calendar for 2027. No actual is stored: ISM's terms allow viewing its figures for personal use, but not copying or archiving them without permission. The forecast is saved from the calendar as for the other events.
+**ISM reports** (added 28 Dec 2026, Eddy's ask that every event has its own chart): FRED does not carry them, so their dates are kept by hand, 24 past releases of each since January 2025 and ISM's own calendar for 2027. Their figures are never committed: this repo is public, and ISM's terms allow personal viewing but not copying or archiving. Section 33 says how they reach the private database. The forecast is saved from the calendar as for the other events.
 
 **Seeded dates that change:** `fxlens seed` removes a future date that is no longer in its file and never touches a past one. Added on 28 Dec 2026 because the October 2027 FOMC meeting no longer has a policy decision (Fed announcement of 12 Nov 2026), so its row was taken out of `fomc_dates.csv`.
 
@@ -610,8 +610,19 @@ Started 25 Dec 2026 (Eddy's ask: the site stays private, but it should look and 
 Started 27 Dec 2026 (Eddy's pick, after section 20 showed that free sources hold no past forecasts). He chose to pay for one month of Finance Calendar's Build plan (US$9.99). This is a study run by hand first. Whether the site shows any of it is decided once the result is known.
 
 - **Question:** when a US figure beats or misses its forecast, does the pair move the way that suggests, and does the move carry on after the first minute? It cannot say what the surprise will be.
-- **Past forecasts** (`fxlens ingest consensus`, `sources/financecalendar.py`): `GET /history/consensus` for the five US events with a stored actual (`us-nfp`, `us-cpi-mom`, `us-core-pce-mom`, `us-gdp-qoq-annualised` advance only, `us-retail-sales`). It only fills `forecast` on releases already stored at the same time. A forecast from the Forex Factory snapshots is kept. A release at another time than stored is left empty and listed. An unexpected unit stops the command before anything is stored. Our own actuals stay, and theirs are compared as a check.
+- **Past forecasts** (`fxlens ingest consensus`, `sources/financecalendar.py`): `GET /history/consensus` for the five US events with an actual from FRED (`us-nfp`, `us-cpi-mom`, `us-core-pce-mom`, `us-gdp-qoq-annualised` advance only, `us-retail-sales`). It only fills `forecast` on releases already stored at the same time. A forecast from the Forex Factory snapshots is kept. A release at another time than stored is left empty and listed. An unexpected unit stops the command before anything is stored. Our own actuals stay, and theirs are compared as a check.
 - **Not verified yet:** the command has only run against made-up answers in the shape of the API's own description. The first real run must be compared with Forex Factory's public figures before the study is believed. Finance Calendar says older forecasts may not be proven to date from before the release.
 - **The study** (`fxlens study surprises`, `domain/surprise_study.py`): the surprise is the published figure minus the forecast. For all five events a higher figure should help the dollar, so the trade buys the dollar 1 minute after a figure above forecast and sells it after one below, closes after 15 or 60 minutes, and pays the spread. It is shown for every surprise, the larger half, and the older and newer halves of the releases. These groups were chosen before any result was seen, so that the best looking of many tries is not mistaken for an edge.
 - **Kept apart:** `scripts/study-surprises.sh` collects the releases since 2017 in its own file, `data/surprise-study.db`. Ten years in the app's database would change every typical move on the site.
 - **Private:** the data may be stored and used privately. The key stays in `.env`, and the answers stay under `data/`, which git ignores.
+
+## 33. v2: past figures on the site
+
+Started 28 Dec 2026 (Eddy's ask: use the paid month of Finance Calendar for the site as well, ISM included).
+
+- **What:** past forecasts of the five US events, and for the two ISM reports the forecast, the result and the previous figure. They appear where the site already shows figures: Event History, Event Detail and past releases. The graphs come from prices alone and do not need them. The FOMC minutes have no figure.
+- **How:** `scripts/add-past-figures.sh`, by hand on the Mac. It runs `fxlens ingest consensus` on the local database, prints the checks of section 32, and does the same for the hosted database only after a typed yes. Only empty figures are filled in.
+- **ISM:** a result is stored only while ours is empty, with the unit `index`, shown to one decimal. The previous figure is the result of the release a month earlier in the same answer, and stays empty after a gap. It can be a revised figure.
+- **Private use, Eddy's decision (28 Dec 2026):** ISM's terms do not clearly allow storing its figures, and Finance Calendar's plan does not include ISM's permission. He chose to keep them for himself: in the private databases and behind the sign-in, never in this repo or a public picture.
+- **After the paid month:** new ISM releases get a forecast from Forex Factory but no result. How to fill those is open.
+- **Not verified yet:** only run against made-up answers, like section 32.

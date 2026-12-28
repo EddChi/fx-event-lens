@@ -42,7 +42,7 @@ for event in $events; do
     "$bin/fxlens" ingest prices --event "$event" >>"$log_dir/surprise-study.log"
 done
 {
-    "$bin/fxlens" ingest consensus
+    for event in $events; do "$bin/fxlens" ingest consensus --event "$event"; done
     echo
     "$bin/fxlens" study surprises
 } | tee "$result"
