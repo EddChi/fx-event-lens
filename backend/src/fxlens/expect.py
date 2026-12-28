@@ -16,7 +16,7 @@ from fxlens.recent import RECENT_FROM
 # Events with past forecasts, where a higher figure should help the dollar.
 FORECAST_EVENTS = (
     "US_NFP", "US_CPI", "US_PCE", "US_GDP", "US_RETAIL", "US_PPI", "US_JOLTS", "US_ADP",
-    "US_ISM_MFG", "US_ISM_SVC",
+    "US_ISM_MFG", "US_ISM_SVC", "US_UMICH", "US_CB_CONF",
 )  # fmt: skip
 HALF_HOUR = timedelta(minutes=30)
 ONE_MIN = timedelta(minutes=1)

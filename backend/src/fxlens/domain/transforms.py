@@ -55,7 +55,7 @@ PUBLISHED_PLACES: dict[str, int] = {
     "% q/q annualised": 1,
     "% y/y": 1,  # UK CPI (ONS figures are already rounded as published)
     "%": 1,  # UK unemployment rate
-    "index": 1,  # ISM
+    "index": 1,  # ISM and the consumer surveys
     "openings": -1,  # JOLTS, in thousands: calendars write 7.74M
 }
 

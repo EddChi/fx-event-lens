@@ -271,7 +271,7 @@ def ingest_consensus_cmd(
         typer.Option(help="US event code. Repeat for several. Default: every one it covers."),
     ] = None,
 ) -> None:
-    """Fill in past forecasts of stored US releases, and the ISM results (paid plan)."""
+    """Fill in past forecasts of stored US releases, and the survey results (paid plan)."""
     engine = make_engine(load_settings().database_url)
     client = FinanceCalendarClient(load_finance_calendar_api_key())
     filled = []

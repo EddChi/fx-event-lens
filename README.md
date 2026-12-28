@@ -53,7 +53,7 @@ fxlens seed
 python -m pytest
 ```
 
-`fxlens seed` loads the event catalogue and the FOMC, BoE and ISM dates from `seeds/`. Running it again changes nothing.
+`fxlens seed` loads the event catalogue and the central bank and survey dates from `seeds/`. Running it again changes nothing.
 
 3. Load the data. A new database is empty, so the pages have nothing to show until this has run once:
 
@@ -81,7 +81,7 @@ Then open http://localhost:5173. The frontend forwards `/api` requests to the AP
 All commands are safe to re-run: they upsert, so repeating one leaves the same rows. `ingest calendar` only stores a new snapshot when the feed has changed, and waits at least 5 minutes between fetches.
 
 ```bash
-fxlens seed                                   # event catalogue and FOMC, BoE and ISM dates
+fxlens seed                                   # event catalogue, central bank and survey dates
 fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision (--instrument EUR_USD for EUR/USD)
 fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
 fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
@@ -97,7 +97,7 @@ fxlens compute sentiment                      # tag headlines with FinBERT (opti
 fxlens backtest --event US_CPI --entry 1 --exit 60 --mode follow   # test a simple rule on past releases, after the real spread
 fxlens paper add --event US_CPI --mode fade   # paper trade a rule on new releases (also a button on the Backtest page)
 fxlens backtest --event US_CPI --mode buy_usd --entry -1   # always buy USD 1 min before each release
-fxlens ingest consensus                       # past US forecasts and ISM results (optional, paid key). See scripts/add-past-figures.sh
+fxlens ingest consensus                       # past US forecasts and survey results (optional, paid key). See scripts/add-past-figures.sh
 fxlens study expect                           # what past releases say to expect, and what could be luck
 fxlens study surprises                        # do beats and misses move the pair? See scripts/study-surprises.sh
 fxlens paper list                             # saved rules and their records (paper stop / paper delete <id>)

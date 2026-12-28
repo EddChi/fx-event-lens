@@ -13,7 +13,7 @@ from fxlens.domain.reactions import ONE_DP, PIP
 from fxlens.domain.surprise_study import EXITS, Case, Study, study
 from fxlens.domain.transforms import surprise
 
-# Chosen before any result was seen. The ISM reports are not part of the question.
+# Chosen before any result was seen. The surveys, PPI, JOLTS and ADP are not part of the question.
 STUDY_EVENTS = ("US_NFP", "US_CPI", "US_PCE", "US_GDP", "US_RETAIL")
 
 

@@ -19,6 +19,8 @@ DATE_FILES = {
     "UK_BOE": "boe_mpc_dates.csv",
     "US_ISM_MFG": "ism_manufacturing_dates.csv",
     "US_ISM_SVC": "ism_services_dates.csv",
+    "US_UMICH": "michigan_sentiment_dates.csv",
+    "US_CB_CONF": "consumer_confidence_dates.csv",
 }
 
 # FRED gives only the day of a US release. These are the ones not at the event's usual time.

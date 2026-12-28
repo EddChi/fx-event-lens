@@ -32,9 +32,9 @@ class Series:
     keep_actual: bool = False  # store its result too, where no free source has one
 
 
-# The series whose figure is the same as the actual we store for the event, and the two ISM
-# reports, whose actual comes from here. The Fed's rate is left out: we store no actual for
-# it, so it has no surprise.
+# The series whose figure is the same as the actual we store for the event, and the surveys
+# (ISM, Michigan and the Conference Board), whose actual comes from here. The Fed's rate is
+# left out: we store no actual for it, so it has no surprise.
 CONSENSUS_SERIES: dict[str, Series] = {
     "US_NFP": Series("us-nfp", "job", divide_by=Decimal(1000)),  # we store thousands of jobs
     "US_CPI": Series("us-cpi-mom", "% m/m"),
@@ -46,6 +46,9 @@ CONSENSUS_SERIES: dict[str, Series] = {
     "US_ADP": Series("us-adp", "job", divide_by=Decimal(1000)),
     "US_ISM_MFG": Series("us-ism-manufacturing", "index", keep_actual=True),
     "US_ISM_SVC": Series("us-ism-services", "index", keep_actual=True),
+    # Preliminary and final readings. Only the preliminary days are stored releases.
+    "US_UMICH": Series("us-consumer-sentiment", "index", keep_actual=True),
+    "US_CB_CONF": Series("us-consumer-confidence", "index", keep_actual=True),
 }
 
 

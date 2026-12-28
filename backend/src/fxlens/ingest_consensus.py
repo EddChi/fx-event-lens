@@ -3,8 +3,9 @@
 Only releases already stored, at exactly the same time, get a forecast, and one that is
 there already (from the Forex Factory snapshots) is kept. Releases that come out at another
 time than we stored are counted and left empty, since their prices are around the wrong
-minute. Our own actuals stay as they are: theirs are only compared, as a check. The ISM
-reports have no free source, so their empty actuals are filled from here too.
+minute. Our own actuals stay as they are: theirs are only compared, as a check. The
+surveys (ISM, Michigan, Conference Board) have no free source, so their empty actuals are
+filled from here too.
 """
 
 import json
@@ -25,7 +26,7 @@ from fxlens.sources.financecalendar import (
 )
 
 NEW_YORK = ZoneInfo("America/New_York")
-PREVIOUS_WITHIN = timedelta(days=45)  # the release a month earlier, not one after a gap
+PREVIOUS_WITHIN = timedelta(days=45)  # the release before it, not one after a gap
 
 
 @dataclass
