@@ -222,7 +222,7 @@ def run_update(
                 r = ingest_ons(engine, ons, code, history_start(engine, code), now.date(), raw_dir)
                 parts.append(f"{code} {r.total}")
             done("uk history", "ingest ons", "releases stored: " + ", ".join(parts))
-        except (ValueError, KeyError, requests.RequestException) as err:
+        except (ValueError, KeyError, TypeError, requests.RequestException) as err:
             failed("uk history", f"{type(err).__name__}: {err}")
 
     # 3c. forecasts: after history, so releases FRED just added get theirs. Local only.
@@ -239,7 +239,7 @@ def run_update(
             failed("schedule", f"no dates for {', '.join(empty)} (see seeds/README.md); {stored}")
         else:
             done("schedule", "ingest schedule", stored)
-    except (ValueError, KeyError, requests.RequestException) as err:
+    except (ValueError, KeyError, TypeError, requests.RequestException) as err:
         failed("schedule", f"{type(err).__name__}: {err}")
 
     # 4. prices, only for releases that are new or not settled yet

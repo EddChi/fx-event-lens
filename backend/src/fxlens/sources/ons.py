@@ -175,7 +175,7 @@ class OnsClient:
                     "limit": 1000,
                 },
             )
-            found += payload.get("releases", [])
+            found += payload.get("releases") or []  # null when nothing matches
         return {"releases": found}
 
     def series(self, uri: str) -> dict:

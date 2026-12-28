@@ -217,6 +217,16 @@ def test_schedule_step_fails_when_an_event_has_no_dates(engine, seeds_dir, tmp_p
     assert "seeds/README.md" in step.message
 
 
+def test_an_odd_answer_from_the_ons_does_not_stop_the_other_steps(
+    engine, seeds_dir, tmp_path, monkeypatch
+):
+    run_seed(engine, seeds_dir)
+    monkeypatch.setattr(FakeOns, "releases", lambda *a, **k: {"releases": None})
+    ok = {r.step: r.ok for r in run(engine, tmp_path)}
+    assert not ok["uk history"] and not ok["schedule"]
+    assert ok["prices"] and ok["reactions"]
+
+
 def test_uk_event_missing_from_an_older_seed_is_skipped(engine, seeds_dir, tmp_path):
     run_seed(engine, seeds_dir)
     with engine.begin() as conn:
