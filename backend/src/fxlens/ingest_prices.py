@@ -1,7 +1,7 @@
 """`fxlens ingest prices`: fetch OANDA candles and upsert them into the candles table."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -101,11 +101,13 @@ def event_windows(
     before: timedelta,
     after: timedelta,
     now: datetime,
+    skip: Collection[datetime] = (),
 ) -> list[CandleRequest]:
     """One range per past release of an event: [T - before - 1 min, T + after + 1 min).
 
     The extra minute each side matches the M1 notebook, so the baseline candle and the
-    last horizon are always included. Releases whose window has not finished are skipped.
+    last horizon are always included. Releases whose window has not finished are skipped,
+    and so are those at a time in `skip`.
     """
     pad = timedelta(minutes=1)
     with engine.connect() as conn:
@@ -117,7 +119,7 @@ def event_windows(
     windows = []
     for t in releases:
         t = t if t.tzinfo else t.replace(tzinfo=now.tzinfo)  # SQLite drops the zone
-        if t + after + pad <= now:
+        if t + after + pad <= now and t not in skip:
             start, end = t - before - pad, t + after + pad
             windows.append(CandleRequest(instrument, granularity, start, end))
     return windows

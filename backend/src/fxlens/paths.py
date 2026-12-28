@@ -23,17 +23,25 @@ class ReleasePath:
 
 
 def event_paths(
-    engine: Engine, code: str, pair: str, now: datetime, limit: int = 12
+    engine: Engine,
+    code: str,
+    pair: str,
+    now: datetime,
+    limit: int = 12,
+    include: int | None = None,
 ) -> list[ReleasePath]:
-    """The latest `limit` finished releases, newest first. Those with no prices are left out."""
+    """The latest `limit` finished releases, newest first, and the one with id `include` if it
+    is older. Those with no prices are left out."""
     out: list[ReleasePath] = []
     with engine.connect() as conn:
-        rows = conn.execute(
+        finished = (
             select(EventOccurrence.id, EventOccurrence.release_at_utc)
             .where(EventOccurrence.event_code == code, EventOccurrence.release_at_utc <= now - END)
             .order_by(EventOccurrence.release_at_utc.desc())
-            .limit(limit)
-        ).all()
+        )
+        rows = conn.execute(finished.limit(limit)).all()
+        if include is not None and include not in {i for i, _ in rows}:
+            rows += conn.execute(finished.where(EventOccurrence.id == include)).all()
         for occurrence_id, release_at in rows:
             t0 = _utc(release_at)
             moves = move_path(load_bars(conn, pair, t0 + START, t0 + END), t0)

@@ -43,6 +43,9 @@ from fxlens.api.schemas import (
     RunOut,
     SpreadMinute,
     SpreadRelease,
+    SurpriseGroup,
+    SurpriseStudy,
+    SurpriseTrades,
     UpcomingEvent,
     Window,
 )
@@ -82,9 +85,11 @@ from fxlens.paper import (
     trades_for,
 )
 from fxlens.paths import event_paths
+from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
+from fxlens.surprise_study import STUDY_EVENTS, run_study
 from fxlens.upcoming import scheduled_events, upcoming_events
 
 GRID_MAX = 12  # entry or exit times in one grid request
@@ -157,7 +162,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
     @app.get("/api/events", response_model=list[EventSummary])
     def events(conn: Conn, now: Now, pair: PairQuery = DEFAULT_PAIR) -> list[EventSummary]:
         """Every tracked event in the pair's currencies, with how many releases are stored
-        and how big the move usually is (median size after 60 minutes, median range)."""
+        since 2025 and how big the move usually is (median size after 60 minutes, median range)."""
         pair = _pair(pair)
         defs = conn.scalars(
             select(EventDefinition)
@@ -166,7 +171,11 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         ).all()
         out = []
         for d in defs:
-            past = (EventOccurrence.event_code == d.code) & (EventOccurrence.release_at_utc <= now)
+            past = and_(
+                EventOccurrence.event_code == d.code,
+                EventOccurrence.release_at_utc <= now,
+                EventOccurrence.release_at_utc >= RECENT_FROM,
+            )
             count, last = conn.execute(
                 select(func.count(), func.max(EventOccurrence.release_at_utc)).where(past)
             ).one()
@@ -225,7 +234,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         code: str,
         conn: Conn,
         now: Now,
-        limit: Annotated[int, Query(ge=1, le=100)] = 8,
+        limit: Annotated[int, Query(ge=1, le=200)] = 8,
         pair: PairQuery = DEFAULT_PAIR,
     ) -> EventHistory:
         """The latest past releases of an event, newest first, with reaction metrics for
@@ -234,6 +243,10 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         d = conn.get(EventDefinition, code)
         if d is None:
             raise HTTPException(404, f"Unknown event code {code!r}")
+        past = and_(EventOccurrence.event_code == code, EventOccurrence.release_at_utc <= now)
+        total, oldest = conn.execute(
+            select(func.count(), func.min(EventOccurrence.release_at_utc)).where(past)
+        ).one()
         rows = conn.execute(
             select(EventOccurrence, ReactionMetric)
             .outerjoin(
@@ -243,7 +256,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
                     ReactionMetric.instrument == pair,
                 ),
             )
-            .where(and_(EventOccurrence.event_code == code, EventOccurrence.release_at_utc <= now))
+            .where(past)
             .order_by(EventOccurrence.release_at_utc.desc())
             .limit(limit)
         ).all()
@@ -278,6 +291,8 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             release_time_local=d.release_time_local,
             release_tz=d.release_tz,
             time_verified=d.time_verified,
+            total=total,
+            oldest_at_utc=_utc(oldest) if oldest else None,
             releases=releases,
         )
 
@@ -385,17 +400,19 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         conn: Conn,
         now: Now,
         limit: Annotated[int, Query(ge=1, le=24)] = 12,
+        include: Annotated[int | None, Query(description="Also this occurrence id")] = None,
         pair: PairQuery = DEFAULT_PAIR,
     ) -> EventPaths:
         """How the price moved minute by minute around the latest finished releases, in pips
-        from the price before each one (spec section 31). Empty for an event outside the
-        pair's currencies."""
+        from the price before each one (spec section 31). `include` adds an older release at
+        the end. Empty for an event outside the pair's currencies."""
         pair = _pair(pair)
         d = conn.get(EventDefinition, code)
         if d is None:
             raise HTTPException(404, f"Unknown event code {code!r}")
         inside = d.currency in PAIRS[pair]
-        found = event_paths(request.app.state.engine, code, pair, now, limit) if inside else []
+        engine = request.app.state.engine
+        found = event_paths(engine, code, pair, now, limit, include) if inside else []
         return EventPaths(
             code=code,
             pair=pair,
@@ -407,6 +424,44 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
                     moves=[_num(m) for m in r.moves],
                 )
                 for r in found
+            ],
+        )
+
+    @app.get("/api/events/{code}/surprises", response_model=SurpriseStudy)
+    def surprises(
+        code: str,
+        request: Request,
+        conn: Conn,
+        now: Now,
+        pair: PairQuery = DEFAULT_PAIR,
+    ) -> SurpriseStudy:
+        """The surprise study (spec section 32) over every stored release of the event. Only
+        for the five events it was written for; any other has no groups."""
+        pair = _pair(pair)
+        if conn.get(EventDefinition, code) is None:
+            raise HTTPException(404, f"Unknown event code {code!r}")
+        if code not in STUDY_EVENTS:
+            return SurpriseStudy(code=code, pair=pair, releases=0, no_surprise=0, groups=[])
+        s, _ = run_study(request.app.state.engine, code, pair, now)
+        return SurpriseStudy(
+            code=code,
+            pair=pair,
+            releases=s.releases,
+            no_surprise=s.no_surprise,
+            groups=[
+                SurpriseGroup(
+                    name=g.name,
+                    releases=g.releases,
+                    right_t1=g.right_t1[0],
+                    moved_t1=g.right_t1[1],
+                    right_t60=g.right_t60[0],
+                    moved_t60=g.right_t60[1],
+                    trades=[
+                        SurpriseTrades(exit=x, mean_net=_num(t.mean_net), t_score=_num(t.t_score))
+                        for x, t in g.trades.items()
+                    ],
+                )
+                for g in s.groups
             ],
         )
 

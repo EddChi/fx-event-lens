@@ -5,6 +5,8 @@ reaction_metrics row per release and instrument, so re-running replaces the same
 Releases with no stored candles near them are skipped, not stored.
 """
 
+from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -16,6 +18,7 @@ from fxlens.domain.reactions import WINDOW, Bar, Reaction, reaction_metrics
 
 GRANULARITY = "M1"
 LOOKBACK = timedelta(minutes=10)
+SETTLED_AFTER = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -46,9 +49,31 @@ def load_bars(conn, instrument: str, start: datetime, end: datetime) -> list[Bar
     return [Bar(_utc(ts), h, low, c) for ts, h, low, c in rows]
 
 
+def settled_releases(engine: Engine, instrument: str, now: datetime) -> dict[str, set[datetime]]:
+    """Release times by event whose reaction is stored and older than SETTLED_AFTER. Their
+    prices no longer change, so `fxlens update` leaves them alone."""
+    out: dict[str, set[datetime]] = defaultdict(set)
+    with engine.connect() as conn:
+        for code, release_at in conn.execute(
+            select(EventOccurrence.event_code, EventOccurrence.release_at_utc)
+            .join(ReactionMetric, ReactionMetric.occurrence_id == EventOccurrence.id)
+            .where(
+                ReactionMetric.instrument == instrument,
+                EventOccurrence.release_at_utc < now - SETTLED_AFTER,
+            )
+        ):
+            out[code].add(_utc(release_at))
+    return out
+
+
 def compute_reactions(
-    engine: Engine, event_code: str, instrument: str, now: datetime
+    engine: Engine,
+    event_code: str,
+    instrument: str,
+    now: datetime,
+    skip: Collection[datetime] = (),
 ) -> list[ReleaseResult]:
+    """Every finished release of the event, except those at a time in `skip`."""
     results = []
     with engine.begin() as conn:
         occurrences = conn.execute(
@@ -58,8 +83,8 @@ def compute_reactions(
         ).all()
         for occ_id, release_at in occurrences:
             t0 = _utc(release_at)
-            if t0 + WINDOW > now:
-                continue  # the hour after the release has not finished yet
+            if t0 + WINDOW > now or t0 in skip:
+                continue  # the hour after the release has not finished yet, or nothing to do
             bars = load_bars(conn, instrument, t0 - LOOKBACK, t0 + WINDOW)
             if not bars:
                 results.append(ReleaseResult(occ_id, t0, None))

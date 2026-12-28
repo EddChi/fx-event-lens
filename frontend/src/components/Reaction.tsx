@@ -27,7 +27,7 @@ export default function Reaction({
 }) {
   const { pair, flipped } = usePair();
   const paths = useApi<EventPaths>(
-    `/api/events/${encodeURIComponent(code)}/paths?limit=${selected === undefined ? limit : 24}&pair=${pair}`,
+    `/api/events/${encodeURIComponent(code)}/paths?limit=${selected === undefined ? limit : `24&include=${selected}`}&pair=${pair}`,
   );
   return (
     <DataState

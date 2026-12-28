@@ -14,6 +14,7 @@ import SegmentedControl from "../components/SegmentedControl";
 import SmallChart from "../components/SmallChart";
 import SpreadPanel from "../components/SpreadPanel";
 import SummaryTable from "../components/SummaryTable";
+import SurprisePanel from "../components/SurprisePanel";
 import { shortName } from "../nextRelease";
 import { pairFollows, pipNote, usePair } from "../pair";
 import { FIRST_MOVE_MINUTES, type FirstMoveMinutes, summarise, typicalMove } from "../stats";
@@ -23,11 +24,15 @@ import { useApi } from "../useApi";
 import styles from "./EventHistory.module.css";
 
 const SIZES = ["8", "16", "24"] as const;
-type Size = (typeof SIZES)[number];
+const ALL = "200"; // the most the API gives, more than any event has
+type Size = (typeof SIZES)[number] | typeof ALL;
+const MOST_LINES = 24; // in the picture and the spread, which are unreadable with 120
+const CHARTS = 24; // small charts added at a time, one request each
 
 export default function EventHistory() {
   const { code = "" } = useParams();
   const [limit, setLimit] = useState<Size>("8");
+  const [charts, setCharts] = useState(CHARTS);
   const [firstMove, setFirstMove] = useState<FirstMoveMinutes>("1");
   const { pair, flipped } = usePair();
   const history = useApi<History>(
@@ -37,8 +42,19 @@ export default function EventHistory() {
   usePageTitle(`${shortName(h?.name ?? code)} history`);
   const outside = h !== null && !pairFollows(pair, h.currency);
 
+  // The first year stored, for an event with more releases than "Last 24" shows. Kept while
+  // the next request loads, so that the button does not come and go.
+  const [reach, setReach] = useState({ code: "", since: "" });
+  const oldest = h && h.total > 24 ? (h.oldest_at_utc?.slice(0, 4) ?? "") : "";
+  if (h && (reach.code !== h.code || reach.since !== oldest))
+    setReach({ code: h.code, since: oldest });
+  const since = reach.code === code ? reach.since : "";
+  const sizes: readonly Size[] = since ? [...SIZES, ALL] : SIZES;
+  const lines = Math.min(Number(limit), MOST_LINES);
+
   const ready = h !== null && h.releases.length > 0 && !outside;
   const computed = ready && h.releases.some((r) => r.metrics);
+  const left = h ? h.releases.length - charts : 0;
   const latest = ready ? h.releases[0] : null;
   const typical = ready ? typicalMove(h.releases) : null;
   const range = ready ? summarise(h.releases, "range_60").median : null;
@@ -50,7 +66,7 @@ export default function EventHistory() {
         name={h?.name ?? code}
         picture={
           ready ? (
-            <Reaction code={code} name={h.name} limit={Number(limit)} directionFirst />
+            <Reaction code={code} name={h.name} limit={lines} directionFirst />
           ) : (
             <DataState
               result={history}
@@ -76,10 +92,10 @@ export default function EventHistory() {
         <div className={styles.size}>
           <SegmentedControl
             label="Releases shown"
-            options={SIZES}
-            value={limit}
+            options={sizes}
+            value={limit === ALL && !since ? "24" : limit}
             onChange={setLimit}
-            format={(n) => `Last ${n}`}
+            format={(n) => (n === ALL ? `Since ${since}` : `Last ${n}`)}
           />
         </div>
         {h && (
@@ -145,6 +161,7 @@ export default function EventHistory() {
               <FollowThroughTable releases={h.releases} firstMove={firstMove} />
             </Panel>
           )}
+          {limit === ALL && <SurprisePanel code={code} pair={pair} />}
           <Panel title="Releases">
             <ReleaseTable releases={h.releases} firstMove={firstMove} />
           </Panel>
@@ -153,12 +170,21 @@ export default function EventHistory() {
             description="M1 candles from 10 minutes before to 60 minutes after. Open one for the full chart."
           >
             <ul className={styles.multiples}>
-              {h.releases.map((r) => (
+              {h.releases.slice(0, charts).map((r) => (
                 <SmallChart key={r.occurrence_id} release={r} pair={pair} />
               ))}
             </ul>
+            {left > 0 && (
+              <button
+                type="button"
+                className={styles.more}
+                onClick={() => setCharts((n) => n + CHARTS)}
+              >
+                {left > CHARTS ? `Show ${CHARTS} more of ${left}` : `Show the last ${left}`}
+              </button>
+            )}
           </Panel>
-          <SpreadPanel code={code} pair={pair} limit={limit} />
+          <SpreadPanel code={code} pair={pair} limit={String(lines)} />
         </div>
       )}
     </>

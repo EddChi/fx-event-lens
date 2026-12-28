@@ -22,13 +22,15 @@ fi
 # first, so that corrections to how they are stored reach old releases as well.
 fill() {
     "$bin/fxlens" seed
-    for event in US_NFP US_CPI US_PCE US_GDP US_RETAIL US_PPI US_JOLTS US_ADP; do
-        "$bin/fxlens" ingest history --event "$event"
+    for event in US_NFP US_CPI US_PCE US_GDP US_RETAIL US_PPI US_JOLTS; do
+        "$bin/fxlens" ingest history --event "$event" --since 2017-01-01
     done
+    # ADP changed its method in August 2022, and FRED's series starts there.
+    "$bin/fxlens" ingest history --event US_ADP --since 2022-10-01
     "$bin/fxlens" ingest consensus
 }
 
-echo "Local database (a few minutes):"
+echo "Local database (about 10 minutes):"
 fill
 
 url="$(sed -n 's/^HOSTED_DATABASE_URL=//p' .env | tail -n 1 | tr -d "\"'\r")"
@@ -46,7 +48,7 @@ if [ "$answer" != "yes" ]; then
     exit 1
 fi
 case "$url" in postgresql://*) url="postgresql+psycopg://${url#postgresql://}" ;; esac
-echo "Online database (a few minutes):"
+echo "Online database (about 15 minutes):"
 export DATABASE_URL="$url" # wins over the one in .env
 fill
-echo "Done. The next update fetches prices for any release whose time was corrected."
+echo "Done. The next update fetches the prices of the releases that have none yet."

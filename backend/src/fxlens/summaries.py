@@ -24,6 +24,7 @@ from sqlalchemy.engine import Connection
 from fxlens.db.models import AlertSent, EventDefinition, EventOccurrence, ReactionMetric
 from fxlens.domain.follow_through import LABEL, follow_through
 from fxlens.domain.reactions import WINDOW, Bar, Reaction, reaction_metrics
+from fxlens.recent import RECENT_FROM
 from fxlens.sources.oanda import CandleRequest, OandaClient, parse_candles
 from fxlens.upcoming import upcoming_events
 
@@ -75,6 +76,7 @@ def past_t60(conn: Connection, event_code: str, before: datetime) -> list[Decima
             .join(EventOccurrence, EventOccurrence.id == ReactionMetric.occurrence_id)
             .where(
                 EventOccurrence.event_code == event_code,
+                EventOccurrence.release_at_utc >= RECENT_FROM,
                 EventOccurrence.release_at_utc < before,
                 ReactionMetric.instrument == INSTRUMENT,
                 ReactionMetric.pips_t60.is_not(None),

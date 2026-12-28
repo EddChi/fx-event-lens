@@ -6,7 +6,8 @@
    before the newest stored release (or from 2025 for an event with none yet)
 4. prices: M1 candles around past releases that have none stored yet, for each pair
    in fxlens/pairs.py and the events in its currencies
-5. reactions: recompute metrics for every event with releases, for each pair
+5. reactions: compute metrics for every event with releases, for each pair. Releases over
+   a week old that have theirs are left out of steps 4 and 5
 6. sentiment: label new headlines with FinBERT, only if the optional install is there
 7. paper: record paper trading results (spec section 23) from stored candles, without
    Telegram, for releases whose exit is more than 6 hours ago. The alerts job announces
@@ -28,9 +29,9 @@ from pathlib import Path
 import requests
 from sqlalchemy import Engine, and_, func, select
 
-from fxlens.compute_reactions import compute_reactions
+from fxlens.compute_reactions import compute_reactions, settled_releases
 from fxlens.config import find_seeds_dir
-from fxlens.db.models import Candle, EventDefinition, EventOccurrence
+from fxlens.db.models import Candle, EventDefinition, EventOccurrence, ReactionMetric
 from fxlens.db.runs import record_run
 from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
@@ -41,6 +42,7 @@ from fxlens.ingest_prices import event_windows, store_chunks
 from fxlens.ingest_schedule import ingest_schedule
 from fxlens.pairs import PAIRS
 from fxlens.paper import LATE, run_paper, stored_quotes
+from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import Scorer, SentimentNotInstalled, compute_sentiment
 from fxlens.sources.finnhub import FinnhubClient, FinnhubError
 from fxlens.sources.forexfactory import FeedBlocked
@@ -49,7 +51,7 @@ from fxlens.sources.oanda import CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
 
 GRANULARITY = "M1"
-HISTORY_START = date(2025, 1, 1)  # first fetch of an event goes back to here
+HISTORY_START = RECENT_FROM.date()  # first fetch of an event goes back to here
 HISTORY_OVERLAP = timedelta(days=40)  # later fetches start this long before the newest release
 BEFORE, AFTER = timedelta(minutes=30), timedelta(minutes=120)  # same as `ingest prices`
 EDGE_GAP = timedelta(minutes=5)  # same limit as the stale price rule in the metrics
@@ -113,6 +115,19 @@ def _event_codes(engine: Engine, fred_only: bool = False, pair: str | None = Non
             if pair is not None:
                 stmt = stmt.where(EventDefinition.currency.in_(PAIRS[pair]))
         return sorted(conn.scalars(stmt))
+
+
+def _reaction_counts(engine: Engine, pair: str) -> list[tuple[str, int]]:
+    """How many reactions are stored for each event."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(EventOccurrence.event_code, func.count())
+            .join(ReactionMetric, ReactionMetric.occurrence_id == EventOccurrence.id)
+            .where(ReactionMetric.instrument == pair)
+            .group_by(EventOccurrence.event_code)
+            .order_by(EventOccurrence.event_code)
+        )
+        return [(code, n) for code, n in rows]
 
 
 def history_start(engine: Engine, code: str) -> date:
@@ -227,7 +242,8 @@ def run_update(
     except (ValueError, KeyError, requests.RequestException) as err:
         failed("schedule", f"{type(err).__name__}: {err}")
 
-    # 4. prices
+    # 4. prices, only for releases that are new or not settled yet
+    skip = {pair: settled_releases(engine, pair, now) for pair in PAIRS}
     if oanda is None:
         failed("prices", "skipped: OANDA_API_TOKEN is not set")
     else:
@@ -238,7 +254,9 @@ def run_update(
             (code, req)
             for pair in PAIRS
             for code in _event_codes(engine, pair=pair)
-            for req in event_windows(engine, code, pair, GRANULARITY, BEFORE, AFTER, now)
+            for req in event_windows(
+                engine, code, pair, GRANULARITY, BEFORE, AFTER, now, skip[pair][code]
+            )
             if needs_fetch(engine, req)
         ]
         fetched, errors = 0, []
@@ -252,6 +270,9 @@ def run_update(
                     fetched += 1
                 except requests.RequestException as err:
                     errors.append(f"{req.instrument} {code} {req.start:%Y-%m-%d}: {err}")
+                    # Another release of that day can have left some of its candles here. A
+                    # reaction from those would count as settled later on.
+                    skip[req.instrument][code].add(req.start + BEFORE + timedelta(minutes=1))
         message = f"{fetched} release window(s) fetched"
         if errors:
             errors.sort()
@@ -263,12 +284,9 @@ def run_update(
     # 5. reactions
     per_pair = []
     for pair in PAIRS:
-        parts = []
         for code in _event_codes(engine, pair=pair):
-            computed = [r for r in compute_reactions(engine, code, pair, now) if r.reaction]
-            if computed:
-                parts.append(f"{code} {len(computed)}")
-        if parts:
+            compute_reactions(engine, code, pair, now, skip[pair][code])
+        if parts := [f"{code} {n}" for code, n in _reaction_counts(engine, pair)]:
             per_pair.append(f"{pair}: " + ", ".join(parts))
     done("reactions", "compute reactions", "; ".join(per_pair) or "nothing to compute")
 

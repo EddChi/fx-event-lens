@@ -10,6 +10,7 @@ from sqlalchemy import Engine, and_, select
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence
 from fxlens.domain.backtest import Quote, Rule, Summary, Trade, first_minute, simulate, summarise
 from fxlens.pairs import PAIRS
+from fxlens.recent import RECENT_FROM
 
 GRANULARITY = "M1"
 
@@ -63,11 +64,11 @@ def event_codes_for(conn, pair: str) -> list[str]:
 
 
 def _releases(conn, codes: list[str]) -> list[tuple[str, datetime]]:
-    """(event code, release time) oldest first. Two events at the same time are one price
-    move, so only the first is kept."""
+    """(event code, release time) since RECENT_FROM, oldest first. Two events at the
+    same time are one price move, so only the first is kept."""
     occurrences = conn.execute(
         select(EventOccurrence.event_code, EventOccurrence.release_at_utc)
-        .where(EventOccurrence.event_code.in_(codes))
+        .where(EventOccurrence.event_code.in_(codes), EventOccurrence.release_at_utc >= RECENT_FROM)
         .order_by(EventOccurrence.release_at_utc)
     ).all()
     out: list[tuple[str, datetime]] = []

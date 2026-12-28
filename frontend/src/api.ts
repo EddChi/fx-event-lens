@@ -83,7 +83,28 @@ export interface EventHistory {
   release_time_local: string;
   release_tz: string;
   time_verified: boolean;
+  total: number; // past releases stored, more than `releases` may hold
+  oldest_at_utc: string | null; // the first of them
   releases: PastRelease[];
+}
+
+export interface SurpriseGroup {
+  name: string;
+  releases: number;
+  right_t1: number; // the pair went the way the surprise pointed
+  moved_t1: number; // out of the moves that were not zero
+  right_t60: number;
+  moved_t60: number;
+  trades: { exit: number; mean_net: number | null; t_score: number | null }[];
+}
+
+/** What followed when the figure was above or below its forecast (spec section 32). */
+export interface SurpriseStudy {
+  code: string;
+  pair: string;
+  releases: number;
+  no_surprise: number;
+  groups: SurpriseGroup[]; // empty for an event that is not part of the study
 }
 
 export interface Run {

@@ -30,6 +30,7 @@ from fxlens.db.models import (
     ReactionMetric,
 )
 from fxlens.ingest_calendar import TooSoon, ingest_calendar, last_fetch
+from fxlens.recent import RECENT_FROM
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.upcoming import Upcoming, upcoming_events
 
@@ -59,7 +60,11 @@ def past_moves(conn: Connection, event_code: str, instrument: str = INSTRUMENT) 
     rows = conn.execute(
         select(ReactionMetric.pips_t1, ReactionMetric.pips_t60, ReactionMetric.range_60)
         .join(EventOccurrence, EventOccurrence.id == ReactionMetric.occurrence_id)
-        .where(EventOccurrence.event_code == event_code, ReactionMetric.instrument == instrument)
+        .where(
+            EventOccurrence.event_code == event_code,
+            EventOccurrence.release_at_utc >= RECENT_FROM,
+            ReactionMetric.instrument == instrument,
+        )
     ).all()
     if not rows:
         return None

@@ -287,7 +287,7 @@ def ingest_consensus_cmd(
             (f"{len(r.other_actual)} of {r.compared} results differ from ours", r.other_actual),
         )
         for text, items in checks:
-            typer.echo(f"  {text}{': ' + '; '.join(items[:5]) if items else '.'}")
+            typer.echo(f"  {text}{': ' + '; '.join(items[:20]) if items else '.'}")
         filled.append(f"{code} {r.filled}")
     _done(engine, "ingest consensus", "forecasts filled in: " + ", ".join(filled))
 
