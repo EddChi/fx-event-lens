@@ -16,7 +16,7 @@ from fxlens.cli import app
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence, IngestRun, ReactionMetric
 from fxlens.db.runs import record_run
 from fxlens.ingest_prices import store_chunks
-from fxlens.seed import run_seed
+from fxlens.seed import DATE_FILES, run_seed
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.oanda import CandleRequest, format_oanda_time
 from fxlens.sources.ons import ONS_EVENTS
@@ -28,11 +28,11 @@ FEED = (Path(__file__).parent / "fixtures" / "ff_calendar_thisweek.json").read_t
 
 @pytest.fixture
 def seeds_dir(seeds_dir, tmp_path_factory):
-    """The real seeds without the FOMC dates before 2025: each date is two more price windows,
+    """The real seeds without the dates before 2025: each one is a price window for every pair,
     and the older ones would only make these tests slow."""
     copy = tmp_path_factory.mktemp("recent") / "seeds"
     shutil.copytree(seeds_dir, copy)
-    for path in copy.glob("fomc_*.csv"):
+    for path in (copy / name for name in DATE_FILES.values()):
         header, *rows = path.read_text(encoding="utf-8").splitlines()
         path.write_text("\n".join([header, *(r for r in rows if r >= "2025")]) + "\n")
     return copy
