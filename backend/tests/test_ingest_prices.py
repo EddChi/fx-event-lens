@@ -64,7 +64,7 @@ def test_event_windows_cover_past_releases_only(engine, seeds_dir):
     windows = event_windows(
         engine, "US_FOMC", "GBP_USD", "M1", timedelta(minutes=30), timedelta(minutes=120), now
     )
-    assert len(windows) == 16  # every 2025 and 2026 meeting; 2027 is in the future
+    assert len(windows) == 79  # every meeting from 2017 to 2026; 2027 is in the future
     last = windows[-1]
     release = datetime(2026, 12, 9, 19, 0, tzinfo=UTC)  # 14:00 New York
     assert last.start == release - timedelta(minutes=31)
