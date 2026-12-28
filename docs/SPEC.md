@@ -107,6 +107,8 @@ All stored in `.env` (git-ignored), with a committed `.env.example`.
 | `US_PCE` | Core PCE | USD | FRED (Personal Income and Outlays) | 08:30 ET |
 | `US_GDP` | GDP (advance) | USD | FRED | 08:30 ET |
 | `US_RETAIL` | Retail Sales | USD | FRED | 08:30 ET |
+| `US_ISM_MFG` | ISM Manufacturing PMI (added 28 Dec 2026) | USD | Seed CSV (ISM press releases and calendar) | 10:00 ET |
+| `US_ISM_SVC` | ISM Services PMI (added 28 Dec 2026) | USD | Seed CSV (ISM press releases and calendar) | 10:00 ET |
 | `UK_BOE` | BoE Bank Rate decision | GBP | Seed CSV (BoE MPC dates) | 12:00 UK |
 | `UK_CPI` | UK CPI | GBP | ONS (section 21) | 07:00 UK |
 | `UK_GDP` | UK GDP (monthly) | GBP | ONS (section 21) | 07:00 UK |
@@ -115,7 +117,9 @@ All stored in `.env` (git-ignored), with a committed `.env.example`.
 
 **FOMC minutes** (added 28 Dec 2026, Eddy's ask, after they were the week's only event and had no chart): 16 past releases from 8 Jan 2025, each date and time checked on the Fed's own press release. They have no figure, so no actual, forecast or previous. They count as one more event wherever a rule or a page covers "every event".
 
-**Central bank dates that change:** `fxlens seed` removes a future date that is no longer in its file and never touches a past one. Added on 28 Dec 2026 because the October 2027 FOMC meeting no longer has a policy decision (Fed announcement of 12 Nov 2026), so its row was taken out of `fomc_dates.csv`.
+**ISM reports** (added 28 Dec 2026, Eddy's ask that every event has its own chart): FRED does not carry them, so their dates are kept by hand, 24 past releases of each since January 2025 and ISM's own calendar for 2027. No actual is stored: ISM's terms allow viewing its figures for personal use, but not copying or archiving them without permission. The forecast is saved from the calendar as for the other events.
+
+**Seeded dates that change:** `fxlens seed` removes a future date that is no longer in its file and never touches a past one. Added on 28 Dec 2026 because the October 2027 FOMC meeting no longer has a policy decision (Fed announcement of 12 Nov 2026), so its row was taken out of `fomc_dates.csv`.
 
 FRED `release_id`s are pinned in `seeds/event_definitions.csv`, each checked on its FRED release page (14 Dec 2026). Never hard-code a guessed ID.
 
@@ -211,7 +215,7 @@ OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens 
 
 How the endpoints behave (decided 14 Dec 2026):
 - The API reads the database and never calls a vendor. The paper trading endpoints (section 23) are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
-- `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded central bank dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
+- `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
 - `/api/events/{code}/history` returns past releases newest first, with `metrics` set once `fxlens compute reactions` has run.
 - `/api/news?ccy=GBP` keeps headlines whose headline or summary mentions the currency, by keyword (`domain/news_filter.py`). Finnhub's own tags are too loose for this.
 - `/api/health` reads `ingest_runs`, and answers HTTP 503 if the database is down.
@@ -272,6 +276,7 @@ fx-event-lens/
 │   ├── event_definitions.csv
 │   ├── fomc_dates.csv
 │   ├── fomc_minutes_dates.csv
+│   ├── ism_manufacturing_dates.csv, ism_services_dates.csv
 │   └── boe_mpc_dates.csv
 ├── notebooks/                 ← exploration only; nothing the app depends on; commit without output
 ├── hosting/                   ← Cloudflare Worker for the hosted copy (section 27)
@@ -348,7 +353,7 @@ M5 is delivered as three PRs: (1) `fxlens update` and the Task Scheduler scripts
 
 The first v2 item, started 15 Dec 2026 after v1 was finished.
 
-- **What:** a Telegram message about 15 minutes before each high-impact USD or GBP release, using the same list as the This Week page (the latest Forex Factory snapshot plus seeded central bank dates).
+- **What:** a Telegram message about 15 minutes before each high-impact USD or GBP release, using the same list as the This Week page (the latest Forex Factory snapshot plus seeded dates).
 - **One message per release time.** It lists every high-impact event at that time with its forecast and previous, then, for each tracked event, how GBP/USD moved after its past releases: the median size of the move after 1 and 60 minutes and the median 60 minute range, in pips. Medians of size ignore direction, as in `docs/what-i-found.md`.
 - **Never twice.** Each release time is stored in `alerts_sent` once its message has gone. If sending fails, nothing is stored and the next check tries again, as long as the release is still ahead.
 - **Commands:** `fxlens alerts check` (one pass, `--dry-run` prints without sending), `fxlens alerts watch` (checks every minute until stopped, printing errors and carrying on), `fxlens alerts test` and `fxlens alerts chat-id` (set-up helpers).
@@ -560,8 +565,8 @@ Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac 
 Started 24 Dec 2026 (Eddy's idea), after This Week showed only "No events in the next 7 days" from midweek before Christmas. The free Forex Factory feed covers the current week only, so the page now looks further ahead with other sources.
 
 - **What:** when This Week has nothing left for the chosen currencies and impact, it says why and lists the tracked events with an official date in the next 5 weeks. As soon as the weekly calendar has events again, the normal list returns.
-- **Dates:** FRED's release calendar for the US events (`fred/release/dates` with `include_release_dates_with_no_data`), the ONS release calendar for the UK ones (`release-type=type-upcoming`), and the seeded FOMC (decisions and minutes) and BoE dates. The first real run on 24 Dec 2026 showed that FRED had no 2027 dates yet, so `seeds/us_release_dates.csv` holds the official 2027 dates of the five US data events and is used past the last date FRED has. Where FRED has a date, FRED wins. All free, with the keys already in use. US times are the usual release time from the seeds; ONS gives its own.
-- **Limits:** only the events in `event_definitions`, so ISM, PMIs and speeches are missing. No forecasts. The impact is this project's own rating, not Forex Factory's. FRED lists all three estimates of each quarter's GDP, so those rows say "GDP" without naming the estimate. Dates can move; each update replaces them.
+- **Dates:** FRED's release calendar for the US events (`fred/release/dates` with `include_release_dates_with_no_data`), the ONS release calendar for the UK ones (`release-type=type-upcoming`), and the seeded FOMC (decisions and minutes), BoE and ISM dates. The first real run on 24 Dec 2026 showed that FRED had no 2027 dates yet, so `seeds/us_release_dates.csv` holds the official 2027 dates of the five US data events and is used past the last date FRED has. Where FRED has a date, FRED wins. All free, with the keys already in use. US times are the usual release time from the seeds; ONS gives its own.
+- **Limits:** only the events in `event_definitions`, so the flash PMIs and speeches are missing. No forecasts. The impact is this project's own rating, not Forex Factory's. FRED lists all three estimates of each quarter's GDP, so those rows say "GDP" without naming the estimate. Dates can move; each update replaces them.
 - **Storage:** `scheduled_releases` (event, time, source, fetched time; migration 79c8cd03eca5), the next 60 days, replaced per event by the "schedule" step of `fxlens update`. The step fails, and names the events, if any of them has no date in those 60 days: all of them come out monthly, so that means a source has run dry. Kept apart from `event_occurrences` on purpose: alerts, backtests, reactions and paper trading read that table, and a planned date must not trigger any of them.
 - **API:** `GET /api/events/scheduled?days=35&ccy=USD,GBP&impact=high`, same shape as `/api/events/upcoming`.
 

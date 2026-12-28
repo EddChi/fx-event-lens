@@ -112,7 +112,11 @@ def test_upcoming_adds_seeded_dates_beyond_the_snapshot(client):
     seeded = [x for x in rows if x["source"] == "seed"]
     assert [(x["event_code"], x["release_at_utc"]) for x in seeded] == [
         ("US_FOMC_MIN", "2026-12-30T19:00:00Z"),
+        ("US_ISM_MFG", "2027-01-05T15:00:00Z"),
+        ("US_ISM_SVC", "2027-01-07T15:00:00Z"),
         ("US_FOMC", "2027-01-27T19:00:00Z"),
+        ("US_ISM_MFG", "2027-02-01T15:00:00Z"),
+        ("US_ISM_SVC", "2027-02-03T15:00:00Z"),
     ]
     assert all(x["currency"] == "USD" for x in rows)
 

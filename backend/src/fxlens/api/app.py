@@ -201,7 +201,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         impact: Annotated[str, Query(description="Comma separated: high, medium, low")] = "high",
     ) -> list[UpcomingEvent]:
         """Events from now to `days` ahead: the latest Forex Factory snapshot (with forecast
-        and previous), plus seeded central bank dates the snapshot does not cover."""
+        and previous), plus seeded dates the snapshot does not cover."""
         currencies, impacts = _csv(ccy), {i.lower() for i in _csv(impact)}
         events = upcoming_events(conn, now, now + timedelta(days=days), currencies, impacts)
         return [UpcomingEvent(**asdict(e)) for e in events]
@@ -215,7 +215,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         impact: Annotated[str, Query(description="Comma separated: high, medium, low")] = "high",
     ) -> list[UpcomingEvent]:
         """Tracked events further ahead than the weekly calendar, from the official release
-        calendars and the seeded central bank dates. No forecasts (spec section 29)."""
+        calendars and the seeded dates. No forecasts (spec section 29)."""
         currencies, impacts = _csv(ccy), {i.lower() for i in _csv(impact)}
         events = scheduled_events(conn, now, now + timedelta(days=days), currencies, impacts)
         return [UpcomingEvent(**asdict(e)) for e in events]

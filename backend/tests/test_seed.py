@@ -19,7 +19,7 @@ def test_seed_is_idempotent(engine, seeds_dir):
     first = run_seed(engine, seeds_dir)
     second = run_seed(engine, seeds_dir)
     assert first == second
-    assert first.event_definitions == 12
+    assert first.event_definitions == 14
     assert first.event_occurrences == sum(
         len(_rows(seeds_dir / filename)) for filename in DATE_FILES.values()
     )
@@ -94,9 +94,17 @@ def test_seed_files_are_consistent(seeds_dir):
         ZoneInfo(d["release_tz"])  # raises if the zone name is wrong
         assert d["time_verified"] in {"true", "false"}
 
+    days = {
+        filename: [date.fromisoformat(r["date"]) for r in _rows(seeds_dir / filename)]
+        for filename in DATE_FILES.values()
+    }
+    for filename, listed in days.items():
+        assert listed == sorted(set(listed)), filename
+        assert all(d.weekday() < 5 for d in listed), filename
     # FOMC statements come out on Wednesdays, BoE decisions on Thursdays.
-    for filename, weekday in (("fomc_dates.csv", 2), ("boe_mpc_dates.csv", 3)):
-        days = [date.fromisoformat(r["date"]) for r in _rows(seeds_dir / filename)]
-        assert days == sorted(days)
-        assert len(days) == len(set(days))
-        assert all(d.weekday() == weekday for d in days), filename
+    assert all(d.weekday() == 2 for d in days["fomc_dates.csv"])
+    assert all(d.weekday() == 3 for d in days["boe_mpc_dates.csv"])
+    # Both ISM reports come out once a month.
+    for filename in ("ism_manufacturing_dates.csv", "ism_services_dates.csv"):
+        months = [(d.year, d.month) for d in days[filename]]
+        assert months == [(y, m) for y in (2025, 2026, 2027) for m in range(1, 13)]

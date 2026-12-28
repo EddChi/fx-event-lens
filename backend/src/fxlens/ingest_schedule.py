@@ -4,7 +4,7 @@ The free Forex Factory feed stops at the end of the current week. FRED (US) and 
 publish their release calendars further ahead, so `fxlens update` stores the next HORIZON of
 them (spec section 29). FRED adds a new year late (on 24 Dec 2026 it had nothing for 2027), so
 seeds/us_release_dates.csv holds the official US dates and is used past the last date FRED has.
-Central bank dates are already in the seeds. Each event's dates are
+Central bank and ISM dates are already in the seeds. Each event's dates are
 replaced on every run, so a release that is moved or cancelled does not linger.
 """
 

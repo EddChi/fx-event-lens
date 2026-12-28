@@ -1,5 +1,5 @@
 """Upcoming events: the latest Forex Factory snapshot (with forecast and previous), plus
-seeded central bank dates the snapshot does not cover. Used by the This Week API and by
+seeded dates the snapshot does not cover. Used by the This Week API and by
 `fxlens alerts`, so both show the same list.
 """
 
@@ -120,7 +120,7 @@ def scheduled_events(
     impacts: set[str],
 ) -> list[Upcoming]:
     """Tracked events with a known date in start <= t < end: official release calendars
-    (ingest_schedule) and seeded central bank dates. No forecasts. For looking ahead only:
+    (ingest_schedule) and seeded dates. No forecasts. For looking ahead only:
     the alerts use upcoming_events."""
     chosen = (EventDefinition.currency.in_(currencies), EventDefinition.impact.in_(impacts))
     found: dict[tuple[str, datetime], Upcoming] = {}
