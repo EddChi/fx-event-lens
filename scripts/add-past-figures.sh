@@ -1,6 +1,6 @@
 #!/bin/bash
-# Fills in past forecasts of the US releases, and the ISM results, from Finance Calendar
-# (paid plan, spec section 33). First in the local database, then, after you have read the
+# Fills in the UK releases since 2017 from the ONS, and past forecasts of the US releases and
+# the ISM results from Finance Calendar (paid plan, spec section 33). First in the local database, then, after you have read the
 # checks and typed yes, in the hosted one. Run it by hand on the Mac, from the repo root:
 #   ./scripts/add-past-figures.sh
 #
@@ -27,6 +27,10 @@ fill() {
     done
     # ADP changed its method in August 2022, and FRED's series starts there.
     "$bin/fxlens" ingest history --event US_ADP --since 2022-10-01
+    # The first monthly GDP figure came out in July 2018, so UK_GDP starts there.
+    for event in UK_CPI UK_LABOUR UK_GDP UK_RETAIL; do
+        "$bin/fxlens" ingest ons --event "$event" --since 2017-01-01
+    done
     "$bin/fxlens" ingest consensus
 }
 

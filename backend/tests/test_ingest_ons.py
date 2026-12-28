@@ -96,6 +96,30 @@ def test_title_variants():
     ]  # fmt: skip
 
 
+def test_older_titles_with_short_months():
+    # Real titles of 2017.
+    for code, title, month in [
+        ("UK_CPI", "UK consumer price inflation: Dec 2016", date(2016, 12, 1)),
+        ("UK_LABOUR", "UK labour market statistics: Sept 2017", date(2017, 6, 1)),
+        ("UK_RETAIL", "Retail Sales in Great Britain: Mar 2017", date(2017, 3, 1)),
+    ]:
+        payload = {"releases": [release_row(title, "2017-09-13T08:30:00.000Z")]}
+        assert [r.month for r in parse_releases(payload, ONS_EVENTS[code])] == [month]
+
+
+def test_first_releases_at_seven_in_march_2020():
+    rows = [
+        # The calendar says 09:30 for both, but ONS had moved the second to 07:00.
+        release_row("Consumer price inflation, UK: January 2020", "2020-02-19T09:30:00.000Z"),
+        release_row("Consumer price inflation, UK: February 2020", "2020-03-25T09:30:00.000Z"),
+    ]
+    releases = parse_releases({"releases": rows}, ONS_EVENTS["UK_CPI"])
+    assert [r.at_utc for r in releases] == [
+        datetime(2020, 2, 19, 9, 30, tzinfo=UTC),
+        datetime(2020, 3, 25, 7, 0, tzinfo=UTC),
+    ]
+
+
 def test_parse_months():
     values = parse_months(load("ons_series_d7g7.json"))
     assert values[date(2026, 11, 1)] == "3.6"
@@ -184,16 +208,18 @@ def test_unknown_event(engine, seeds_dir, tmp_path):
 
 @responses.activate
 def test_client_requests():
-    responses.get(f"{BASE_URL}/search/releases", json={"releases": []})
+    responses.get(f"{BASE_URL}/search/releases", json={"releases": ["one a year"]})
     responses.get(f"{BASE_URL}/data", json={"months": []})
     client = OnsClient()
 
-    client.releases("retail sales", date(2025, 1, 1), date(2026, 12, 18))
+    found = client.releases("retail sales", date(2025, 3, 1), date(2026, 12, 18))
+    assert found == {"releases": ["one a year", "one a year"]}
     client.series("/businessindustryandtrade/retailindustry/timeseries/j5ec/drsi")
 
-    search, data = (c.request.url for c in responses.calls)
+    search, later, data = (c.request.url for c in responses.calls)
     assert "query=retail+sales" in search and "release-type=type-published" in search
-    assert "fromDate=2025-01-01" in search and "toDate=2026-12-18" in search
+    assert "fromDate=2025-03-01" in search and "toDate=2025-12-31" in search
+    assert "fromDate=2026-01-01" in later and "toDate=2026-12-18" in later
     assert "limit=1000" in search
     assert data.endswith(
         "uri=%2Fbusinessindustryandtrade%2Fretailindustry%2Ftimeseries%2Fj5ec%2Fdrsi"

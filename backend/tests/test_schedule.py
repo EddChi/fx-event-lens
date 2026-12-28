@@ -159,7 +159,7 @@ def test_requests_ask_for_future_releases():
     responses.get(f"{FRED_URL}/release/dates", json={"release_dates": []})
     responses.get(f"{ONS_URL}/search/releases", json={"releases": []})
     FredClient("key", min_interval=0).scheduled_dates(CPI, date(2026, 12, 24))
-    OnsClient().releases("x", date(2026, 12, 24), date(2027, 2, 1), upcoming=True)
+    OnsClient().releases("x", date(2027, 1, 4), date(2027, 2, 1), upcoming=True)
     fred, ons = (c.request.params for c in responses.calls)
     assert fred["include_release_dates_with_no_data"] == "true"
     assert (fred["realtime_start"], fred["realtime_end"]) == ("2026-12-24", "9999-12-31")

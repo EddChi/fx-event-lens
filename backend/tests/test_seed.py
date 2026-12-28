@@ -43,6 +43,7 @@ def test_seed_converts_local_times_to_utc(engine, seeds_dir):
     # BoE at 12:00 London, and the one-off 12:02 on 8 May 2025 (BST).
     assert ("UK_BOE", datetime(2026, 12, 17, 12, 0)) in times
     assert ("UK_BOE", datetime(2025, 5, 8, 11, 2)) in times
+    assert ("UK_BOE", datetime(2020, 11, 5, 7, 0)) in times  # moved to 07:00
 
 
 def test_seed_updates_changed_definitions(engine, seeds_dir, tmp_path):
@@ -143,4 +144,4 @@ def test_seed_files_are_consistent(seeds_dir):
     # Both ISM reports come out once a month.
     for filename in ("ism_manufacturing_dates.csv", "ism_services_dates.csv"):
         months = [(d.year, d.month) for d in days[filename]]
-        assert months == [(y, m) for y in (2025, 2026, 2027) for m in range(1, 13)]
+        assert months == [(y, m) for y in range(2017, 2028) for m in range(1, 13)]
