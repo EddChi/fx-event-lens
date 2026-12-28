@@ -113,7 +113,7 @@ def seed(
         typer.Option(help="Folder with the seed CSVs. Default: the repo's seeds/ folder."),
     ] = None,
 ) -> None:
-    """Load event definitions and central bank decision dates from seeds/."""
+    """Load the event definitions and the release dates kept by hand in seeds/."""
     folder = seeds_dir or find_seeds_dir()
     engine = make_engine(load_settings().database_url)
     result = run_seed(engine, folder)

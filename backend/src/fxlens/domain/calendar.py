@@ -22,6 +22,9 @@ FF_TITLES: dict[tuple[str, str], str] = {
     ("USD", "Advance GDP q/q"): "US_GDP",
     ("USD", "Retail Sales m/m"): "US_RETAIL",  # seen
     ("USD", "Core Retail Sales m/m"): "US_RETAIL",  # seen
+    ("USD", "ISM Manufacturing PMI"): "US_ISM_MFG",
+    ("USD", "ISM Manufacturing Prices"): "US_ISM_MFG",
+    ("USD", "ISM Services PMI"): "US_ISM_SVC",
     ("GBP", "Official Bank Rate"): "UK_BOE",  # seen
     ("GBP", "Monetary Policy Summary"): "UK_BOE",  # seen
     ("GBP", "MPC Official Bank Rate Votes"): "UK_BOE",  # seen
@@ -51,6 +54,8 @@ HEADLINE_TITLES: dict[str, tuple[str, str]] = {
     "US_PCE": ("USD", "Core PCE Price Index m/m"),
     "US_GDP": ("USD", "Advance GDP q/q"),
     "US_RETAIL": ("USD", "Retail Sales m/m"),
+    "US_ISM_MFG": ("USD", "ISM Manufacturing PMI"),
+    "US_ISM_SVC": ("USD", "ISM Services PMI"),
     "UK_BOE": ("GBP", "Official Bank Rate"),
     "UK_CPI": ("GBP", "CPI y/y"),
     "UK_GDP": ("GBP", "GDP m/m"),

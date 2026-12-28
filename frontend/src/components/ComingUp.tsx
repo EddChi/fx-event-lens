@@ -20,9 +20,9 @@ export default function ComingUp({ events, tracked, impacts, now }: Props) {
     <>
       <p className={styles.note}>
         No {impacts === "high" ? "high-impact" : "high or medium impact"} events left this week, so
-        these are the official dates of the events this app tracks. Others, such as ISM, are not
-        listed. Next week&apos;s full calendar and forecasts appear once Forex Factory publishes
-        them.
+        these are the official dates of the events this app tracks. Others, such as the flash PMIs,
+        are not listed. Next week&apos;s full calendar and forecasts appear once Forex Factory
+        publishes them.
       </p>
       <DataState
         result={events}

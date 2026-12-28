@@ -53,7 +53,7 @@ fxlens seed
 python -m pytest
 ```
 
-`fxlens seed` loads the event catalogue and the FOMC and BoE dates from `seeds/`. Running it again changes nothing.
+`fxlens seed` loads the event catalogue and the FOMC, BoE and ISM dates from `seeds/`. Running it again changes nothing.
 
 3. Load the data. A new database is empty, so the pages have nothing to show until this has run once:
 
@@ -81,7 +81,7 @@ Then open http://localhost:5173. The frontend forwards `/api` requests to the AP
 All commands are safe to re-run: they upsert, so repeating one leaves the same rows. `ingest calendar` only stores a new snapshot when the feed has changed, and waits at least 5 minutes between fetches.
 
 ```bash
-fxlens seed                                   # event catalogue and FOMC/BoE dates
+fxlens seed                                   # event catalogue and FOMC, BoE and ISM dates
 fxlens ingest prices --event US_FOMC          # GBP/USD M1 candles around every past FOMC decision (--instrument EUR_USD for EUR/USD)
 fxlens ingest prices --from 2026-12-10T13:00Z --to 2026-12-10T15:30Z
 fxlens ingest history --event US_CPI --since 2025-01-01   # US release dates and first-print actuals from FRED
