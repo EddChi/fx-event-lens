@@ -17,6 +17,7 @@ FF_TITLES: dict[tuple[str, str], str] = {
     ("USD", "Federal Funds Rate"): "US_FOMC",
     ("USD", "FOMC Statement"): "US_FOMC",
     ("USD", "FOMC Press Conference"): "US_FOMC",
+    ("USD", "FOMC Meeting Minutes"): "US_FOMC_MIN",  # seen 27 Dec 2026
     ("USD", "Core PCE Price Index m/m"): "US_PCE",
     ("USD", "Advance GDP q/q"): "US_GDP",
     ("USD", "Retail Sales m/m"): "US_RETAIL",  # seen

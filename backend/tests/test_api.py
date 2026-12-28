@@ -111,7 +111,8 @@ def test_upcoming_adds_seeded_dates_beyond_the_snapshot(client):
     rows = client.get("/api/events/upcoming", params={"days": 60, "ccy": "USD"}).json()
     seeded = [x for x in rows if x["source"] == "seed"]
     assert [(x["event_code"], x["release_at_utc"]) for x in seeded] == [
-        ("US_FOMC", "2027-01-27T19:00:00Z")
+        ("US_FOMC_MIN", "2026-12-30T19:00:00Z"),
+        ("US_FOMC", "2027-01-27T19:00:00Z"),
     ]
     assert all(x["currency"] == "USD" for x in rows)
 

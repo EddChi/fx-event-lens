@@ -53,7 +53,7 @@ fxlens seed
 python -m pytest
 ```
 
-`fxlens seed` loads the event catalogue and the FOMC and BoE decision dates from `seeds/`. Running it again changes nothing.
+`fxlens seed` loads the event catalogue and the FOMC and BoE dates from `seeds/`. Running it again changes nothing.
 
 3. Load the data. A new database is empty, so the pages have nothing to show until this has run once:
 

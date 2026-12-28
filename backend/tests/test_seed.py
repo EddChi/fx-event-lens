@@ -1,12 +1,13 @@
 import csv
 import shutil
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
 from fxlens.db.models import EventDefinition, EventOccurrence
-from fxlens.seed import run_seed
+from fxlens.domain.calendar import FF_TITLES
+from fxlens.seed import DATE_FILES, run_seed
 
 
 def _rows(path):
@@ -18,9 +19,9 @@ def test_seed_is_idempotent(engine, seeds_dir):
     first = run_seed(engine, seeds_dir)
     second = run_seed(engine, seeds_dir)
     assert first == second
-    assert first.event_definitions == 11
-    assert first.event_occurrences == len(_rows(seeds_dir / "fomc_dates.csv")) + len(
-        _rows(seeds_dir / "boe_mpc_dates.csv")
+    assert first.event_definitions == 12
+    assert first.event_occurrences == sum(
+        len(_rows(seeds_dir / filename)) for filename in DATE_FILES.values()
     )
 
 
@@ -36,6 +37,9 @@ def test_seed_converts_local_times_to_utc(engine, seeds_dir):
     # FOMC at 14:00 New York: 19:00 UTC in winter, 18:00 UTC in summer time.
     assert ("US_FOMC", datetime(2026, 12, 9, 19, 0)) in times
     assert ("US_FOMC", datetime(2026, 3, 18, 18, 0)) in times
+    # Three weeks later the minutes, also at 14:00 New York.
+    assert ("US_FOMC_MIN", datetime(2026, 12, 30, 19, 0)) in times
+    assert ("US_FOMC_MIN", datetime(2026, 4, 8, 18, 0)) in times
     # BoE at 12:00 London, and the one-off 12:02 on 8 May 2025 (BST).
     assert ("UK_BOE", datetime(2026, 12, 17, 12, 0)) in times
     assert ("UK_BOE", datetime(2025, 5, 8, 11, 2)) in times
@@ -55,10 +59,37 @@ def test_seed_updates_changed_definitions(engine, seeds_dir, tmp_path):
     assert name == "Retail sales"
 
 
+def test_seed_removes_a_future_date_that_left_its_file(engine, seeds_dir, tmp_path):
+    copy = tmp_path / "seeds"
+    shutil.copytree(seeds_dir, copy)
+    path = copy / "fomc_dates.csv"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original + "2099-01-07,,tentative,\n2020-01-08,,scheduled,\n")
+    before = run_seed(engine, copy)
+    path.write_text(original)
+    after = run_seed(engine, copy)
+
+    assert before.event_occurrences - after.event_occurrences == 1
+    with engine.connect() as conn:
+        years = {t.year for t in conn.scalars(select(EventOccurrence.release_at_utc))}
+    assert 2099 not in years  # moved or cancelled
+    assert 2020 in years  # past releases stay
+
+
+def test_minutes_follow_each_decision_by_three_weeks(seeds_dir):
+    decisions = [date.fromisoformat(r["date"]) for r in _rows(seeds_dir / "fomc_dates.csv")]
+    minutes = [date.fromisoformat(r["date"]) for r in _rows(seeds_dir / "fomc_minutes_dates.csv")]
+    # The first row belongs to the December 2024 meeting, which is before our dates start.
+    expected = [d + timedelta(days=21) for d in decisions]
+    expected[expected.index(date(2025, 12, 31))] = date(2025, 12, 30)  # came out a day early
+    assert minutes[1:] == expected
+
+
 def test_seed_files_are_consistent(seeds_dir):
     definitions = _rows(seeds_dir / "event_definitions.csv")
     codes = [d["code"] for d in definitions]
     assert len(codes) == len(set(codes))
+    assert set(FF_TITLES.values()) == set(codes)  # every event has its calendar lines
     for d in definitions:
         ZoneInfo(d["release_tz"])  # raises if the zone name is wrong
         assert d["time_verified"] in {"true", "false"}
