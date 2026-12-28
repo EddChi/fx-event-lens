@@ -1,11 +1,11 @@
 import csv
 import shutil
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
-from fxlens.db.models import EventDefinition, EventOccurrence
+from fxlens.db.models import EventDefinition, EventOccurrence, ReactionMetric
 from fxlens.domain.calendar import FF_TITLES
 from fxlens.seed import DATE_FILES, run_seed
 
@@ -74,6 +74,30 @@ def test_seed_removes_a_future_date_that_left_its_file(engine, seeds_dir, tmp_pa
         years = {t.year for t in conn.scalars(select(EventOccurrence.release_at_utc))}
     assert 2099 not in years  # moved or cancelled
     assert 2020 in years  # past releases stay
+
+
+def test_seed_moves_a_release_stored_at_the_usual_time(engine, seeds_dir):
+    run_seed(engine, seeds_dir)
+    wrong = datetime(2025, 4, 30, 12, 30, tzinfo=UTC)  # BEA published at 10:00, not 08:30
+    right = datetime(2025, 4, 30, 14, 0, tzinfo=UTC)
+    with engine.begin() as conn:
+        occ = conn.execute(
+            insert(EventOccurrence)
+            .values(event_code="US_PCE", release_at_utc=wrong, source="fred", fetched_at=wrong)
+            .returning(EventOccurrence.id)
+        ).scalar_one()
+        conn.execute(
+            insert(ReactionMetric).values(
+                occurrence_id=occ, instrument="GBP_USD", pips_t60=5, computed_at=wrong
+            )
+        )
+    run_seed(engine, seeds_dir)
+    run_seed(engine, seeds_dir)
+    query = select(EventOccurrence).where(EventOccurrence.event_code == "US_PCE")
+    with engine.connect() as conn:
+        rows = conn.execute(query).all()
+        assert [(r.id, r.release_at_utc.replace(tzinfo=UTC)) for r in rows] == [(occ, right)]
+        assert conn.scalar(select(ReactionMetric.occurrence_id)) is None
 
 
 def test_minutes_follow_each_decision_by_three_weeks(seeds_dir):

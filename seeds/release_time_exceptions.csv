@@ -1,0 +1,4 @@
+event_code,date,time_local,time_source
+US_PCE,2025-04-30,10:00,https://www.bea.gov/news/2025/personal-income-and-outlays-march-2025
+US_PCE,2025-12-05,10:00,https://www.bea.gov/news/2025/personal-income-and-outlays-september-2025
+US_PCE,2026-01-22,10:00,https://www.bea.gov/news/2026/personal-income-and-outlays-october-and-november-2025

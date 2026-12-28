@@ -5,9 +5,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 
-from sqlalchemy import Engine, delete, func, select
+from sqlalchemy import Engine, delete, func, select, update
+from sqlalchemy.engine import Connection
 
-from fxlens.db.models import EventDefinition, EventOccurrence
+from fxlens.db.models import EventDefinition, EventOccurrence, ReactionMetric
 from fxlens.db.session import upsert
 from fxlens.domain.timeutil import local_to_utc
 
@@ -19,6 +20,9 @@ DATE_FILES = {
     "US_ISM_MFG": "ism_manufacturing_dates.csv",
     "US_ISM_SVC": "ism_services_dates.csv",
 }
+
+# FRED gives only the day of a US release. These are the ones not at the event's usual time.
+TIME_EXCEPTIONS_FILE = "release_time_exceptions.csv"
 
 
 @dataclass(frozen=True)
@@ -84,6 +88,40 @@ def read_decision_dates(
     return rows
 
 
+def read_time_exceptions(seeds_dir: Path) -> dict[tuple[str, date], time]:
+    """The local release time by event and day, for US releases at an unusual time."""
+    return {
+        (r["event_code"], date.fromisoformat(r["date"])): time.fromisoformat(r["time_local"])
+        for r in _read_csv(seeds_dir / TIME_EXCEPTIONS_FILE)
+    }
+
+
+def _correct_times(conn: Connection, seeds_dir: Path, by_code: dict[str, dict]) -> None:
+    """Move releases stored at the usual time to their real one. Their reactions were
+    measured around the wrong minute, so they go; the next update fetches the prices."""
+    for (code, day), local_time in read_time_exceptions(seeds_dir).items():
+        d = by_code[code]
+        usual = local_to_utc(day, d["release_time_local"], d["release_tz"])
+        real = local_to_utc(day, local_time, d["release_tz"])
+
+        def stored(at: datetime, code: str = code) -> int | None:
+            return conn.scalar(
+                select(EventOccurrence.id).where(
+                    EventOccurrence.event_code == code, EventOccurrence.release_at_utc == at
+                )
+            )
+
+        wrong = stored(usual)
+        if wrong is None:
+            continue
+        conn.execute(delete(ReactionMetric).where(ReactionMetric.occurrence_id == wrong))
+        row = EventOccurrence.id == wrong
+        if stored(real) is None:
+            conn.execute(update(EventOccurrence).where(row).values(release_at_utc=real))
+        else:
+            conn.execute(delete(EventOccurrence).where(row))
+
+
 def run_seed(engine: Engine, seeds_dir: Path) -> SeedResult:
     """Upsert event definitions and the dates kept by hand. Safe to re-run. A future date that is
     no longer in its file (moved or cancelled) is removed; past releases are never touched."""
@@ -118,6 +156,7 @@ def run_seed(engine: Engine, seeds_dir: Path) -> SeedResult:
                     EventOccurrence.release_at_utc.not_in([r["release_at_utc"] for r in rows]),
                 )
             )
+        _correct_times(conn, seeds_dir, by_code)
         n_defs = conn.scalar(select(func.count()).select_from(EventDefinition))
         n_occ = conn.scalar(select(func.count()).select_from(EventOccurrence))
     return SeedResult(event_definitions=n_defs or 0, event_occurrences=n_occ or 0)

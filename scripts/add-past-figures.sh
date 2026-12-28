@@ -4,8 +4,8 @@
 # checks and typed yes, in the hosted one. Run it by hand on the Mac, from the repo root:
 #   ./scripts/add-past-figures.sh
 #
-# Only empty figures are filled in, so running it again is safe. Run `fxlens seed` and
-# `fxlens update` first. Needs FINANCE_CALENDAR_API_KEY and HOSTED_DATABASE_URL in .env.
+# Forecasts and ISM results are only filled in where empty, so running it again is safe.
+# Needs FRED_API_KEY, FINANCE_CALENDAR_API_KEY and HOSTED_DATABASE_URL in .env.
 #
 # Written for the /bin/bash 3.2 that ships with macOS.
 
@@ -18,8 +18,18 @@ if [ ! -x "$bin/fxlens" ]; then
     exit 2
 fi
 
-echo "Local database:"
-"$bin/fxlens" ingest consensus
+# Fills in the database that DATABASE_URL points to. The US figures are read from FRED again
+# first, so that corrections to how they are stored reach old releases as well.
+fill() {
+    "$bin/fxlens" seed
+    for event in US_NFP US_CPI US_PCE US_GDP US_RETAIL; do
+        "$bin/fxlens" ingest history --event "$event"
+    done
+    "$bin/fxlens" ingest consensus
+}
+
+echo "Local database (a few minutes):"
+fill
 
 url="$(sed -n 's/^HOSTED_DATABASE_URL=//p' .env | tail -n 1 | tr -d "\"'\r")"
 if [ -z "$url" ]; then
@@ -36,5 +46,7 @@ if [ "$answer" != "yes" ]; then
     exit 1
 fi
 case "$url" in postgresql://*) url="postgresql+psycopg://${url#postgresql://}" ;; esac
-echo "Online database:"
-DATABASE_URL="$url" "$bin/fxlens" ingest consensus
+echo "Online database (a few minutes):"
+export DATABASE_URL="$url" # wins over the one in .env
+fill
+echo "Done. The next update fetches prices for any release whose time was corrected."

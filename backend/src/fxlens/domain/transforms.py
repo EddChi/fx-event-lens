@@ -12,8 +12,9 @@ def _round(value: Decimal, places: str) -> Decimal:
 
 
 def pct_change(current: Decimal, prior: Decimal) -> Decimal:
-    """Month-on-month % change, e.g. CPI 0.3. Rounded to 2 dp (the release rounds to 1)."""
-    return _round((current / prior - 1) * 100, "0.01")
+    """Month-on-month % change, e.g. CPI 0.2700. Kept to 4 dp, because rounding to 2
+    and then to the 1 the agency publishes turns 0.4499 into 0.5."""
+    return _round((current / prior - 1) * 100, "0.0001")
 
 
 def diff(current: Decimal, prior: Decimal) -> Decimal:
@@ -22,9 +23,9 @@ def diff(current: Decimal, prior: Decimal) -> Decimal:
 
 
 def annualised_pct_change(current: Decimal, prior: Decimal) -> Decimal:
-    """Quarter-on-quarter change at an annual rate, the GDP headline. Rounded to 2 dp."""
+    """Quarter-on-quarter change at an annual rate, the GDP headline. Kept to 4 dp."""
     ratio = float(current / prior)
-    return _round(Decimal(str((ratio**4 - 1) * 100)), "0.01")
+    return _round(Decimal(str((ratio**4 - 1) * 100)), "0.0001")
 
 
 TRANSFORMS: dict[str, tuple[Callable[[Decimal, Decimal], Decimal], str]] = {

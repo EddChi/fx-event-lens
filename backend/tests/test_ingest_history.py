@@ -3,13 +3,14 @@ https://fred.stlouisfed.org/docs/api/fred/release_dates.html and series_observat
 """
 
 import json
+import shutil
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 import responses
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from fxlens.db.models import EventOccurrence
 from fxlens.ingest_history import first_print, ingest_history
@@ -121,8 +122,9 @@ def test_ingest_history_stores_first_print_and_is_idempotent(engine, seeds_dir, 
     responses.add_callback(responses.GET, f"{BASE}/series/observations", callback=_observations)
     client = FredClient("test-key", min_interval=0)
 
-    r1 = ingest_history(engine, client, "US_CPI", date(2026, 10, 1), date(2026, 12, 14), tmp_path)
-    r2 = ingest_history(engine, client, "US_CPI", date(2026, 10, 1), date(2026, 12, 14), tmp_path)
+    span = (date(2026, 10, 1), date(2026, 12, 14))
+    r1 = ingest_history(engine, client, "US_CPI", *span, tmp_path, seeds_dir)
+    r2 = ingest_history(engine, client, "US_CPI", *span, tmp_path, seeds_dir)
 
     assert r1.release_dates == 3
     observation_calls = [c for c in responses.calls if "series/observations" in c.request.url]
@@ -143,8 +145,8 @@ def test_ingest_history_stores_first_print_and_is_idempotent(engine, seeds_dir, 
     dec = rows[-1]
     # 08:30 New York on 10 Dec 2026 is 13:30 UTC.
     assert dec.release_at_utc.replace(tzinfo=UTC) == datetime(2026, 12, 10, 13, 30, tzinfo=UTC)
-    assert D(str(dec.actual)) == D("0.29")  # 323.9 / 322.966
-    assert D(str(dec.previous)) == D("0.30")  # 322.966 / 322.0
+    assert D(str(dec.actual)) == D("0.2892")  # 323.9 / 322.966
+    assert D(str(dec.previous)) == D("0.3000")  # 322.966 / 322.0
     assert dec.unit == "% m/m"
     # 15 Oct 2026: New York still on summer time, so 12:30 UTC.
     assert rows[0].release_at_utc.replace(tzinfo=UTC) == datetime(2026, 10, 15, 12, 30, tzinfo=UTC)
@@ -155,7 +157,30 @@ def test_ingest_history_rejects_events_without_fred_series(engine, seeds_dir, tm
     run_seed(engine, seeds_dir)
     client = FredClient("test-key", min_interval=0)
     with pytest.raises(ValueError, match="no FRED"):
-        ingest_history(engine, client, "UK_CPI", date(2026, 1, 1), date(2026, 2, 1), tmp_path)
+        ingest_history(
+            engine, client, "UK_CPI", date(2026, 1, 1), date(2026, 2, 1), tmp_path, seeds_dir
+        )
+
+
+@responses.activate
+def test_an_unusual_release_time_from_the_seeds(engine, seeds_dir, tmp_path):
+    copy = tmp_path / "seeds"
+    shutil.copytree(seeds_dir, copy)
+    with (copy / "release_time_exceptions.csv").open("a", encoding="utf-8") as f:
+        f.write("US_CPI,2026-12-10,10:00,test\n")
+    run_seed(engine, copy)
+    responses.add_callback(responses.GET, f"{BASE}/release/dates", callback=_release_dates)
+    responses.add_callback(responses.GET, f"{BASE}/series/observations", callback=_observations)
+    client = FredClient("test-key", min_interval=0)
+    span = (date(2026, 10, 1), date(2026, 12, 14))
+    ingest_history(engine, client, "US_CPI", *span, tmp_path, copy)
+    with engine.connect() as conn:
+        newest = conn.scalar(
+            select(func.max(EventOccurrence.release_at_utc)).where(
+                EventOccurrence.event_code == "US_CPI"
+            )
+        )
+    assert newest.replace(tzinfo=UTC) == datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
 
 
 @responses.activate

@@ -221,7 +221,7 @@ def ingest_history_cmd(
     engine = make_engine(load_settings().database_url)
     client = FredClient(load_fred_api_key())
     try:
-        result = ingest_history(engine, client, event, start, end, raw_data_dir())
+        result = ingest_history(engine, client, event, start, end, raw_data_dir(), find_seeds_dir())
     except ValueError as err:
         typer.echo(str(err))
         raise typer.Exit(1) from err
