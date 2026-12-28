@@ -103,10 +103,20 @@ def test_seed_moves_a_release_stored_at_the_usual_time(engine, seeds_dir):
 def test_minutes_follow_each_decision_by_three_weeks(seeds_dir):
     decisions = [date.fromisoformat(r["date"]) for r in _rows(seeds_dir / "fomc_dates.csv")]
     minutes = [date.fromisoformat(r["date"]) for r in _rows(seeds_dir / "fomc_minutes_dates.csv")]
-    # The first row belongs to the December 2024 meeting, which is before our dates start.
-    expected = [d + timedelta(days=21) for d in decisions]
-    expected[expected.index(date(2025, 12, 31))] = date(2025, 12, 30)  # came out a day early
-    assert minutes[1:] == expected
+    # Moved because three weeks later was a public holiday or its week.
+    moved = {
+        date(2018, 7, 4): date(2018, 7, 5),
+        date(2020, 1, 1): date(2020, 1, 3),
+        date(2020, 11, 26): date(2020, 11, 25),
+        date(2023, 11, 22): date(2023, 11, 21),
+        date(2024, 11, 28): date(2024, 11, 26),
+        date(2025, 12, 31): date(2025, 12, 30),
+    }
+    # Minutes of the December 2016 meeting, from before our dates start, and of the
+    # unscheduled one of 15 March 2020, which is not a dated decision here.
+    others = {date(2017, 1, 4), date(2020, 4, 8)}
+    three_weeks = [d + timedelta(days=21) for d in decisions]
+    assert set(minutes) == {moved.get(d, d) for d in three_weeks} | others
 
 
 def test_seed_files_are_consistent(seeds_dir):
@@ -125,8 +135,10 @@ def test_seed_files_are_consistent(seeds_dir):
     for filename, listed in days.items():
         assert listed == sorted(set(listed)), filename
         assert all(d.weekday() < 5 for d in listed), filename
-    # FOMC statements come out on Wednesdays, BoE decisions on Thursdays.
-    assert all(d.weekday() == 2 for d in days["fomc_dates.csv"])
+    # FOMC statements come out on Wednesdays, or on Thursday in the week of a US election.
+    # BoE decisions come out on Thursdays.
+    not_wednesday = [d for d in days["fomc_dates.csv"] if d.weekday() != 2]
+    assert not_wednesday == [date(2018, 11, 8), date(2020, 11, 5), date(2024, 11, 7)]
     assert all(d.weekday() == 3 for d in days["boe_mpc_dates.csv"])
     # Both ISM reports come out once a month.
     for filename in ("ism_manufacturing_dates.csv", "ism_services_dates.csv"):

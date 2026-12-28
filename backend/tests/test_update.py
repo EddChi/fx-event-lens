@@ -2,10 +2,12 @@
 
 import json
 import re
+import shutil
 import threading
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import pytest
 import requests
 from sqlalchemy import delete, func, select, update
 from typer.testing import CliRunner
@@ -22,6 +24,18 @@ from fxlens.update import history_start, needs_fetch, run_update
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 FEED = (Path(__file__).parent / "fixtures" / "ff_calendar_thisweek.json").read_text()
+
+
+@pytest.fixture
+def seeds_dir(seeds_dir, tmp_path_factory):
+    """The real seeds without the FOMC dates before 2025: each date is two more price windows,
+    and the older ones would only make these tests slow."""
+    copy = tmp_path_factory.mktemp("recent") / "seeds"
+    shutil.copytree(seeds_dir, copy)
+    for path in copy.glob("fomc_*.csv"):
+        header, *rows = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join([header, *(r for r in rows if r >= "2025")]) + "\n")
+    return copy
 
 
 class FakeOanda:
