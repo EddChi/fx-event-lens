@@ -1,7 +1,8 @@
 """Future release dates from FRED and the ONS, and the endpoint that lists them (spec
 section 29)."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 import responses
@@ -10,7 +11,7 @@ from sqlalchemy import func, select
 
 from fxlens.alerts import due_releases
 from fxlens.api.app import create_app, get_now
-from fxlens.db.models import EventOccurrence, ScheduledRelease
+from fxlens.db.models import EventDefinition, EventOccurrence, ScheduledRelease
 from fxlens.ingest_schedule import US_DATES_FILE, ingest_schedule, read_us_dates
 from fxlens.seed import run_seed
 from fxlens.sources.fred import BASE_URL as FRED_URL
@@ -122,12 +123,19 @@ def test_seed_file_fills_in_after_the_last_date_fred_has(db, seeds_dir):
     assert stored(db, "US_CPI") == [("2027-01-14", "fred"), ("2027-02-11", seed)]
 
 
-def test_seed_file_covers_every_us_data_event_once_a_month(db, seeds_dir):
+def test_seed_file_covers_every_us_data_event_through_the_year(db, seeds_dir):
     dates = read_us_dates(seeds_dir)
-    assert set(dates) == {"US_CPI", "US_GDP", "US_NFP", "US_PCE", "US_RETAIL"}
-    for days in dates.values():
+    with db.connect() as conn:
+        with_fred = select(EventDefinition.code).where(EventDefinition.fred_release_id.is_not(None))
+        assert set(dates) == set(conn.scalars(with_fred))
+    for code, days in dates.items():
         assert days == sorted(days)
-        assert [d.month for d in days if d.year == 2027] == list(range(1, 13))
+        assert len(days) == 12
+        # JOLTS and ADP come out around the turn of the month, so a month can have two.
+        if code not in {"US_JOLTS", "US_ADP"}:
+            assert [d.month for d in days] == list(range(1, 13))
+        # The schedule step fails if an event has no date in the next 60 days.
+        assert all(b - a < timedelta(days=45) for a, b in pairwise(days))
         assert all(d.weekday() < 5 for d in days)
 
 

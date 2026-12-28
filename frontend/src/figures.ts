@@ -1,4 +1,4 @@
-// Economic figures the way calendars print them: 0.3%, 64K, 2.8%.
+// Economic figures the way calendars print them: 0.3%, 64K, 7.74M.
 
 /** Round halves away from zero, as the API does for published figures. toFixed alone turns
  * 0.35 into 0.3, because 0.35 is stored as slightly less. */
@@ -8,10 +8,12 @@ function round(value: number, digits: number): string {
   return (value < 0 && size > 0 ? -size : size).toFixed(digits);
 }
 
-/** Format a release figure by its stored unit. Payroll changes are in thousands. */
+/** Format a release figure by its stored unit. Payroll changes and job
+ * openings are in thousands. */
 export function formatFigure(value: number | null, unit: string | null): string {
   if (value === null) return "-";
   if (unit === "change") return `${round(value, 0)}K`;
+  if (unit === "openings") return `${round(value / 1000, 2)}M`;
   if (unit?.startsWith("%")) return `${round(value, 1)}%`;
   if (unit === "index") return round(value, 1);
   return `${Number(value.toFixed(2))}`;

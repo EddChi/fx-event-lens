@@ -93,6 +93,18 @@ def test_payrolls_are_stored_in_thousands(engine, seeds_dir, tmp_path):
 
 
 @responses.activate
+def test_job_openings_come_in_millions(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    at = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
+    release(engine, "US_JOLTS", at, actual=D("7743"), unit="openings")
+    # The same figure to the ten thousand is not a difference.
+    responses.get(URL, json=page(row("2026-12-01T15:00:00Z", "7.44", "7.744", unit="million")))
+    r = ingest(engine, "US_JOLTS", tmp_path)
+    assert forecasts(engine, "US_JOLTS") == [D("7440")]
+    assert (r.compared, r.other_actual) == (1, [])
+
+
+@responses.activate
 @pytest.mark.parametrize("unit", ["% y/y", "thousand jobs", "index"])
 def test_another_unit_stops_before_anything_is_stored(engine, seeds_dir, tmp_path, unit):
     run_seed(engine, seeds_dir)

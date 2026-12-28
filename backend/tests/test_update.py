@@ -123,8 +123,8 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     first_fetches = oanda.requests
     assert first_fetches > 30  # past FOMC and BoE decisions from the seeds, plus 3 CPI
     assert results[5].message == (
-        "future releases stored: US_CPI 1, US_GDP 1, US_NFP 2, US_PCE 1, US_RETAIL 1, "
-        "UK_CPI 1, UK_LABOUR 1, UK_GDP 1, UK_RETAIL 1"
+        "future releases stored: US_ADP 2, US_CPI 1, US_GDP 1, US_JOLTS 2, US_NFP 2, US_PCE 1, "
+        "US_PPI 1, US_RETAIL 1, UK_CPI 1, UK_LABOUR 1, UK_GDP 1, UK_RETAIL 1"
     )
     assert results[6].message == f"{first_fetches} release window(s) fetched"
     assert "US_CPI 3" in results[2].message
@@ -198,7 +198,7 @@ def test_schedule_step_fails_when_an_event_has_no_dates(engine, seeds_dir, tmp_p
     later = datetime(2028, 1, 3, 12, 0, tzinfo=UTC)  # after the last date in the seed file
     step = next(r for r in run(engine, tmp_path, now=later) if r.step == "schedule")
     assert not step.ok
-    assert step.message.startswith("no dates for US_CPI, US_GDP, US_NFP,")
+    assert step.message.startswith("no dates for US_ADP, US_CPI, US_GDP,")
     assert "seeds/README.md" in step.message
 
 

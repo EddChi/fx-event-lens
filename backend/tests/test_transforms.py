@@ -1,6 +1,6 @@
 from decimal import Decimal as D
 
-from fxlens.domain.transforms import annualised_pct_change, diff, pct_change, published
+from fxlens.domain.transforms import TRANSFORMS, annualised_pct_change, diff, pct_change, published
 
 
 def test_pct_change_month_on_month():
@@ -15,6 +15,18 @@ def test_published_figure_is_rounded_once():
 
 def test_diff_in_level():
     assert diff(D("159526"), D("159407")) == D("119")
+
+
+def test_adp_change_is_stored_in_thousands():
+    # September 2026: FRED gives ADP in single persons, the report said 90,000 more jobs.
+    func, unit = TRANSFORMS["diff_thousands"]
+    assert published(func(D("132889000"), D("132799000")), unit) == D("90")
+
+
+def test_job_openings_are_the_level_to_the_nearest_ten_thousand():
+    # September 2026: 7,523 thousand, which calendars write as 7.52M.
+    func, unit = TRANSFORMS["openings"]
+    assert published(func(D("7523"), D("7190")), unit) == D("7520")
 
 
 def test_annualised_quarterly_change():

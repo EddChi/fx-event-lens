@@ -27,7 +27,7 @@ class FinanceCalendarError(RuntimeError):
 class Series:
     code: str  # Finance Calendar's series code
     unit: str  # a word its unit must contain
-    divide_by: int = 1  # turns its figure into the unit we store
+    divide_by: Decimal = Decimal(1)  # turns its figure into the unit we store
     stage: str | None = None  # keep only this stage, for GDP's three estimates
     keep_actual: bool = False  # store its result too, where no free source has one
 
@@ -36,11 +36,14 @@ class Series:
 # reports, whose actual comes from here. The Fed's rate is left out: we store no actual for
 # it, so it has no surprise.
 CONSENSUS_SERIES: dict[str, Series] = {
-    "US_NFP": Series("us-nfp", "job", divide_by=1000),  # we store thousands of jobs
+    "US_NFP": Series("us-nfp", "job", divide_by=Decimal(1000)),  # we store thousands of jobs
     "US_CPI": Series("us-cpi-mom", "% m/m"),
     "US_PCE": Series("us-core-pce-mom", "% m/m"),
     "US_GDP": Series("us-gdp-qoq-annualised", "% q/q", stage="advance"),
     "US_RETAIL": Series("us-retail-sales", "% m/m"),
+    "US_PPI": Series("us-ppi", "% m/m"),
+    "US_JOLTS": Series("us-jolts", "million", divide_by=Decimal("0.001")),
+    "US_ADP": Series("us-adp", "job", divide_by=Decimal(1000)),
     "US_ISM_MFG": Series("us-ism-manufacturing", "index", keep_actual=True),
     "US_ISM_SVC": Series("us-ism-services", "index", keep_actual=True),
 }
