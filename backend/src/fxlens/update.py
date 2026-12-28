@@ -186,7 +186,7 @@ def run_update(
             parts = []
             for code in _event_codes(engine, fred_only=True):
                 since = history_start(engine, code)
-                r = ingest_history(engine, fred, code, since, now.date(), raw_dir)
+                r = ingest_history(engine, fred, code, since, now.date(), raw_dir, find_seeds_dir())
                 parts.append(f"{code} {r.rows_for_event}")
             done("history", "ingest history", "releases stored: " + ", ".join(parts))
         except (ValueError, requests.RequestException) as err:

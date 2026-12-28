@@ -22,6 +22,7 @@ from fxlens.db.models import EventDefinition, EventOccurrence
 from fxlens.db.session import upsert
 from fxlens.domain.timeutil import local_to_utc
 from fxlens.domain.transforms import TRANSFORMS
+from fxlens.seed import read_time_exceptions
 from fxlens.sources.fred import SOURCE, FredClient, parse_observations, parse_release_dates
 
 # How much history to request per vintage. Enough for three quarterly GDP observations.
@@ -95,12 +96,14 @@ def ingest_history(
     since: date,
     until: date,
     raw_dir: Path,
+    seeds_dir: Path,
 ) -> HistoryResult:
     d = load_definition(engine, event_code)
     payload = client.release_dates(d.fred_release_id, since, until)
     archive(raw_dir, f"release_dates/{d.fred_release_id}_{since}_{until}.json", payload)
     dates = [x for x in parse_release_dates(payload) if since <= x <= until]
 
+    unusual = read_time_exceptions(seeds_dir)
     now = datetime.now(UTC)
     rows = []
     for day in dates:
@@ -118,7 +121,9 @@ def ingest_history(
         rows.append(
             {
                 "event_code": event_code,
-                "release_at_utc": local_to_utc(day, d.release_time_local, d.release_tz),
+                "release_at_utc": local_to_utc(
+                    day, unusual.get((event_code, day), d.release_time_local), d.release_tz
+                ),
                 "actual": values["actual"],
                 "previous": values["previous"],
                 "unit": values["unit"],

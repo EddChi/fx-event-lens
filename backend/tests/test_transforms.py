@@ -1,10 +1,16 @@
 from decimal import Decimal as D
 
-from fxlens.domain.transforms import annualised_pct_change, diff, pct_change
+from fxlens.domain.transforms import annualised_pct_change, diff, pct_change, published
 
 
 def test_pct_change_month_on_month():
-    assert pct_change(D("326.031"), D("325.031")) == D("0.31")
+    assert pct_change(D("326.031"), D("325.031")) == D("0.3077")
+
+
+def test_published_figure_is_rounded_once():
+    # Retail sales of December 2024 as first published: 0.4499%, which Census gave as 0.4.
+    # Rounding to 0.45 on the way would make it 0.5.
+    assert published(pct_change(D("729191"), D("725925")), "% m/m") == D("0.4")
 
 
 def test_diff_in_level():
@@ -13,4 +19,4 @@ def test_diff_in_level():
 
 def test_annualised_quarterly_change():
     # 0.946% in a quarter is about 3.84% at an annual rate.
-    assert annualised_pct_change(D("23770.976"), D("23548.210")) == D("3.84")
+    assert annualised_pct_change(D("23770.976"), D("23548.210")) == D("3.8380")

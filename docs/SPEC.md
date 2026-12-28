@@ -135,7 +135,8 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 - Both use the data **as published on the release day** (ALFRED vintage), so later revisions do not leak in.
 - A FRED release date is kept only if it added a new observation period. This keeps the GDP advance estimate and drops the second and third estimates.
 - A change is only computed between consecutive periods. If a period was never published (for example October 2025 CPI, cancelled during the US government shutdown), `actual` stays NULL.
-- Values are computed from index levels and rounded to 2 dp, so they can differ by 0.01 from the 1 dp figure in the official release.
+- Values are computed from index levels and kept to 4 dp, then rounded once to the 1 dp the agency publishes. Until 28 Dec 2026 they were rounded to 2 dp first, so December 2024 retail sales (0.4499%) showed as 0.5 instead of the official 0.4. The comparison with Finance Calendar found five figures that were 0.1 too high.
+- FRED gives only the day of a release. The time is the event's usual one, except for the releases in `seeds/release_time_exceptions.csv`. The same comparison found three core PCE releases that BEA published at 10:00 and we had stored at 08:30, so their reactions were measured 90 minutes too early. `fxlens seed` moves such a release and drops its reactions, and the next update measures them again.
 - `forecast` is not set from FRED (section 4.2, item 3). Since 18 Dec 2026 it is filled from the stored Forex Factory snapshots by `fxlens compute forecasts` (section 20).
 
 ---
@@ -277,6 +278,7 @@ fx-event-lens/
 │   ├── fomc_dates.csv
 │   ├── fomc_minutes_dates.csv
 │   ├── ism_manufacturing_dates.csv, ism_services_dates.csv
+│   ├── release_time_exceptions.csv
 │   └── boe_mpc_dates.csv
 ├── notebooks/                 ← exploration only; nothing the app depends on; commit without output
 ├── hosting/                   ← Cloudflare Worker for the hosted copy (section 27)
@@ -611,7 +613,7 @@ Started 27 Dec 2026 (Eddy's pick, after section 20 showed that free sources hold
 
 - **Question:** when a US figure beats or misses its forecast, does the pair move the way that suggests, and does the move carry on after the first minute? It cannot say what the surprise will be.
 - **Past forecasts** (`fxlens ingest consensus`, `sources/financecalendar.py`): `GET /history/consensus` for the five US events with an actual from FRED (`us-nfp`, `us-cpi-mom`, `us-core-pce-mom`, `us-gdp-qoq-annualised` advance only, `us-retail-sales`). It only fills `forecast` on releases already stored at the same time. A forecast from the Forex Factory snapshots is kept. A release at another time than stored is left empty and listed. An unexpected unit stops the command before anything is stored. Our own actuals stay, and theirs are compared as a check.
-- **Not verified yet:** the command has only run against made-up answers in the shape of the API's own description. The first real run must be compared with Forex Factory's public figures before the study is believed. Finance Calendar says older forecasts may not be proven to date from before the release.
+- **First real run, 28 Dec 2026** (releases since 2025): its results matched ours in 91 of 96 cases. In the other five ours was 0.1 higher, which fits the rounding in section 5; the 2024 retail sales figure proves it. Both forecasts we already had from Forex Factory were the same. It listed three releases at another time than stored, and BEA's pages showed that we were wrong. Its forecasts still have to be compared with Forex Factory's public figures before the study is believed. Finance Calendar says older forecasts may not be proven to date from before the release.
 - **The study** (`fxlens study surprises`, `domain/surprise_study.py`): the surprise is the published figure minus the forecast. For all five events a higher figure should help the dollar, so the trade buys the dollar 1 minute after a figure above forecast and sells it after one below, closes after 15 or 60 minutes, and pays the spread. It is shown for every surprise, the larger half, and the older and newer halves of the releases. These groups were chosen before any result was seen, so that the best looking of many tries is not mistaken for an edge.
 - **Kept apart:** `scripts/study-surprises.sh` collects the releases since 2017 in its own file, `data/surprise-study.db`. Ten years in the app's database would change every typical move on the site.
 - **Private:** the data may be stored and used privately. The key stays in `.env`, and the answers stay under `data/`, which git ignores.
@@ -625,4 +627,4 @@ Started 28 Dec 2026 (Eddy's ask: use the paid month of Finance Calendar for the 
 - **ISM:** a result is stored only while ours is empty, with the unit `index`, shown to one decimal. The previous figure is the result of the release a month earlier in the same answer, and stays empty after a gap. It can be a revised figure.
 - **Private use, Eddy's decision (28 Dec 2026):** ISM's terms do not clearly allow storing its figures, and Finance Calendar's plan does not include ISM's permission. He chose to keep them for himself: in the private databases and behind the sign-in, never in this repo or a public picture.
 - **After the paid month:** new ISM releases get a forecast from Forex Factory but no result. How to fill those is open.
-- **Not verified yet:** only run against made-up answers, like section 32.
+- **First real run, 28 Dec 2026:** 24 forecasts for each ISM report, with 24 results for manufacturing and 22 for services. The two missing results are not in its answer. The script reads the FRED history again first, so that the corrections of section 5 reach the old releases.
