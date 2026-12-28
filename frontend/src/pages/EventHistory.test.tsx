@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventHistory as History, EventPaths, PastRelease } from "../api";
+import type { EventHistory as History, EventPaths, PastRelease, SurpriseStudy } from "../api";
 import EventHistory from "./EventHistory";
 import PairSwitch from "../components/PairSwitch";
 import { PairProvider } from "../pair";
@@ -46,6 +46,8 @@ const history: History = {
   release_time_local: "08:30:00",
   release_tz: "America/New_York",
   time_verified: true,
+  total: 3,
+  oldest_at_utc: "2026-10-14T12:30:00Z",
   releases: [
     release(7, "2026-12-10T13:30:00Z", -43.7),
     release(6, "2026-11-10T13:30:00Z", 20.3),
@@ -63,8 +65,34 @@ const paths: EventPaths = {
   ],
 };
 
+const group = {
+  name: "Every surprise",
+  releases: 71,
+  right_t1: 61,
+  moved_t1: 71,
+  right_t60: 52,
+  moved_t60: 71,
+  trades: [
+    { exit: 15, mean_net: 2.1, t_score: 0.86 },
+    { exit: 60, mean_net: -4.6, t_score: -3.48 },
+  ],
+};
+const study: SurpriseStudy = {
+  code: "US_CPI",
+  pair: "GBP_USD",
+  releases: 118,
+  no_surprise: 47,
+  groups: [
+    group,
+    { ...group, name: "Larger half of the surprises" }, // the same releases, so not repeated
+    { ...group, name: "Older half of the releases", releases: 35 },
+  ],
+};
+let stored = history;
+
 const fetchMock = vi.fn(async (path: string) => {
-  if (path.startsWith("/api/events/US_CPI/history")) return json(history);
+  if (path.startsWith("/api/events/US_CPI/surprises")) return json(study);
+  if (path.startsWith("/api/events/US_CPI/history")) return json(stored);
   if (path.startsWith("/api/events/US_CPI/paths")) return json(paths);
   if (path.startsWith("/api/events/UK_BOE/history"))
     return json({ ...history, code: "UK_BOE", name: "BoE Bank Rate decision", currency: "GBP" });
@@ -88,6 +116,7 @@ afterEach(() => {
   window.localStorage.clear();
   vi.unstubAllGlobals();
   fetchMock.mockClear();
+  stored = history;
 });
 
 function renderPage(code = "US_CPI") {
@@ -145,6 +174,30 @@ describe("Event History", () => {
         fetchMock.mock.calls.some(([p]) => String(p).endsWith("paths?limit=16&pair=GBP_USD")),
       ).toBe(true),
     );
+  });
+
+  it("goes back to the first release, with the surprise study", async () => {
+    const long = Array.from({ length: 30 }, (_, i) => release(100 + i, "2020-03-11T12:30:00Z", 5));
+    stored = { ...history, total: 30, oldest_at_utc: "2017-01-18T13:30:00Z", releases: long };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Since 2017" }));
+    expect(await screen.findByText("61 of 71")).toBeTruthy();
+    expect(screen.getAllByText("could be luck").length).toBe(2);
+    expect(screen.getAllByText("steady loss").length).toBe(2);
+    expect(screen.queryByText("Larger half of the surprises")).toBeNull();
+    const calls = fetchMock.mock.calls.map(([p]) => String(p));
+    expect(calls.some((p) => p.includes("history?limit=200&"))).toBe(true);
+    expect(calls.some((p) => p.includes("paths?limit=24&"))).toBe(true); // 120 lines say nothing
+    const charts = () => new Set(fetchMock.mock.calls.map(([p]) => String(p)).filter((p) => p.includes("/window?"))).size; // prettier-ignore
+    await vi.waitFor(() => expect(charts()).toBe(24));
+    fireEvent.click(screen.getByRole("button", { name: "Show the last 6" }));
+    await vi.waitFor(() => expect(charts()).toBe(30));
+  });
+
+  it("offers no longer view when there is nothing older", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 1, name: "CPI (headline and core)" });
+    expect(screen.queryByRole("button", { name: /^Since/ })).toBeNull();
   });
 
   it("switches pair, asks the API for it and remembers the choice", async () => {

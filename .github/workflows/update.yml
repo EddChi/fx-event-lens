@@ -18,7 +18,7 @@ jobs:
     if: vars.HOSTING_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 20
+    timeout-minutes: 45 # the first run after adding years of releases fetches all their prices
     defaults:
       run:
         working-directory: backend

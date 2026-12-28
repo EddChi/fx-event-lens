@@ -50,7 +50,7 @@ export default function EventDetail() {
   );
   const code = win.state === "ready" ? win.data.event_code : null;
   const history = useApi<EventHistory>(
-    code ? `/api/events/${encodeURIComponent(code)}/history?limit=100&pair=${pair}` : null,
+    code ? `/api/events/${encodeURIComponent(code)}/history?limit=200&pair=${pair}` : null,
   );
   const outside = history.state === "ready" && !pairFollows(pair, history.data.currency);
   const release =

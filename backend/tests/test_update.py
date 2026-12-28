@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from fxlens.cli import app
 from fxlens.db.models import Candle, EventDefinition, EventOccurrence, IngestRun, ReactionMetric
 from fxlens.db.runs import record_run
+from fxlens.ingest_prices import store_chunks
 from fxlens.seed import run_seed
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.oanda import CandleRequest, format_oanda_time
@@ -268,6 +269,35 @@ def test_cli_exit_code(monkeypatch, tmp_path):
     assert "calendar   ok" in result.output
     assert re.search(r"news +FAILED +\d+\.\d s  skipped: FINNHUB_API_KEY is not set", result.output)
     assert "total " in result.output
+
+
+def test_a_failed_window_is_not_settled_by_the_candles_of_another(engine, seeds_dir, tmp_path):
+    run_seed(engine, seeds_dir)
+    day = date(2026, 3, 18)  # an FOMC decision at 18:00 UTC
+    at = datetime(2026, 3, 18, 18, 0, tzinfo=UTC)
+
+    class FlakyOanda(FakeOanda):
+        def fetch_range(self, req):
+            if req.start.date() == day and req.instrument == "GBP_USD":
+                raise requests.HTTPError("504 Server Error: Gateway Timeout")
+            yield from super().fetch_range(req)
+
+    # Half an hour of prices, as another release of that day could have left them.
+    part = CandleRequest("GBP_USD", "M1", at - timedelta(minutes=10), at + timedelta(minutes=30))
+    store_chunks(engine, part, FakeOanda().fetch_range(part), tmp_path)
+
+    def stored() -> list:
+        with engine.connect() as conn:
+            return conn.execute(
+                select(ReactionMetric.pips_t60)
+                .join(EventOccurrence, EventOccurrence.id == ReactionMetric.occurrence_id)
+                .where(EventOccurrence.release_at_utc == at, ReactionMetric.instrument == "GBP_USD")
+            ).all()
+
+    run(engine, tmp_path, oanda=FlakyOanda())
+    assert stored() == []
+    run(engine, tmp_path, now=NOW + timedelta(hours=6))
+    assert [t60 for (t60,) in stored()] == [0]
 
 
 def test_one_failing_window_does_not_stop_the_others(engine, seeds_dir, tmp_path):

@@ -1,4 +1,10 @@
 event_code,date,time_local,time_source
+US_PCE,2018-12-21,10:00,https://www.bea.gov/news/2018/personal-income-and-outlays-november-2018
+US_PCE,2019-11-27,10:00,https://www.bea.gov/news/2019/personal-income-and-outlays-october-2019
+US_PCE,2019-12-20,10:00,https://www.bea.gov/system/files/2019-12/pi1119.pdf
+US_PCE,2020-11-25,10:00,https://www.bea.gov/news/2020/personal-income-and-outlays-october-2020
+US_PCE,2021-11-24,10:00,https://www.bea.gov/sites/default/files/2021-11/pi1021.pdf
+US_PCE,2024-11-27,10:00,https://www.bea.gov/sites/default/files/2024-11/pi1024.pdf
 US_PCE,2025-04-30,10:00,https://www.bea.gov/news/2025/personal-income-and-outlays-march-2025
 US_PCE,2025-12-05,10:00,https://www.bea.gov/news/2025/personal-income-and-outlays-september-2025
 US_PCE,2026-01-22,10:00,https://www.bea.gov/news/2026/personal-income-and-outlays-october-and-november-2025

@@ -638,3 +638,16 @@ Started 28 Dec 2026 (Eddy's ask: use the paid month of Finance Calendar for the 
 - **Private use, Eddy's decision (28 Dec 2026):** ISM's terms do not clearly allow storing its figures, and Finance Calendar's plan does not include ISM's permission. He chose to keep them for himself: in the private databases and behind the sign-in, never in this repo or a public picture.
 - **After the paid month:** new ISM releases get a forecast from Forex Factory but no result. How to fill those is open.
 - **First real run, 28 Dec 2026:** 24 forecasts for each ISM report, with 24 results for manufacturing and 22 for services. The two missing results are not in its answer. The script reads the FRED history again first, so that the corrections of section 5 reach the old releases.
+
+## 34. v2: back to 2017
+
+Started 28 Dec 2026 (Eddy's ask: use the 10 years of data on the site, since it is paid for).
+
+- **What:** each US data event has "Since 2017" beside Last 8, 16 and 24 on Event History, when more than 24 of its releases are stored. The summary, "Did the first move hold?" and the release list then cover every release, and each one opens its own chart. The picture at the top and the spread keep to the latest 24, because 120 lines cannot be read. The small charts come 24 at a time.
+- **How far back:** payrolls, CPI, core PCE, GDP, retail sales, PPI and JOLTS from January 2017. ADP from October 2022, because it changed its method that August and FRED's series starts there. The FOMC, ISM and UK events stay at 2025: their dates are kept by hand or come from the ONS.
+- **The usual figures stay recent** (`fxlens/recent.py`, 1 Jan 2025): the typical moves on Events and This Week, the alerts and their summaries, and the backtests ignore older releases, so nothing they say changes. Quiet years and the swings of 2020 say little about the next release. "Last 24" still means the last 24, which for GDP goes back to 2020.
+- **The study on the page:** "Since 2017" also shows section 32 for its five events, worked out from the stored releases by `GET /api/events/{code}/surprises`. It says how often the pair went the expected way and what a trade a minute later made after the spread, with "could be luck" beside any average whose t-score is under 2. It can differ slightly from the result in section 32, which left out six core PCE releases.
+- **Filling it in:** `scripts/add-past-figures.sh` reads the years from FRED and Finance Calendar, first locally, then online after a typed yes. The next update fetches the prices.
+- **Updates stay quick:** a release older than a week whose reaction is stored is settled, and `fxlens update` no longer checks its prices or recomputes it. If a price window fails, its reaction waits for the next run, so that a few candles from another release of that day cannot settle it. After a change to the reaction rules, run `fxlens compute reactions` for every event.
+- **Six more core PCE releases at 10:00** (2018 to 2024), found by the study, are in `seeds/release_time_exceptions.csv`, each confirmed on BEA's own release.
+- **Not yet:** backtests over the older releases.

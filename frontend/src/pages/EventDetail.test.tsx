@@ -33,6 +33,8 @@ const history: EventHistory = {
   release_time_local: "08:30:00",
   release_tz: "America/New_York",
   time_verified: true,
+  total: 2,
+  oldest_at_utc: "2026-11-10T13:30:00Z",
   releases: [
     {
       occurrence_id: 7,

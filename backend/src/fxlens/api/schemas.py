@@ -50,6 +50,8 @@ class EventHistory(BaseModel):
     release_time_local: time
     release_tz: str
     time_verified: bool
+    total: int  # past releases stored, more than `releases` may hold
+    oldest_at_utc: datetime | None  # the first of them
     releases: list[PastRelease]
 
 
@@ -163,12 +165,38 @@ class BacktestGrid(BaseModel):
     cells: list[GridCell]  # row by row
 
 
+class SurpriseTrades(BaseModel):
+    exit: int  # minutes after the release; the entry is 1 minute after it
+    mean_net: float | None  # pips, after the spread
+    t_score: float | None
+
+
+class SurpriseGroup(BaseModel):
+    name: str
+    releases: int
+    right_t1: int  # the pair went the way the surprise pointed
+    moved_t1: int  # out of the moves that were not zero
+    right_t60: int
+    moved_t60: int
+    trades: list[SurpriseTrades]
+
+
+class SurpriseStudy(BaseModel):
+    """What followed when the figure was above or below its forecast (spec section 32)."""
+
+    code: str
+    pair: str
+    releases: int  # with a result, a forecast and prices
+    no_surprise: int  # of them, exactly as forecast
+    groups: list[SurpriseGroup]  # empty for an event that is not part of the study
+
+
 class EventSummary(BaseModel):
     code: str
     name: str
     currency: str
     impact: str
-    releases: int  # past releases stored
+    releases: int  # past releases since 2025 (fxlens/recent.py)
     last_release_at_utc: datetime | None
     reactions: int  # past releases with a 60 minute move for the pair
     median_size_t60: float | None  # median of the 60 minute move ignoring direction, pips
