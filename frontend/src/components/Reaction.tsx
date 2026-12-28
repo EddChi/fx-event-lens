@@ -1,5 +1,5 @@
 import type { EventPaths } from "../api";
-import { rank, summarisePaths } from "../nextRelease";
+import { rank, shortName, summarisePaths } from "../nextRelease";
 import { usePair, viewLabel } from "../pair";
 import { useApi } from "../useApi";
 import DataState from "./DataState";
@@ -16,12 +16,14 @@ export default function Reaction({
   limit = COMPARED,
   selected,
   directionFirst = false,
+  named = false,
 }: {
   code: string;
   name: string;
   limit?: number;
   selected?: number; // occurrence id
   directionFirst?: boolean; // for a page that already shows the typical move as its figure
+  named?: boolean; // for a page whose title is another event
 }) {
   const { pair, flipped } = usePair();
   const paths = useApi<EventPaths>(
@@ -57,7 +59,7 @@ export default function Reaction({
                   ? `${shown} rose after ${rose} and fell after ${fell}`
                   : end === null
                     ? `${shown} in the first hour`
-                    : `Typical move in the first hour: ${end.toFixed(0)} pips`}
+                    : `${named ? `${shortName(name)}, typical move` : "Typical move"} in the first hour: ${end.toFixed(0)} pips`}
             </h2>
             <p className={styles.support}>
               {place !== null && end !== null

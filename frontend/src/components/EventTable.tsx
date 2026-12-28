@@ -46,6 +46,7 @@ export default function EventTable({ events, tracked, showImpact, now }: Props) 
     ...events.map((e) => byCode.get(e.event_code ?? "")?.median_size_t60 ?? 0),
   );
   const figures = events.some((e) => e.forecast || e.previous);
+  const moves = events.some((e) => byCode.get(e.event_code ?? "")?.median_size_t60);
   return (
     <>
       <table className={styles.table}>
@@ -56,7 +57,7 @@ export default function EventTable({ events, tracked, showImpact, now }: Props) 
             <th scope="col">Time</th>
             <th scope="col">Event</th>
             {showImpact && <th scope="col">Impact</th>}
-            <th scope="col">Typical move</th>
+            {moves && <th scope="col">Typical move</th>}
             {figures && (
               <>
                 <th scope="col" className="num">
@@ -123,9 +124,11 @@ export default function EventTable({ events, tracked, showImpact, now }: Props) 
                       <ImpactBadge impact={e.impact} />
                     </td>
                   )}
-                  <td className={styles.typical}>
-                    {pips ? <TypicalMove pips={pips} most={most} /> : null}
-                  </td>
+                  {moves && (
+                    <td className={styles.typical}>
+                      {pips ? <TypicalMove pips={pips} most={most} /> : null}
+                    </td>
+                  )}
                   {figures && (
                     <>
                       <td data-label="Forecast" className={`num ${styles.forecast}`}>

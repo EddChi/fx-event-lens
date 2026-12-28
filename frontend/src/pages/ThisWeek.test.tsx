@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { EventPaths, EventSummary, Health, NewsItem, UpcomingEvent } from "../api";
 import ThisWeek from "./ThisWeek";
 import { PairProvider } from "../pair";
@@ -184,6 +184,52 @@ describe("This Week", () => {
     expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
       "/api/events/scheduled?days=35&ccy=USD,GBP&impact=high",
     );
+  });
+
+  it("draws the next tracked release when the next one has no past moves", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+    onTestFinished(() => void vi.useRealTimers());
+    const minutes: UpcomingEvent = {
+      ...events[0],
+      release_at_utc: "2026-12-16T19:00:00Z",
+      currency: "USD",
+      title: "FOMC Meeting Minutes",
+      event_code: null,
+      forecast: null,
+      previous: null,
+    };
+    const rest = { "/api/events/UK_BOE/paths": paths, "/api/events": summaries, "/api/news": news };
+    const asked = () => vi.mocked(fetch).mock.calls.some(([p]) => String(p).includes("/scheduled"));
+
+    // Later in the same week: no need for the official dates.
+    mockApi({ ...rest, "/api/events/upcoming": [minutes, ...events], "/api/health": health });
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 1, name: minutes.title })).toBeTruthy();
+    expect(
+      await screen.findByText(/^BoE Bank Rate decision, typical move in the first hour/),
+    ).toBeTruthy();
+    expect(screen.getByText(/does not track FOMC Meeting Minutes/).textContent).toContain(
+      "BoE Bank Rate decision, Thu 17 Dec, 12:00.",
+    );
+    expect(asked()).toBe(false);
+    cleanup();
+
+    // Not this week: it comes from the official dates, and the list stays the week's own.
+    mockApi({
+      ...rest,
+      "/api/events/upcoming": [minutes],
+      "/api/events/scheduled": events,
+      "/api/health": health,
+    });
+    renderPage();
+    expect(
+      await screen.findByText(/^BoE Bank Rate decision, typical move in the first hour/),
+    ).toBeTruthy();
+    const table = await eventTable();
+    expect(table.queryByText("Official Bank Rate")).toBeNull();
+    expect(table.queryByText("Typical move")).toBeNull();
+    expect(asked()).toBe(true);
   });
 
   it("does not ask for later dates while this week has events", async () => {

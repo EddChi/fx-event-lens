@@ -22,6 +22,20 @@ export function nextRelease(
   return { at: first.release_at_utc, lines, event: candidates[0] ?? null };
 }
 
+/** The next release of a tracked event that has past moves to draw, or null. */
+export function nextWithMoves(
+  events: UpcomingEvent[],
+  tracked: EventSummary[],
+  now: Date,
+): NextRelease | null {
+  const drawn = tracked.filter((t) => t.reactions > 0);
+  return nextRelease(
+    events.filter((e) => drawn.some((t) => t.code === e.event_code)),
+    drawn,
+    now,
+  );
+}
+
 /** "CPI (headline and core)" -> "CPI": the detail in brackets is left for smaller text. */
 export function shortName(name: string): string {
   return name.replace(/\s*\(.*\)$/, "");

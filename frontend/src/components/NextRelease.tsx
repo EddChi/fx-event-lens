@@ -24,8 +24,9 @@ function Clock({ iso }: { iso: string }) {
 }
 
 /** The band at the top of This Week: what is out next, when, and how the pair usually
- * takes it (spec section 31). */
-export default function NextRelease({ next }: { next: Next }) {
+ * takes it (spec section 31). For an event without past moves, the picture is of `drawn`,
+ * the next release that has them, and says so. */
+export default function NextRelease({ next, drawn }: { next: Next; drawn: Next | null }) {
   const { event, lines, at } = next;
   const title = event ? shortName(event.name) : lines[0].title;
   const { currency, impact } = event ?? lines[0];
@@ -38,7 +39,21 @@ export default function NextRelease({ next }: { next: Next }) {
         event ? (
           <Reaction code={event.code} name={event.name} />
         ) : (
-          <p>This app does not track {title}, so there are no past moves to show.</p>
+          <>
+            <p className={styles.untracked}>
+              This app does not track {title}, so it has no past moves.
+              {drawn?.event && (
+                <>
+                  {" "}
+                  Below is the next release that has them:{" "}
+                  <Link to={`/events/${drawn.event.code}`}>
+                    {shortName(drawn.event.name)}
+                  </Link>, {ukDay(drawn.at)}, {ukTime(drawn.at)}.
+                </>
+              )}
+            </p>
+            {drawn?.event && <Reaction code={drawn.event.code} name={drawn.event.name} named />}
+          </>
         )
       }
     >
