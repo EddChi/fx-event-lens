@@ -176,6 +176,23 @@ describe("Event History", () => {
     );
   });
 
+  it("says beside each release whether the figure beat its forecast, where there is one", async () => {
+    const [newest, ...rest] = history.releases;
+    stored = { ...history, releases: [{ ...newest, forecast: 0.4, surprise: -0.1 }, ...rest] };
+    renderPage();
+    const table = within(await screen.findByRole("region", { name: "Past releases" }));
+    expect(table.getByRole("columnheader", { name: "Against forecast" })).toBeTruthy();
+    expect(table.getAllByText("Missed")).toHaveLength(1);
+    // On its small chart as well.
+    expect(screen.getAllByText("Missed")).toHaveLength(2);
+    cleanup();
+
+    stored = history;
+    renderPage();
+    await screen.findByRole("region", { name: "Past releases" });
+    expect(screen.queryByText("Against forecast")).toBeNull();
+  });
+
   it("goes back to the first release, with the surprise study", async () => {
     const long = Array.from({ length: 30 }, (_, i) => release(100 + i, "2020-03-11T12:30:00Z", 5));
     stored = { ...history, total: 30, oldest_at_utc: "2017-01-18T13:30:00Z", releases: long };

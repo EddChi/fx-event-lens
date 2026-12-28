@@ -6,6 +6,7 @@ import { ukDateTime } from "../time";
 import PipValue from "./PipValue";
 import cards from "./CardTable.module.css";
 import ScrollTable from "./ScrollTable";
+import SurpriseTag from "./SurpriseTag";
 import styles from "./ReleaseTable.module.css";
 
 /** One row per past release, newest first, linking to its chart. */
@@ -16,6 +17,7 @@ export default function ReleaseTable({
   releases: PastRelease[];
   firstMove?: FirstMoveMinutes;
 }) {
+  const forecasts = releases.some((r) => r.surprise !== null);
   return (
     <ScrollTable label="Past releases">
       <table className={`${cards.cards} ${styles.table}`}>
@@ -25,6 +27,7 @@ export default function ReleaseTable({
             <th scope="col" className="num">
               Actual
             </th>
+            {forecasts && <th scope="col">Against forecast</th>}
             <th scope="col" className="num">
               Previous
             </th>
@@ -61,6 +64,15 @@ export default function ReleaseTable({
                 <td className="num" data-label="Actual">
                   {formatFigure(r.actual_published, r.unit)}
                 </td>
+                {forecasts && (
+                  <td data-label="Against forecast">
+                    {r.surprise === null ? (
+                      <span className="muted">-</span>
+                    ) : (
+                      <SurpriseTag release={r} />
+                    )}
+                  </td>
+                )}
                 <td className="num" data-label="Previous">
                   {formatFigure(r.previous, r.unit)}
                 </td>

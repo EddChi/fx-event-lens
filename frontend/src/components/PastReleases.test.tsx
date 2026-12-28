@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventHistory, PastRelease } from "../api";
-import { formatFigure, formatSurprise } from "../figures";
+import { formatFigure, formatSurprise, surpriseWord } from "../figures";
 import { PairProvider } from "../pair";
 import PastReleasesButton from "./PastReleases";
 
@@ -62,6 +62,7 @@ describe("formatFigure", () => {
     expect(formatFigure(null, "% m/m")).toBe("-");
     expect(formatSurprise(0.1, "% m/m")).toBe("+0.1%");
     expect(formatSurprise(-36, "change")).toBe("-36K");
+    expect([0.1, 0, -36].map(surpriseWord)).toEqual(["Beat", "In line", "Missed"]);
   });
 });
 
@@ -75,7 +76,8 @@ describe("Past releases", () => {
     const jan = (await within(dialog).findByText(/13 Jan 2027/)).closest("tr")!;
     expect(within(jan).getByText("0.4%")).toBeTruthy();
     expect(within(jan).getByText("0.3%")).toBeTruthy();
-    expect(within(jan).getByText("+0.1%")).toBeTruthy();
+    expect(within(jan).getByText(/\+0\.1%/)).toBeTruthy();
+    expect(within(jan).getByText("Beat").title).toBe("0.4% against a forecast of 0.3% (+0.1%)");
     expect(within(jan).getByText("+25.2")).toBeTruthy();
     const dec = within(dialog)
       .getByText(/10 Dec 2026/)

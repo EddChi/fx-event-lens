@@ -7,6 +7,7 @@ import { useApi } from "../useApi";
 import CandleChart from "./CandleChart";
 import DataState from "./DataState";
 import PipValue from "./PipValue";
+import SurpriseTag from "./SurpriseTag";
 import styles from "./SmallChart.module.css";
 
 /** A small chart of one release, 10 minutes before to 60 after, linking to the full view. */
@@ -22,7 +23,8 @@ export default function SmallChart({ release, pair }: { release: PastRelease; pa
         <Link to={`/occurrences/${release.occurrence_id}`} className={styles.link}>
           {when}
         </Link>
-        <span className="small">
+        <SurpriseTag release={release} />
+        <span className={`small ${styles.move}`}>
           60 min <PipValue value={release.metrics?.pips_t60 ?? null} />
         </span>
       </div>
