@@ -207,6 +207,16 @@ def test_unknown_event(engine, seeds_dir, tmp_path):
 
 
 @responses.activate
+def test_client_with_no_match_in_a_year():
+    """As ONS answered on 28 Dec 2026 for the last days of the year."""
+    search = f"{BASE_URL}/search/releases"
+    responses.get(search, json={"breakdown": {"total": 0}, "releases": None})
+    responses.get(search, json={"releases": ["a bulletin"]})
+    found = OnsClient().releases("retail sales", date(2026, 12, 28), date(2027, 2, 26), True)
+    assert found == {"releases": ["a bulletin"]}
+
+
+@responses.activate
 def test_client_requests():
     responses.get(f"{BASE_URL}/search/releases", json={"releases": ["one a year"]})
     responses.get(f"{BASE_URL}/data", json={"months": []})
