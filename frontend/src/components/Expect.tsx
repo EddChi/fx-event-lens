@@ -128,6 +128,8 @@ export default function Expect({ code, name }: { code: string; name: string }) {
           <>
             <p className="muted">
               From {e.releases} past releases, the first in {e.since?.slice(0, 4)}.
+              {e.shared > 0 &&
+                ` ${e.shared} of them came out in the same minute as another event here, so those moves belong to both.`}
             </p>
             <Rows e={e} symbol={pair.startsWith("GBP") ? "£" : "€"} />
             <p className={`muted small ${styles.note}`}>

@@ -45,6 +45,7 @@ const history: EventHistory = {
       forecast: null,
       previous: 0.2,
       unit: "% m/m",
+      shared_with: ["Retail Sales"],
       metrics: {
         instrument: "GBP_USD",
         pips_t1: -9.1,
@@ -124,6 +125,7 @@ describe("Event Detail", () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText("% m/m")).toBeTruthy();
+    expect(screen.getByText(/Out in the same minute as Retail Sales, so this move/)).toBeTruthy();
   });
 
   it("tells you how to fetch candles for another candle size", async () => {

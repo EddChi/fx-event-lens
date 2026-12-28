@@ -119,6 +119,7 @@ def test_api_speaks_of_the_events_own_currency(client):
     assert us["since"] == "2020-03-11T12:30:00Z"
     assert us["recent"] == {"releases": 1, "typical": 10.0, "most": 10.0}
     assert us["all_years"] == {"releases": 2, "typical": 55.0, "most": 100.0}
+    assert us["shared"] == 0
     assert us["stands_out"] == {"hits": 2, "of": 2, "verdict": "few"}
     # GBP/USD fell, so the dollar gained, as a figure above forecast should make it.
     assert us["up_t60"]["hits"] == 2

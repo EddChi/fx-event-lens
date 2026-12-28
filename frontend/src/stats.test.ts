@@ -12,6 +12,7 @@ function release(t60: number | null, metrics = true): PastRelease {
     forecast: null,
     previous: null,
     unit: null,
+    shared_with: [],
     metrics: metrics
       ? {
           instrument: "GBP_USD",

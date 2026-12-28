@@ -25,6 +25,7 @@ from fxlens.api.schemas import (
     BacktestSummary,
     BacktestTrade,
     CandleOut,
+    ConvertingNow,
     EventChoice,
     EventExpect,
     EventHistory,
@@ -56,6 +57,7 @@ from fxlens.api.schemas import (
 )
 from fxlens.backtest import run_backtest, run_grid
 from fxlens.config import load_settings
+from fxlens.converting import releases_around
 from fxlens.db.models import (
     Candle,
     EventDefinition,
@@ -94,6 +96,7 @@ from fxlens.paper import (
 from fxlens.paths import event_paths
 from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
+from fxlens.shared import shared_minutes
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
 from fxlens.surprise_study import STUDY_EVENTS, run_study
@@ -236,6 +239,17 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         events = scheduled_events(conn, now, now + timedelta(days=days), currencies, impacts)
         return [UpcomingEvent(**asdict(e)) for e in events]
 
+    @app.get("/api/converting", response_model=ConvertingNow)
+    def converting(conn: Conn, now: Now, pair: PairQuery = DEFAULT_PAIR) -> ConvertingNow:
+        """High and medium-impact releases in the pair's currencies, from an hour ago to 24
+        hours ahead, and how far the weekly calendar reaches (spec section 36)."""
+        r = releases_around(conn, now, set(PAIRS[_pair(pair)]))
+        return ConvertingNow(
+            until=r.until,
+            calendar_until=r.calendar_until,
+            events=[UpcomingEvent(**asdict(e)) for e in r.events],
+        )
+
     @app.get("/api/events/{code}/history", response_model=EventHistory)
     def history(
         code: str,
@@ -267,6 +281,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             .order_by(EventOccurrence.release_at_utc.desc())
             .limit(limit)
         ).all()
+        shared = shared_minutes(conn, code)
         releases = []
         for occ, m in rows:
             metrics = None
@@ -288,6 +303,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
                     previous=_num(occ.previous),
                     unit=occ.unit,
                     metrics=metrics,
+                    shared_with=shared.get(_utc(occ.release_at_utc), []),
                 )
             )
         return EventHistory(
@@ -505,6 +521,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             since=r.since,
             recent=size(r.recent),
             all_years=size(r.all_years),
+            shared=r.shared,
             stands_out=tally(r.patterns.stands_out),
             up_t60=tally(r.patterns.up_t60),
             surprises=s
