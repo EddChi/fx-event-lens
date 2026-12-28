@@ -130,6 +130,10 @@ def test_seed_file_covers_every_us_data_event_through_the_year(db, seeds_dir):
         assert set(dates) == set(conn.scalars(with_fred))
     for code, days in dates.items():
         assert days == sorted(days)
+        if code == "US_CLAIMS":  # weekly, on Thursdays or the day before a Thursday holiday
+            assert [d for d in days if d.weekday() != 3] == [date(2027, 11, 10), date(2027, 11, 24)]
+            assert all(6 <= (b - a).days <= 8 for a, b in pairwise(days))
+            continue
         assert len(days) == 12
         # JOLTS and ADP come out around the turn of the month, so a month can have two.
         if code not in {"US_JOLTS", "US_ADP"}:

@@ -203,7 +203,7 @@ describe("Event History", () => {
     expect(screen.getAllByText("steady loss").length).toBe(2);
     expect(screen.queryByText("Larger half of the surprises")).toBeNull();
     const calls = fetchMock.mock.calls.map(([p]) => String(p));
-    expect(calls.some((p) => p.includes("history?limit=200&"))).toBe(true);
+    expect(calls.some((p) => p.includes("history?limit=1000&"))).toBe(true);
     expect(calls.some((p) => p.includes("paths?limit=24&"))).toBe(true); // 120 lines say nothing
     const charts = () => new Set(fetchMock.mock.calls.map(([p]) => String(p)).filter((p) => p.includes("/window?"))).size; // prettier-ignore
     await vi.waitFor(() => expect(charts()).toBe(24));

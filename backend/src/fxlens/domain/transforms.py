@@ -32,6 +32,11 @@ def level(current: Decimal, prior: Decimal) -> Decimal:
     return current
 
 
+def level_thousands(current: Decimal, prior: Decimal) -> Decimal:
+    """The figure itself in thousands, for one FRED gives in single persons (jobless claims)."""
+    return current / 1000
+
+
 def annualised_pct_change(current: Decimal, prior: Decimal) -> Decimal:
     """Quarter-on-quarter change at an annual rate, the GDP headline. Kept to 4 dp."""
     ratio = float(current / prior)
@@ -43,6 +48,7 @@ TRANSFORMS: dict[str, tuple[Callable[[Decimal, Decimal], Decimal], str]] = {
     "diff": (diff, "change"),
     "diff_thousands": (diff_thousands, "change"),
     "openings": (level, "openings"),
+    "claims": (level_thousands, "claims"),
     "annualised_pct_change": (annualised_pct_change, "% q/q annualised"),
 }
 
@@ -56,6 +62,7 @@ PUBLISHED_PLACES: dict[str, int] = {
     "% y/y": 1,  # UK CPI (ONS figures are already rounded as published)
     "%": 1,  # UK unemployment rate
     "index": 1,  # ISM and the consumer surveys
+    "claims": 0,  # weekly jobless claims, in thousands: 214K
     "openings": -1,  # JOLTS, in thousands: calendars write 7.74M
 }
 

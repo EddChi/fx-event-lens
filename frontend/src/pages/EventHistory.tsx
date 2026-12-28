@@ -24,7 +24,7 @@ import { useApi } from "../useApi";
 import styles from "./EventHistory.module.css";
 
 const SIZES = ["8", "16", "24"] as const;
-const ALL = "200"; // the most the API gives, more than any event has
+const ALL = "1000"; // the most the API gives, more than any event has
 type Size = (typeof SIZES)[number] | typeof ALL;
 const MOST_LINES = 24; // in the picture and the spread, which are unreadable with 120
 const CHARTS = 24; // small charts added at a time, one request each

@@ -7,6 +7,8 @@ For each FRED release date D of an event:
    advance estimate.
 3. actual = transform(newest, the one before) and previous = transform(the one before,
    the one before that), both as known on D. The forecast stays empty (spec 4.2, item 3).
+4. Weekly jobless claims often come out in the same minute as a bigger figure, whose move
+   they would be credited with. Those weeks are left out (SKIP_WHEN_SHARED).
 """
 
 import json
@@ -15,10 +17,10 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Connection, Engine, delete, select
 from sqlalchemy.orm import Session
 
-from fxlens.db.models import EventDefinition, EventOccurrence
+from fxlens.db.models import EventDefinition, EventOccurrence, ReactionMetric
 from fxlens.db.session import upsert
 from fxlens.domain.timeutil import local_to_utc
 from fxlens.domain.transforms import TRANSFORMS
@@ -27,6 +29,9 @@ from fxlens.sources.fred import SOURCE, FredClient, parse_observations, parse_re
 
 # How much history to request per vintage. Enough for three quarterly GDP observations.
 LOOKBACK = timedelta(days=550)
+
+# Ingest these after the others, so that the releases they share a time with are stored.
+SKIP_WHEN_SHARED = ("US_CLAIMS",)
 
 
 @dataclass(frozen=True)
@@ -46,12 +51,21 @@ def _month_index(d: date) -> int:
     return d.year * 12 + d.month
 
 
+def _consecutive(before: date, after: date, transform: str) -> bool:
+    """True when no period is missing between two observations."""
+    if transform == "claims":
+        return (after - before).days == 7
+    step = 3 if transform == "annualised_pct_change" else 1
+    return _month_index(after) - _month_index(before) == step
+
+
 def first_print(
     today: list[tuple[date, Decimal]], day_before: list[tuple[date, Decimal]], transform: str
 ) -> dict | None:
     """Actual and previous as published on a release day, or None if no new period appeared.
 
-    A change is only computed between consecutive periods (months, or quarters for GDP).
+    A change is only computed between consecutive periods (months, quarters for GDP, weeks for
+    jobless claims).
     If a period is missing, for example October 2025 CPI, which was never published
     because of the US government shutdown, the value is left empty rather than
     computed over two periods.
@@ -64,14 +78,13 @@ def first_print(
         return None
 
     func, unit = TRANSFORMS[transform]
-    step = 3 if transform == "annualised_pct_change" else 1
 
     def change(i: int) -> Decimal | None:
         """Change from observation i-1 to observation i (negative indexes from the end)."""
         if len(today) < -i + 1:
             return None
         (d_prev, v_prev), (d_cur, v_cur) = today[i - 1], today[i]
-        if _month_index(d_cur) - _month_index(d_prev) != step:
+        if not _consecutive(d_prev, d_cur, transform):
             return None
         return func(v_cur, v_prev)
 
@@ -87,6 +100,27 @@ def load_definition(engine: Engine, event_code: str) -> EventDefinition:
     if not (d.fred_release_id and d.fred_series_id and d.value_transform):
         raise ValueError(f"{event_code} has no FRED release, series or transform in the seeds.")
     return definition
+
+
+def _leave_out_shared(conn: Connection, event_code: str, rows: list[dict]) -> list[dict]:
+    """The rows whose time no other event has. One stored earlier, before the other event's
+    release was, is removed with its reactions."""
+    times = [r["release_at_utc"] for r in rows]
+    shared = {
+        t if t.tzinfo else t.replace(tzinfo=UTC)  # SQLite drops the zone
+        for t in conn.scalars(
+            select(EventOccurrence.release_at_utc).where(
+                EventOccurrence.event_code != event_code,
+                EventOccurrence.release_at_utc.in_(times),
+            )
+        )
+    }
+    stored = select(EventOccurrence.id).where(
+        EventOccurrence.event_code == event_code, EventOccurrence.release_at_utc.in_(shared)
+    )
+    conn.execute(delete(ReactionMetric).where(ReactionMetric.occurrence_id.in_(stored)))
+    conn.execute(delete(EventOccurrence).where(EventOccurrence.id.in_(stored)))
+    return [r for r in rows if r["release_at_utc"] not in shared]
 
 
 def ingest_history(
@@ -133,6 +167,8 @@ def ingest_history(
         )
 
     with engine.begin() as conn:
+        if event_code in SKIP_WHEN_SHARED:
+            rows = _leave_out_shared(conn, event_code, rows)
         upsert(
             conn,
             EventOccurrence.__table__,

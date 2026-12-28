@@ -9,6 +9,7 @@ it.each([
   [64.5, "change", "65K"],
   [55, "index", "55.0"],
   [7740, "openings", "7.74M"],
+  [214, "claims", "214K"],
   [-150, "openings", "-0.15M"],
   [null, "%", "-"],
 ])("%s %s is shown as %s", (value, unit, expected) => {

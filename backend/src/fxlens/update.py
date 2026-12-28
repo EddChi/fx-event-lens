@@ -35,7 +35,7 @@ from fxlens.db.models import Candle, EventDefinition, EventOccurrence, ReactionM
 from fxlens.db.runs import record_run
 from fxlens.forecasts import compute_forecasts
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
-from fxlens.ingest_history import ingest_history
+from fxlens.ingest_history import SKIP_WHEN_SHARED, ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, store_chunks
@@ -199,7 +199,8 @@ def run_update(
     else:
         try:
             parts = []
-            for code in _event_codes(engine, fred_only=True):
+            codes = _event_codes(engine, fred_only=True)
+            for code in sorted(codes, key=lambda c: (c in SKIP_WHEN_SHARED, c)):
                 since = history_start(engine, code)
                 r = ingest_history(engine, fred, code, since, now.date(), raw_dir, find_seeds_dir())
                 parts.append(f"{code} {r.rows_for_event}")

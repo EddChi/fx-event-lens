@@ -3,8 +3,9 @@
 # the results of the surveys (ISM, Michigan, Conference Board) from Finance Calendar (paid
 # plan, spec section 33). First in the local database, then, after you have read the checks and
 # typed yes, in the hosted one. Run it by hand on the Mac, from the repo root:
-#   ./scripts/add-past-figures.sh                    everything, about 25 minutes
+#   ./scripts/add-past-figures.sh                    everything, about 35 minutes
 #   ./scripts/add-past-figures.sh --forecasts-only   Finance Calendar only, a few minutes
+#   ./scripts/add-past-figures.sh --claims-only      weekly jobless claims only, from FRED
 #
 # Forecasts and survey results are only filled in where empty, so running it again is safe.
 # Needs FRED_API_KEY, FINANCE_CALENDAR_API_KEY and HOSTED_DATABASE_URL in .env.
@@ -13,10 +14,10 @@
 
 set -euo pipefail
 
-forecasts_only=false
+only=""
 case "${1:-}" in
     "") ;;
-    --forecasts-only) forecasts_only=true ;;
+    --forecasts-only | --claims-only) only="$1" ;;
     *) echo "Unknown option: $1" && exit 2 ;;
 esac
 
@@ -31,10 +32,9 @@ fi
 # first, so that corrections to how they are stored reach old releases as well.
 fill() {
     "$bin/fxlens" seed
-    if [ "$forecasts_only" = false ]; then
-        releases
-    fi
-    "$bin/fxlens" ingest consensus
+    [ -n "$only" ] || releases
+    [ "$only" = --forecasts-only ] || claims
+    [ "$only" = --claims-only ] || "$bin/fxlens" ingest consensus
 }
 
 # Every past release with its figure, from FRED and the ONS.
@@ -48,6 +48,11 @@ releases() {
     for event in UK_CPI UK_LABOUR UK_GDP UK_RETAIL; do
         "$bin/fxlens" ingest ons --event "$event" --since 2017-01-01
     done
+}
+
+# After the other US events, because a week that shares its time with one of them is left out.
+claims() {
+    "$bin/fxlens" ingest history --event US_CLAIMS --since 2017-01-01
 }
 
 echo "Local database:"
