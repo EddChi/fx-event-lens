@@ -66,7 +66,7 @@ export interface PastRelease {
   actual: number | null;
   /** The actual rounded as the agency publishes it (CPI 0.27 from FRED is 0.3). */
   actual_published: number | null;
-  /** Saved from the weekly calendar, so only for releases since the snapshots began. */
+  /** From the weekly calendar, and for older US releases from Finance Calendar. */
   forecast: number | null;
   /** actual_published minus forecast. */
   surprise: number | null;

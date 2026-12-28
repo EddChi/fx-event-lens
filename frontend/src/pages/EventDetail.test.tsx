@@ -142,6 +142,24 @@ describe("Event Detail", () => {
   });
 });
 
+describe("Event Detail against the forecast", () => {
+  it.each([
+    [0.2, 0.1, "Beat the forecast by 0.1%."],
+    [0.4, -0.1, "Missed the forecast by 0.1%."],
+    [0.3, 0, "Exactly as forecast."],
+  ])("says so for a forecast of %s", async (forecast, surprise, words) => {
+    const figures = { ...history, releases: [{ ...history.releases[0], forecast, surprise }] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        path.startsWith("/api/events/US_CPI/history") ? json(figures) : fetchMock(path),
+      ),
+    );
+    renderAt("/occurrences/7");
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+});
+
 describe("Event Detail, other releases", () => {
   it("links to the previous release and has no next one for the newest", async () => {
     const older = { ...history.releases[0], occurrence_id: 6, release_at_utc: "2026-11-10T13:30:00Z" }; // prettier-ignore

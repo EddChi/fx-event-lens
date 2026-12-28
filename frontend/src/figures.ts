@@ -25,3 +25,10 @@ export function formatSurprise(value: number | null, unit: string | null): strin
   const text = formatFigure(value, unit);
   return value > 0 ? `+${text}` : text;
 }
+
+/** How a figure came in against its forecast. Higher is "beat", as calendars say it, also
+ * for inflation, where a higher figure is not a better one. */
+export function surpriseWord(value: number): string {
+  if (value === 0) return "In line";
+  return value > 0 ? "Beat" : "Missed";
+}

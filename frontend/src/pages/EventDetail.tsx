@@ -11,7 +11,7 @@ import OutsidePair from "../components/OutsidePair";
 import Reaction from "../components/Reaction";
 import SegmentedControl from "../components/SegmentedControl";
 import { baseline, formatPips, toBars } from "../chartData";
-import { formatFigure } from "../figures";
+import { formatFigure, surpriseWord } from "../figures";
 import { shortName } from "../nextRelease";
 import { pairFollows, usePair, viewLabel } from "../pair";
 import { ukDateTime, ukDay } from "../time";
@@ -116,6 +116,13 @@ export default function EventDetail() {
               </tr>
             </tbody>
           </table>
+        )}
+        {release && release.surprise !== null && (
+          <p className="small">
+            {release.surprise === 0
+              ? "Exactly as forecast."
+              : `${surpriseWord(release.surprise)} the forecast by ${formatFigure(Math.abs(release.surprise), unit)}.`}
+          </p>
         )}
         {code && (
           <nav aria-label="Other releases of this event" className={styles.steps}>

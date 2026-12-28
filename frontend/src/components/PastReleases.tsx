@@ -10,6 +10,7 @@ import DataState from "./DataState";
 import PastReleasesChart from "./PastReleasesChart";
 import PipValue from "./PipValue";
 import ScrollTable from "./ScrollTable";
+import SurpriseTag from "./SurpriseTag";
 import styles from "./PastReleases.module.css";
 
 const SHOWN = 24;
@@ -82,12 +83,12 @@ export function PastReleasesDialog({
                 )}
                 <li>
                   {hasForecasts
-                    ? "Forecasts are saved from the weekly calendar since mid-December 2026, so older releases have none."
+                    ? "A dash means that no forecast is stored for that release."
                     : "No forecasts yet. They are saved from the weekly calendar from mid-December 2026, so they appear as new releases happen."}
                 </li>
                 <li>
-                  Surprise is actual minus forecast. Whether a higher figure is good for the
-                  currency depends on the event.
+                  Surprise is actual minus forecast: "Beat" is a higher figure and "Missed" a lower
+                  one. Whether higher is good for the currency depends on the event.
                 </li>
               </ul>
               <ScrollTable label={`Past releases of ${title}`}>
@@ -122,7 +123,9 @@ export function PastReleasesDialog({
                         </th>
                         <td className="num">{formatFigure(r.actual_published, unit)}</td>
                         <td className="num">{formatFigure(r.forecast, unit)}</td>
-                        <td className="num">{formatSurprise(r.surprise, unit)}</td>
+                        <td className="num">
+                          <SurpriseTag release={r} /> {formatSurprise(r.surprise, unit)}
+                        </td>
                         <td className="num">
                           <PipValue value={r.metrics?.pips_t1 ?? null} />
                         </td>

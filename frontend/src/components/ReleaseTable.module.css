@@ -9,9 +9,14 @@
   }
 
   .table [data-label="Actual"],
+  .table [data-label="Against forecast"],
   .table [data-label="Previous"],
   .table .outcome {
     order: 1;
+  }
+
+  .table [data-label="Against forecast"] {
+    grid-column: span 2;
   }
 
   .table .outcome {
