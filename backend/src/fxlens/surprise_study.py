@@ -13,6 +13,9 @@ from fxlens.domain.reactions import ONE_DP, PIP
 from fxlens.domain.surprise_study import EXITS, Case, Study, study
 from fxlens.domain.transforms import surprise
 
+# Chosen before any result was seen. The ISM reports are not part of the question.
+STUDY_EVENTS = ("US_NFP", "US_CPI", "US_PCE", "US_GDP", "US_RETAIL")
+
 
 def run_study(engine: Engine, event_code: str, pair: str, now: datetime) -> tuple[Study, int]:
     """The study, and how many releases with a surprise have no prices around them."""

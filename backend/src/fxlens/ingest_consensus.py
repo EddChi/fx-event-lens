@@ -3,12 +3,13 @@
 Only releases already stored, at exactly the same time, get a forecast, and one that is
 there already (from the Forex Factory snapshots) is kept. Releases that come out at another
 time than we stored are counted and left empty, since their prices are around the wrong
-minute. Our own actuals stay as they are: theirs are only compared, as a check.
+minute. Our own actuals stay as they are: theirs are only compared, as a check. The ISM
+reports have no free source, so their empty actuals are filled from here too.
 """
 
 import json
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -24,11 +25,12 @@ from fxlens.sources.financecalendar import (
 )
 
 NEW_YORK = ZoneInfo("America/New_York")
+PREVIOUS_WITHIN = timedelta(days=45)  # the release a month earlier, not one after a gap
 
 
 @dataclass
 class ConsensusResult:
-    received: int = 0  # releases with a consensus in the answer
+    received: int = 0  # releases in the answer
     first: date | None = None  # the oldest and newest of them
     last: date | None = None
     filled: int = 0
@@ -36,6 +38,7 @@ class ConsensusResult:
     kept_different: list[str] = field(default_factory=list)  # and it is not the same
     other_time: list[str] = field(default_factory=list)  # same day, another time
     not_stored: int = 0
+    actuals: int = 0  # results filled in, only for a series with keep_actual
     compared: int = 0  # both have an actual
     other_actual: list[str] = field(default_factory=list)
 
@@ -53,6 +56,7 @@ def ingest_consensus(
         (folder / f"{series.code}_{n}.json").write_text(json.dumps(page), encoding="utf-8")
         rows += parse_page(page, series)
 
+    rows.sort(key=lambda r: r.release_at_utc)
     out = ConsensusResult(received=len(rows))
     if rows:
         days = [r.release_at_utc.astimezone(NEW_YORK).date() for r in rows]
@@ -65,7 +69,7 @@ def ingest_consensus(
             at = occ["release_at_utc"]
             at = at if at.tzinfo else at.replace(tzinfo=UTC)  # SQLite drops the zone
             stored[at.astimezone(NEW_YORK).date()] = (at, occ)
-        for r in rows:
+        for before, r in zip([None, *rows], rows, strict=False):
             day = r.release_at_utc.astimezone(NEW_YORK).date()
             if day not in stored:
                 out.not_stored += 1
@@ -79,6 +83,18 @@ def ingest_consensus(
                 out.compared += 1
                 if ours != r.actual:
                     out.other_actual.append(f"{day} {r.actual:f}, stored {ours:f}")
+            if series.keep_actual and occ["actual"] is None and r.actual is not None:
+                near = before and r.release_at_utc - before.release_at_utc < PREVIOUS_WITHIN
+                conn.execute(
+                    update(EventOccurrence)
+                    .where(EventOccurrence.id == occ["id"])
+                    .values(
+                        actual=r.actual, previous=before.actual if near else None, unit=series.unit
+                    )
+                )
+                out.actuals += 1
+            if r.consensus is None:
+                continue
             if occ["forecast"] is not None:
                 out.kept += 1
                 if occ["forecast"] != r.consensus:

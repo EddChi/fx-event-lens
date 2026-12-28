@@ -1,4 +1,5 @@
-"""Finance Calendar API client: past forecasts (consensus) of US releases. Paid plan.
+"""Finance Calendar API client: past forecasts (consensus) and results of US releases.
+Paid plan.
 
 Reference: https://www.financecalendar.com/api/reference/ (GET /history/consensus, read on
 27 Dec 2026). Private use and storage are allowed; never commit or publish the data.
@@ -28,41 +29,46 @@ class Series:
     unit: str  # a word its unit must contain
     divide_by: int = 1  # turns its figure into the unit we store
     stage: str | None = None  # keep only this stage, for GDP's three estimates
+    keep_actual: bool = False  # store its result too, where no free source has one
 
 
-# The series whose figure is the same as the actual we store for the event. The Fed's rate
-# is left out: we store no actual for it, so it has no surprise.
+# The series whose figure is the same as the actual we store for the event, and the two ISM
+# reports, whose actual comes from here. The Fed's rate is left out: we store no actual for
+# it, so it has no surprise.
 CONSENSUS_SERIES: dict[str, Series] = {
     "US_NFP": Series("us-nfp", "job", divide_by=1000),  # we store thousands of jobs
     "US_CPI": Series("us-cpi-mom", "% m/m"),
     "US_PCE": Series("us-core-pce-mom", "% m/m"),
     "US_GDP": Series("us-gdp-qoq-annualised", "% q/q", stage="advance"),
     "US_RETAIL": Series("us-retail-sales", "% m/m"),
+    "US_ISM_MFG": Series("us-ism-manufacturing", "index", keep_actual=True),
+    "US_ISM_SVC": Series("us-ism-services", "index", keep_actual=True),
 }
 
 
 @dataclass(frozen=True)
 class PastForecast:
     release_at_utc: datetime
-    consensus: Decimal
+    consensus: Decimal | None  # None only with keep_actual
     actual: Decimal | None
 
 
 def parse_page(payload: dict, series: Series) -> list[PastForecast]:
-    """The rows with a consensus, in our unit. Raises ValueError for an unexpected unit,
-    because a figure in the wrong unit would look like a huge surprise."""
+    """The rows with a consensus (or a result we keep), in our unit. Raises ValueError for an
+    unexpected unit, because a figure in the wrong unit would look like a huge surprise."""
     rows = []
     for r in payload["rows"]:
         unit = r["unit"].lower()
         if series.unit not in unit or "thousand" in unit:
             raise ValueError(f"{series.code} came in {r['unit']!r}, expected {series.unit!r}.")
-        if r.get("consensus") is None or (series.stage and r.get("stage") != series.stage):
+        consensus, actual = r.get("consensus"), r.get("actual")
+        useful = consensus is not None or (series.keep_actual and actual is not None)
+        if not useful or (series.stage and r.get("stage") != series.stage):
             continue
-        actual = r.get("actual")
         rows.append(
             PastForecast(
                 datetime.fromisoformat(r["release_at_utc"]),
-                Decimal(r["consensus"]) / series.divide_by,
+                None if consensus is None else Decimal(consensus) / series.divide_by,
                 None if actual is None else Decimal(actual) / series.divide_by,
             )
         )

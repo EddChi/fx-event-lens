@@ -97,7 +97,7 @@ fxlens compute sentiment                      # tag headlines with FinBERT (opti
 fxlens backtest --event US_CPI --entry 1 --exit 60 --mode follow   # test a simple rule on past releases, after the real spread
 fxlens paper add --event US_CPI --mode fade   # paper trade a rule on new releases (also a button on the Backtest page)
 fxlens backtest --event US_CPI --mode buy_usd --entry -1   # always buy USD 1 min before each release
-fxlens ingest consensus                       # past US forecasts from Finance Calendar (optional, paid key)
+fxlens ingest consensus                       # past US forecasts and ISM results (optional, paid key). See scripts/add-past-figures.sh
 fxlens study surprises                        # do beats and misses move the pair? See scripts/study-surprises.sh
 fxlens paper list                             # saved rules and their records (paper stop / paper delete <id>)
 fxlens paper export                           # copy rules to data/paper-rules.json; `fxlens paper import` on the other computer

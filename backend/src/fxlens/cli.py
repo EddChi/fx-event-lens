@@ -63,7 +63,7 @@ from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
 from fxlens.sources.telegram import TelegramClient, TelegramError
 from fxlens.summaries import oanda_bars, summarise
-from fxlens.surprise_study import run_study
+from fxlens.surprise_study import STUDY_EVENTS, run_study
 from fxlens.timed_alerts import COMMAND as TIMED_ALERTS
 from fxlens.timed_alerts import last_run
 from fxlens.update import run_update
@@ -266,7 +266,7 @@ def ingest_consensus_cmd(
         typer.Option(help="US event code. Repeat for several. Default: every one it covers."),
     ] = None,
 ) -> None:
-    """Fill in past forecasts of stored US releases from Finance Calendar (paid plan)."""
+    """Fill in past forecasts of stored US releases, and the ISM results (paid plan)."""
     engine = make_engine(load_settings().database_url)
     client = FinanceCalendarClient(load_finance_calendar_api_key())
     filled = []
@@ -279,6 +279,7 @@ def ingest_consensus_cmd(
         typer.echo(
             f"{code}: {r.received} past forecasts from {r.first} to {r.last}. {r.filled} filled "
             f"in, {r.kept} already had one, {r.not_stored} for releases not stored."
+            + (f" {r.actuals} results filled in." if CONSENSUS_SERIES[code].keep_actual else "")
         )
         checks = (
             (f"{len(r.kept_different)} differ from the forecast we had", r.kept_different),
@@ -543,7 +544,7 @@ def study_surprises_cmd(
     below, and pay the spread. Reads stored data only.
     """
     engine = make_engine(load_settings().database_url)
-    for code in event or CONSENSUS_SERIES:
+    for code in event or STUDY_EVENTS:
         s, no_prices = run_study(engine, code, pair, now=datetime.now(UTC))
         typer.echo(
             f"{code}, {pair}: {s.releases} releases with a forecast and prices, "
