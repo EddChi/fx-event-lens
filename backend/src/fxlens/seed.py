@@ -5,14 +5,18 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, delete, func, select
 
 from fxlens.db.models import EventDefinition, EventOccurrence
 from fxlens.db.session import upsert
 from fxlens.domain.timeutil import local_to_utc
 
-# Seed files that list central bank decision dates, keyed by event code.
-DATE_FILES = {"US_FOMC": "fomc_dates.csv", "UK_BOE": "boe_mpc_dates.csv"}
+# Seed files that list central bank dates (decisions and minutes), keyed by event code.
+DATE_FILES = {
+    "US_FOMC": "fomc_dates.csv",
+    "US_FOMC_MIN": "fomc_minutes_dates.csv",
+    "UK_BOE": "boe_mpc_dates.csv",
+}
 
 
 @dataclass(frozen=True)
@@ -79,15 +83,15 @@ def read_decision_dates(
 
 
 def run_seed(engine: Engine, seeds_dir: Path) -> SeedResult:
-    """Upsert event definitions and central bank decision dates. Safe to re-run."""
+    """Upsert event definitions and central bank dates. Safe to re-run. A future date that is
+    no longer in its file (moved or cancelled) is removed; past releases are never touched."""
     definitions = read_event_definitions(seeds_dir)
     by_code = {d["code"]: d for d in definitions}
     now = datetime.now(UTC)
-    occurrences = [
-        row
-        for code in DATE_FILES
-        for row in read_decision_dates(seeds_dir, code, by_code[code], now)
-    ]
+    by_event = {
+        code: read_decision_dates(seeds_dir, code, by_code[code], now) for code in DATE_FILES
+    }
+    occurrences = [row for rows in by_event.values() for row in rows]
 
     with engine.begin() as conn:
         upsert(
@@ -103,6 +107,15 @@ def run_seed(engine: Engine, seeds_dir: Path) -> SeedResult:
             occurrences,
             key=["event_code", "release_at_utc"],
         )
+        for code, rows in by_event.items():
+            conn.execute(
+                delete(EventOccurrence).where(
+                    EventOccurrence.event_code == code,
+                    EventOccurrence.source == f"seed:{DATE_FILES[code]}",
+                    EventOccurrence.release_at_utc > now,
+                    EventOccurrence.release_at_utc.not_in([r["release_at_utc"] for r in rows]),
+                )
+            )
         n_defs = conn.scalar(select(func.count()).select_from(EventDefinition))
         n_occ = conn.scalar(select(func.count()).select_from(EventOccurrence))
     return SeedResult(event_definitions=n_defs or 0, event_occurrences=n_occ or 0)

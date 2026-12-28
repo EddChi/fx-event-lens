@@ -89,6 +89,7 @@ def listed(client, query=""):
 
 def test_lists_official_dates_and_central_banks_in_order(client):
     assert listed(client, "?days=35") == [
+        ("2026-12-30T19:00:00Z", "US_FOMC_MIN", "FOMC meeting minutes", "seed"),
         ("2027-01-08T13:30:00Z", "US_NFP", "Non-Farm Payrolls", "fred"),
         ("2027-01-13T13:30:00Z", "US_CPI", "CPI (headline and core)", "fred"),
         ("2027-01-20T07:00:00Z", "UK_CPI", "UK CPI", "ons"),
