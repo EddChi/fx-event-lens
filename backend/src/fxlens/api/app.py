@@ -26,10 +26,15 @@ from fxlens.api.schemas import (
     BacktestTrade,
     CandleOut,
     EventChoice,
+    EventExpect,
     EventHistory,
     EventPaths,
     EventSpread,
     EventSummary,
+    ExpectBigger,
+    ExpectSize,
+    ExpectSurprises,
+    ExpectTally,
     GridCell,
     Health,
     Metrics,
@@ -70,9 +75,11 @@ from fxlens.domain.backtest import (
     Summary,
 )
 from fxlens.domain.backtest import summarise as summarise_trades
+from fxlens.domain.expect import Size, Tally
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.paths import PATH_MINUTES
 from fxlens.domain.transforms import published, surprise
+from fxlens.expect import run_expect
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
 from fxlens.paper import (
     NotStopped,
@@ -463,6 +470,59 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
                 )
                 for g in s.groups
             ],
+        )
+
+    @app.get("/api/events/{code}/expect", response_model=EventExpect)
+    def expect(
+        code: str,
+        request: Request,
+        conn: Conn,
+        now: Now,
+        pair: PairQuery = DEFAULT_PAIR,
+    ) -> EventExpect:
+        """What every stored release says to expect from the next one, and whether each
+        pattern holds up (spec section 35). No releases for an event outside the pair's
+        currencies."""
+        pair = _pair(pair)
+        d = conn.get(EventDefinition, code)
+        if d is None:
+            raise HTTPException(404, f"Unknown event code {code!r}")
+        r = run_expect(request.app.state.engine, code, pair, now)
+        s = r.patterns.surprises
+
+        def tally(t: Tally) -> ExpectTally:
+            return ExpectTally(hits=t.hits, of=t.of, verdict=t.verdict)
+
+        def size(x: Size | None) -> ExpectSize | None:
+            return x and ExpectSize(releases=x.releases, typical=x.typical, most=x.most)
+
+        return EventExpect(
+            code=code,
+            pair=pair,
+            name=d.name,
+            currency=d.currency,
+            releases=r.patterns.releases,
+            since=r.since,
+            recent=size(r.recent),
+            all_years=size(r.all_years),
+            stands_out=tally(r.patterns.stands_out),
+            up_t60=tally(r.patterns.up_t60),
+            surprises=s
+            and ExpectSurprises(
+                beats=s.beats_up_t1[1],
+                beats_up=s.beats_up_t1[0],
+                misses=s.misses_down_t1[1],
+                misses_down=s.misses_down_t1[0],
+                right_t1=tally(s.right_t1),
+                right_t60=tally(s.right_t60),
+                bigger=s.bigger
+                and ExpectBigger(
+                    larger_from=s.bigger.larger_from,
+                    after_smaller=_num(s.bigger.after_smaller),
+                    after_larger=_num(s.bigger.after_larger),
+                    verdict=s.bigger.verdict,
+                ),
+            ),
         )
 
     @app.get("/api/events/{code}/spread", response_model=EventSpread)

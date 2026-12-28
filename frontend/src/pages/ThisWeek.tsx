@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EventSummary, UpcomingEvent } from "../api";
 import ComingUp, { COMING_UP_WEEKS } from "../components/ComingUp";
 import DataState from "../components/DataState";
+import Expect from "../components/Expect";
 import EventTable from "../components/EventTable";
 import Freshness from "../components/Freshness";
 import Headlines from "../components/Headlines";
@@ -52,6 +53,8 @@ export default function ThisWeek() {
   const anyTracked =
     events.state === "ready" &&
     events.data.some((e) => tracked.some((t) => t.code === e.event_code));
+  // What the picture in the band shows, so the two go together.
+  const expected = next?.event?.reactions ? next.event : drawn?.event;
   const waiting = events.state === "loading" || summaries.state === "loading";
 
   return (
@@ -61,6 +64,7 @@ export default function ThisWeek() {
       ) : (
         <h1 className={waiting ? styles.waiting : styles.plainTitle}>This week</h1>
       )}
+      {expected && <Expect code={expected.code} name={expected.name} />}
       <div className={styles.layout}>
         <section aria-labelledby="calendar">
           <div className={styles.head}>
@@ -98,8 +102,8 @@ export default function ThisWeek() {
           <div className={styles.footnote}>
             {anyTracked && (
               <p className="muted small">
-                Typical move: the median size after 60 minutes, ignoring direction, over every
-                stored release. Select a row for its past releases.
+                Typical move: the median size after 60 minutes, ignoring direction, over the
+                releases since 2025. Select a row for its past releases.
               </p>
             )}
             <Freshness command="ingest calendar" label="Calendar fetched" />

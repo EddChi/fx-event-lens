@@ -66,7 +66,7 @@ export default function Events() {
         <div className={styles.layout}>
           <Panel
             title="All events"
-            description="Typical move: the median size after 60 minutes, ignoring direction. Typical range: the median distance from low to high in that hour. Both in pips, over every stored release."
+            description="Typical move: the median size after 60 minutes, ignoring direction. Typical range: the median distance from low to high in that hour. Both in pips, over the releases since 2025."
           >
             <ScrollTable label="Tracked events">
               <table className={styles.table}>
