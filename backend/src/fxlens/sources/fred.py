@@ -67,13 +67,18 @@ class FredClient:
         wait = self._last_request + self.min_interval - time_module.monotonic()
         if wait > 0:
             time_module.sleep(wait)
-        resp = self.session.get(
-            f"{self.base_url}/{endpoint}",
-            params={**params, "api_key": self.api_key, "file_type": "json"},
-            timeout=30,
-        )
-        self._last_request = time_module.monotonic()
-        resp.raise_for_status()
+        try:
+            resp = self.session.get(
+                f"{self.base_url}/{endpoint}",
+                params={**params, "api_key": self.api_key, "file_type": "json"},
+                timeout=30,
+            )
+            self._last_request = time_module.monotonic()
+            resp.raise_for_status()
+        except requests.RequestException as err:
+            # The message holds the whole address, key included. "from None" keeps the
+            # original out of the traceback as well.
+            raise type(err)(str(err).replace(self.api_key, "[key]")) from None
         return resp.json()
 
     def release_dates(self, release_id: int, start: date, end: date) -> dict:

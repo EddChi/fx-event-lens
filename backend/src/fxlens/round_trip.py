@@ -29,6 +29,8 @@ from fxlens.sources.ons import ONS_EVENTS, OnsClient
 
 PAIR = "GBP_USD"
 SINCE = date(2017, 1, 1)
+# ADP changed its method in August 2022, and FRED's series starts there.
+LATER_START = {"US_ADP": date(2022, 10, 1)}
 PRICES_FROM = date(2016, 12, 1)  # a month earlier, for the 20 day average
 SPLIT = datetime(2023, 1, 1, tzinfo=UTC)  # choose on 2017 to 2022, check on 2023 onwards
 WORKERS = 4  # as in update.py, inside OANDA's limits
@@ -57,7 +59,8 @@ def collect_dates(
             select(EventDefinition.code).where(EventDefinition.fred_series_id.is_not(None))
         ).all()
     for code in sorted(codes, key=lambda c: (c in SKIP_WHEN_SHARED, c)):
-        ingest_history(engine, fred, code, SINCE, today, where / "raw", seeds)
+        since = LATER_START.get(code, SINCE)
+        ingest_history(engine, fred, code, since, today, where / "raw", seeds)
     for code in ONS_EVENTS:
         ingest_ons(engine, ons, code, SINCE, today, where / "raw")
     counts: dict[str, int] = {}

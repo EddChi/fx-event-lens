@@ -1,8 +1,9 @@
 import csv
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from fxlens import round_trip as collect
 from fxlens.domain import round_trip as rt
 from fxlens.round_trip import collect_prices, load_bars, month_file
 
@@ -155,3 +156,15 @@ def test_finished_months_are_fetched_once(tmp_path):
     assert (b.bid_c[0], b.ask_o[0], b.ask_l[0], b.ask_c[0]) == (1.31, 1.3, 1.2, 1.31)
     with month_file(tmp_path, datetime(2017, 1, 1, tzinfo=UTC)).open() as f:
         assert len(list(csv.reader(f))) == 2
+
+
+def test_adp_starts_when_its_series_does(tmp_path, seeds_dir, monkeypatch):
+    asked = {}
+    monkeypatch.setattr(
+        collect, "ingest_history", lambda e, f, code, since, *rest: asked.update({code: since})
+    )
+    monkeypatch.setattr(collect, "ingest_ons", lambda *args: None)
+    collect.collect_dates(tmp_path, seeds_dir, None, None, date(2026, 12, 29))
+    assert asked.pop("US_ADP") == date(2022, 10, 1)
+    assert set(asked.values()) == {date(2017, 1, 1)}
+    assert list(asked)[-1] == "US_CLAIMS"  # left out where it shares a time with the others
