@@ -707,4 +707,10 @@ Started 29 Dec 2026 (Eddy's ask: would it help to know when to buy in?). This is
 - **Checked on made-up prices:** in 120 made-up histories without any pattern, 1 of 720 answers wrongly said "holds up", and a planted fall after the big five was found. "No limit" ended at the target 99% of the time in those histories too.
 - **How:** `fxlens ingest round-trip` collects the dates and every 5 minute candle since December 2016 in `data/round-trip/`, away from the app's database. `fxlens study round-trip` prints the answer and saves it there.
 - **Limits:** OANDA's GBP/USD stands in for USDC-GBP on Coinbase, and the two have not been compared. Coinbase trades at weekends and OANDA does not. A limit order is taken as filled when the price touches it.
-- **Result:** not run on real prices yet.
+- **Result, 29 Dec 2026 (2,356 releases, prices to that day): no edge.** None of the versions held up.
+  - **Big five, 30 minutes before, one week at most:** +0.5% was reached after 64% of 517 trades, and on 64% of ordinary days. The average trade lost 0.10 pounds on 1,000. A win makes 5, a typical miss lost 7.44 and the worst 48.23. Buying 5 minutes after came to +0.02.
+  - **Within a day** the target was reached more often than usual (38% against 24%), because releases move the price more. They do so both ways, and the average trade lost 0.25.
+  - **No limit:** 99% got there, but the longest wait was 1,510 days and 6 of 517 were still waiting. One pot of 1,000 pounds managed 25 trades in ten years and ended at 1,005 (986 when bought after).
+  - **When to buy:** neither the first five minutes nor the 20 day average made a difference that could not be luck.
+  - **Pick, then check:** the best of 132 versions on 2017 to 2022 (FOMC, bought after, 4 weeks) made 2.14 a trade then and lost 0.16 a trade from 2023.
+  - **Costs:** at 0.05% each way the big five lost 1.06 a trade before and 0.77 after.
