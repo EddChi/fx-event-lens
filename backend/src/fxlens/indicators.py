@@ -43,11 +43,10 @@ def folder(root: Path) -> Path:
 def collect(where: Path, today: date, session: requests.Session | None = None) -> list[str]:
     """Fetch every file again. Each is written only once all of it has arrived."""
     session = session or retrying_session()
-    session.headers["User-Agent"] = "Mozilla/5.0 (fxlens)"  # the Bank refuses the default one
     where.mkdir(parents=True, exist_ok=True)
 
-    def get(url: str, params: dict) -> str:
-        resp = session.get(url, params=params, timeout=60)
+    def get(url: str, params: dict, headers: dict | None = None) -> str:
+        resp = session.get(url, params=params, headers=headers, timeout=60)
         resp.raise_for_status()
         return resp.text
 
@@ -64,6 +63,8 @@ def collect(where: Path, today: date, session: requests.Session | None = None) -
                 "VPD": "Y",
                 "VFD": "N",
             },
+            # The Bank refuses the default name of Python requests. FRED only takes that one.
+            {"User-Agent": "fxlens"},
         ),
         "cftc.json": get(
             CFTC,
