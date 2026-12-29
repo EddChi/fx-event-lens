@@ -18,6 +18,14 @@ class UpcomingEvent(BaseModel):
     source: str  # forexfactory, seed, fred or ons
 
 
+class ConvertingNow(BaseModel):
+    """The releases from an hour ago to `until` (spec section 36)."""
+
+    until: datetime
+    calendar_until: datetime | None  # after this only the tracked events' dates are known
+    events: list[UpcomingEvent]
+
+
 class Metrics(BaseModel):
     instrument: str
     pips_t1: float | None
@@ -41,6 +49,7 @@ class PastRelease(BaseModel):
     previous: float | None
     unit: str | None
     metrics: Metrics | None  # None until `fxlens compute reactions` has run
+    shared_with: list[str]  # names of other tracked events out in the same minute
 
 
 class EventHistory(BaseModel):
@@ -236,6 +245,7 @@ class EventExpect(BaseModel):
     since: datetime | None
     recent: ExpectSize | None  # since 2025
     all_years: ExpectSize | None
+    shared: int  # releases out in the same minute as another tracked event
     stands_out: ExpectTally  # the half hour after moved more than the half hour before
     up_t60: ExpectTally
     surprises: ExpectSurprises | None  # None for an event without past forecasts

@@ -12,6 +12,7 @@ from fxlens.domain.expect import Expect, Past, Size, expect, size
 from fxlens.domain.reactions import PIP
 from fxlens.domain.transforms import surprise
 from fxlens.recent import RECENT_FROM
+from fxlens.shared import shared_minutes
 
 # Events with past forecasts, where a higher figure should help the dollar.
 FORECAST_EVENTS = (
@@ -27,6 +28,7 @@ class EventExpect:
     since: datetime | None  # the oldest release counted
     recent: Size | None  # since 2025, like every other typical move on the site
     all_years: Size | None
+    shared: int  # releases out in the same minute as another tracked event
     patterns: Expect
 
 
@@ -70,6 +72,7 @@ def run_expect(engine: Engine, code: str, pair: str, now: datetime) -> EventExpe
             .order_by(EventOccurrence.release_at_utc)
         ).all()
         times = [_utc(r.release_at_utc) for r in rows]
+        shared = shared_minutes(conn, code)
         # The close of the candle stamped a minute earlier is the price at that instant.
         offsets = (-HALF_HOUR, timedelta(0), HALF_HOUR)
         closes = _closes(conn, pair, [t + o - ONE_MIN for t in times for o in offsets])
@@ -95,5 +98,6 @@ def run_expect(engine: Engine, code: str, pair: str, now: datetime) -> EventExpe
         since=times[0] if times else None,
         recent=size([m for t, m in moves if t >= RECENT_FROM]),
         all_years=size([m for _, m in moves]),
+        shared=sum(t in shared for t in times),
         patterns=expect(past),
     )

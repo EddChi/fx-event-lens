@@ -10,7 +10,7 @@ function release(id: number, iso: string, actual: number | null, forecast: numbe
   return {
     occurrence_id: id, release_at_utc: iso, actual, actual_published: actual, forecast,
     surprise: actual !== null && forecast !== null ? Math.round((actual - forecast) * 10) / 10 : null,
-    previous: null, unit: "% m/m",
+    previous: null, unit: "% m/m", shared_with: [],
     metrics: { instrument: "GBP_USD", pips_t1: -9.1, pips_t5: null, pips_t15: null, pips_t60: t60,
       max_up_60: null, max_down_60: null, range_60: null, null_reason: null, computed_at: iso },
   };

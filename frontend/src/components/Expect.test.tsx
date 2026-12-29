@@ -13,6 +13,7 @@ const payrolls: EventExpect = {
   since: "2017-01-06T13:30:00Z",
   recent: { releases: 23, typical: 32.4, most: 71.8 },
   all_years: { releases: 119, typical: 28.1, most: 66 },
+  shared: 3,
   stands_out: { hits: 104, of: 119, verdict: "holds" },
   up_t60: { hits: 61, of: 119, verdict: "luck" },
   surprises: {
@@ -52,6 +53,7 @@ describe("Expect", () => {
   it("answers each question with its counts and how far to trust it", async () => {
     show(payrolls);
     const size = await row("How far does it move?");
+    expect(screen.getByText(/3 of them came out in the same minute as another event/)).toBeTruthy();
     expect(size).toContain("less than 32 pips");
     expect(size).toContain("no more than 72");
     expect(size).toContain("On £1,000 that is $3.24 and $7.18, for or against you.");

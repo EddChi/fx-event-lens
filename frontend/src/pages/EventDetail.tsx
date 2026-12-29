@@ -124,6 +124,12 @@ export default function EventDetail() {
               : `${surpriseWord(release.surprise, unit)} the forecast by ${formatFigure(Math.abs(release.surprise), unit)}.`}
           </p>
         )}
+        {release && release.shared_with.length > 0 && (
+          <p className="small">
+            Out in the same minute as {release.shared_with.map(shortName).join(" and ")}, so this
+            move belongs to both.
+          </p>
+        )}
         {code && (
           <nav aria-label="Other releases of this event" className={styles.steps}>
             {older && (

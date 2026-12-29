@@ -13,6 +13,13 @@ export interface UpcomingEvent {
   source: string;
 }
 
+/** The releases from an hour ago to `until` (spec section 36). */
+export interface ConvertingNow {
+  until: string;
+  calendar_until: string | null; // after this only the tracked events' dates are known
+  events: UpcomingEvent[];
+}
+
 export interface NewsItem {
   id: string;
   published_at_utc: string;
@@ -73,6 +80,7 @@ export interface PastRelease {
   previous: number | null;
   unit: string | null;
   metrics: Metrics | null;
+  shared_with: string[]; // other tracked events out in the same minute
 }
 
 export interface EventHistory {
@@ -132,6 +140,7 @@ export interface EventExpect {
   since: string | null;
   recent: ExpectSize | null; // since 2025
   all_years: ExpectSize | null;
+  shared: number; // releases out in the same minute as another tracked event
   stands_out: Tally; // the half hour after moved more than the half hour before
   up_t60: Tally;
   surprises: {

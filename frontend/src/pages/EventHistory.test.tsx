@@ -20,6 +20,7 @@ function release(id: number, iso: string, t60: number | null): PastRelease {
     forecast: null,
     previous: 0.2,
     unit: "% m/m",
+    shared_with: [],
     metrics:
       t60 === null
         ? null

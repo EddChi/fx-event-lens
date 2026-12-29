@@ -77,6 +77,7 @@ const expected: EventExpect = {
   since: "2026-07-30T11:00:00Z",
   recent: null,
   all_years: { releases: 3, typical: 30, most: 40 },
+  shared: 0,
   stands_out: { hits: 2, of: 3, verdict: "few" },
   up_t60: { hits: 1, of: 3, verdict: "few" },
   surprises: null,
