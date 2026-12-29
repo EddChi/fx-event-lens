@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventExpect } from "../api";
 import { PairProvider } from "../pair";
@@ -46,6 +46,7 @@ async function row(question: string): Promise<string> {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -69,6 +70,21 @@ describe("Expect", () => {
     expect(await row("Bigger surprise, bigger move?")).toContain("40 pips");
     expect(screen.queryByText("Which way?")).toBeNull();
     expect(screen.getByText(/not a signal to trade/)).toBeTruthy();
+  });
+
+  it("works out the move on the amount typed, and remembers it", async () => {
+    show(payrolls);
+    await row("How far does it move?");
+    const type = (value: string) =>
+      fireEvent.change(screen.getByLabelText("Your amount in £"), { target: { value } });
+    type("100000");
+    expect(await row("How far does it move?")).toContain("On £100,000 that is $324.00 and $718.00");
+    type("");
+    expect(await row("How far does it move?")).not.toContain("that is");
+    type("2500");
+    cleanup();
+    show(payrolls);
+    expect(await row("How far does it move?")).toContain("On £2,500 that is $8.10");
   });
 
   it("asks only which way for an event without past forecasts, and says when there are too few", async () => {

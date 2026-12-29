@@ -25,7 +25,6 @@ from fxlens.api.schemas import (
     BacktestSummary,
     BacktestTrade,
     CandleOut,
-    ConvertingNow,
     EventChoice,
     EventExpect,
     EventHistory,
@@ -57,7 +56,6 @@ from fxlens.api.schemas import (
 )
 from fxlens.backtest import run_backtest, run_grid
 from fxlens.config import load_settings
-from fxlens.converting import releases_around
 from fxlens.db.models import (
     Candle,
     EventDefinition,
@@ -238,17 +236,6 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         currencies, impacts = _csv(ccy), {i.lower() for i in _csv(impact)}
         events = scheduled_events(conn, now, now + timedelta(days=days), currencies, impacts)
         return [UpcomingEvent(**asdict(e)) for e in events]
-
-    @app.get("/api/converting", response_model=ConvertingNow)
-    def converting(conn: Conn, now: Now, pair: PairQuery = DEFAULT_PAIR) -> ConvertingNow:
-        """High and medium-impact releases in the pair's currencies, from an hour ago to 24
-        hours ahead, and how far the weekly calendar reaches (spec section 36)."""
-        r = releases_around(conn, now, set(PAIRS[_pair(pair)]))
-        return ConvertingNow(
-            until=r.until,
-            calendar_until=r.calendar_until,
-            events=[UpcomingEvent(**asdict(e)) for e in r.events],
-        )
 
     @app.get("/api/events/{code}/history", response_model=EventHistory)
     def history(

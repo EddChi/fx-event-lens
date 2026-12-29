@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { EventSummary, UpcomingEvent } from "../api";
-import Converting from "../components/Converting";
 import ComingUp, { COMING_UP_WEEKS } from "../components/ComingUp";
 import DataState from "../components/DataState";
 import Expect from "../components/Expect";
@@ -65,7 +64,6 @@ export default function ThisWeek() {
       ) : (
         <h1 className={waiting ? styles.waiting : styles.plainTitle}>This week</h1>
       )}
-      {summaries.state !== "loading" && <Converting tracked={tracked} now={now} />}
       {expected && <Expect code={expected.code} name={expected.name} />}
       <div className={styles.layout}>
         <section aria-labelledby="calendar">

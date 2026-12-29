@@ -214,7 +214,6 @@ def test_openapi_docs(client):
         "/api/events",
         "/api/events/upcoming",
         "/api/events/scheduled",
-        "/api/converting",
         "/api/events/{code}/history",
         "/api/events/{code}/paths",
         "/api/events/{code}/spread",
