@@ -5,6 +5,7 @@ import Band from "../components/Band";
 import table from "../components/BandTable.module.css";
 import BigFigure from "../components/BigFigure";
 import DataState from "../components/DataState";
+import Expect from "../components/Expect";
 import FollowThroughTable from "../components/FollowThroughTable";
 import OutsidePair from "../components/OutsidePair";
 import Panel from "../components/Panel";
@@ -136,6 +137,7 @@ export default function EventHistory() {
       </Band>
       {ready && (
         <div className={styles.layout}>
+          <Expect code={code} />
           <Panel title="Summary" description={pipNote(pair, flipped)}>
             {computed ? (
               <SummaryTable releases={h.releases} />

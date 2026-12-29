@@ -18,14 +18,6 @@ class UpcomingEvent(BaseModel):
     source: str  # forexfactory, seed, fred or ons
 
 
-class ConvertingNow(BaseModel):
-    """The releases from an hour ago to `until` (spec section 36)."""
-
-    until: datetime
-    calendar_until: datetime | None  # after this only the tracked events' dates are known
-    events: list[UpcomingEvent]
-
-
 class Metrics(BaseModel):
     instrument: str
     pips_t1: float | None

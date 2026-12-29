@@ -13,13 +13,6 @@ export interface UpcomingEvent {
   source: string;
 }
 
-/** The releases from an hour ago to `until` (spec section 36). */
-export interface ConvertingNow {
-  until: string;
-  calendar_until: string | null; // after this only the tracked events' dates are known
-  events: UpcomingEvent[];
-}
-
 export interface NewsItem {
   id: string;
   published_at_utc: string;

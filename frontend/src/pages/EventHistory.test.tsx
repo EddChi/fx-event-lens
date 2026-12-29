@@ -1,7 +1,13 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventHistory as History, EventPaths, PastRelease, SurpriseStudy } from "../api";
+import type {
+  EventExpect,
+  EventHistory as History,
+  EventPaths,
+  PastRelease,
+  SurpriseStudy,
+} from "../api";
 import EventHistory from "./EventHistory";
 import PairSwitch from "../components/PairSwitch";
 import { PairProvider } from "../pair";
@@ -89,12 +95,27 @@ const study: SurpriseStudy = {
     { ...group, name: "Older half of the releases", releases: 35 },
   ],
 };
+const expected: EventExpect = {
+  code: "US_CPI",
+  pair: "GBP_USD",
+  name: "CPI (headline and core)",
+  currency: "USD",
+  releases: 3,
+  since: "2026-10-14T12:30:00Z",
+  recent: null,
+  all_years: { releases: 3, typical: 32, most: 44 },
+  shared: 0,
+  stands_out: { hits: 2, of: 3, verdict: "few" },
+  up_t60: { hits: 1, of: 3, verdict: "few" },
+  surprises: null,
+};
 let stored = history;
 
 const fetchMock = vi.fn(async (path: string) => {
   if (path.startsWith("/api/events/US_CPI/surprises")) return json(study);
   if (path.startsWith("/api/events/US_CPI/history")) return json(stored);
   if (path.startsWith("/api/events/US_CPI/paths")) return json(paths);
+  if (path.startsWith("/api/events/US_CPI/expect")) return json(expected);
   if (path.startsWith("/api/events/UK_BOE/history"))
     return json({ ...history, code: "UK_BOE", name: "BoE Bank Rate decision", currency: "GBP" });
   const m = path.match(/^\/api\/occurrences\/(\d+)\/window/);
@@ -161,6 +182,10 @@ describe("Event History", () => {
     // Sizes after 60 minutes are 43.7 and 20.3, so the median is 32.
     expect(screen.getByText("32.0", { selector: "strong" })).toBeTruthy();
     expect(document.title).toBe("CPI history | FX Event Lens");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain(
+      "What to expect",
+    );
+    expect(await screen.findByText(/From 3 past releases, the first in 2026/)).toBeTruthy();
   });
 
   it("asks for more releases", async () => {

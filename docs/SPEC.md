@@ -219,7 +219,6 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | GET | `/api/events?pair=GBP_USD` | Every tracked event for the pair, with release count and typical move (section 19) |
 | GET | `/api/events/upcoming?days=7&ccy=USD,GBP` | Upcoming occurrences |
 | GET | `/api/events/scheduled?days=35&ccy=USD,GBP` | Official dates further ahead (section 29) |
-| GET | `/api/converting?pair=GBP_USD` | Releases from an hour ago to 24 hours ahead (section 36) |
 | GET | `/api/events/{code}/history?limit=8` | Past occurrences plus reaction metrics |
 | GET | `/api/events/{code}/paths?limit=12&pair=GBP_USD` | The move minute by minute around past releases (section 31) |
 | GET | `/api/events/{code}/spread?limit=24&pair=GBP_USD` | Bid/ask spread around each past release (section 22) |
@@ -674,8 +673,8 @@ Started 28 Dec 2026 (Eddy's ask: use the 10 years of data on the site, since it 
 
 Started 28 Dec 2026 (Eddy's ask: a panel that says what to expect from the next release, backed by analysis, so that he can see how far to trust the charts).
 
-- **What:** a panel on This Week, under the band, for the event whose past moves the band draws. It answers up to five questions from every stored release of that event, and says beside each pattern whether it holds up. It follows the pair switch. Directions are in the event's own currency, so they read the same from either side of the pair.
-- **How far does it move?** The typical move after 60 minutes, the size that 8 in 10 stayed within, and both in dollars on 1,000 of the pair's first currency. The releases since 2025 lead, as everywhere else on the site, with every year beside them. This is a size and not a pattern, so it has no verdict.
+- **What:** a panel on each event's page (Event History), first under the band. This Week links to it from its band. It was on This Week until 29 Dec 2026, when Eddy asked for that page to be mainly about the events that are coming. It answers up to five questions from every stored release of that event, and says beside each pattern whether it holds up. It follows the pair switch. Directions are in the event's own currency, so they read the same from either side of the pair.
+- **How far does it move?** The typical move after 60 minutes, the size that 8 in 10 stayed within, and both in dollars on an amount of the pair's first currency. The amount is typed on the panel and kept in the browser only (added 29 Dec 2026; it was always 1,000 before). The releases since 2025 lead, as everywhere else on the site, with every year beside them. This is a size and not a pattern, so it has no verdict.
 - **Is it the release?** How often the half hour after the release moved more than the half hour before it.
 - **Which way at first, and does that last?** For the twelve US events with past forecasts: how often the dollar went the way the surprise pointed after 1 minute and after 60. A figure exactly as forecast points nowhere and is left out of these two.
 - **Bigger surprise, bigger move?** The typical move after the larger half of the surprises against the rest, and whether the two sizes go together (rank correlation, so that the figures of 2020 count once each).
@@ -692,15 +691,4 @@ Started 28 Dec 2026 (Eddy's ask: a panel that says what to expect from the next 
   - **Is it the release:** holds up for all but GDP, JOLTS and ISM manufacturing.
   - **The three events added that evening:** consumer confidence holds up in the first minute (74 of 116) and not after an hour (53 of 116). Part of that can be JOLTS, which shared its minute about a dozen times since 2022. Michigan sentiment (62 of 115 in the first minute) and jobless claims have no pattern that holds up. After neither is the half hour reliably busier than the one before (66 of 120 and 203 of 364).
 - **Beat, missed or in line** (added 28 Dec 2026, after Eddy asked whether past releases say how the figure came in): a word beside each past release that has a forecast, on Event History (list and small charts), Event Detail and the past releases pop-out, so the panel's counts can be checked by eye against the charts. "Beat" means higher than forecast, also for inflation. The UK unemployment rate and jobless claims say "Above" or "Below" instead, because there a higher figure is a weaker economy. The word has no green or red, because a higher figure is not good news for both sides of a pair. The tone of headlines (section 14) is not used in the panel: headlines are only stored since mid-December 2026.
-
-## 36. v2: converting today?
-
-Started 28 Dec 2026 (Eddy's yes, for changing pounds to USDC on Coinbase). His fee there is about 0.001%, so the price at the moment of converting matters more than the fee.
-
-- **What:** a panel on This Week, under the band. It says whether now is clear of releases and until when, draws the next 24 hours as a line with the busy times filled in, and lists each busy time with its releases and the typical swing on an amount he types. The amount is kept in the browser only.
-- **Busy time:** from 10 minutes before a high or medium-impact release to 60 minutes after it, joined where two overlap. The hour matches the typical moves on the rest of the site. The 10 minutes are a choice and not a finding.
-- **The swing** is the typical 60 minute move since 2025, in dollars on the amount. For joined times it is the largest one among them, not their sum. A release that is not tracked says "Size not known".
-- **It never says which way.** Waiting avoids a jump and does not give a better price on average. "Clear" means that no release is due, and the panel says that the price still moves for other reasons.
-- **When it cannot know:** the free weekly calendar stops on Saturday at midnight in New York. Past that point only the official dates of the tracked events are known, so "Clear until" never goes beyond it, and with no current calendar the panel says "Not known right now". Up to that point the official dates are not used, because FRED's GDP dates cover all three estimates.
-- **Prices are GBP/USD from OANDA**, not Coinbase's USDC-GBP. The two should move together, but Coinbase's own spread is not in the figures, and it also trades at weekends, when OANDA does not.
-- **API:** `GET /api/converting?pair=GBP_USD` (`converting.py`). The busy times are worked out in the page (`converting.ts`), so they stay right while it is open. After 12 hours it asks for a reload.
+- **Tried and removed** (29 Dec 2026, Eddy's pick): a "Converting today?" panel that said until when no release was due. It repeated the calendar and this panel, and waiting for a release to pass avoids a jump but does not give a better price on average. Only its amount box was kept.
