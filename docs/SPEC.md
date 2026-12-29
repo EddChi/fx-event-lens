@@ -194,6 +194,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at`. Inserted once per id; a later fetch of the same item changes nothing, so `fetched_at` is the first time it was seen. |
 | `ingest_runs` | `id`, `command`, `finished_at`, `summary`. One row per successful CLI run, so `/api/health` can show when each command last worked (added 14 Dec 2026). |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
+| `outlook_calls` | `week` PK (its Wednesday), `decided_at`, `view`, the figures behind it for each country, `price`, `price_4w`, `price_13w`. A call is stored once and never changed; only the prices are filled in later (section 37). |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
 
@@ -229,6 +230,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
+| GET | `/api/outlook` | The week's lean towards dollars or pounds, its live record and the study's hit rates (section 37) |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
 
 OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens serve` (http://127.0.0.1:8000).
@@ -251,6 +253,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
 5. **Backtest** (sections 18, 24 and 26). Address `/backtest`.
 6. **Paper trading** (section 23). Address `/paper`.
+7. **Outlook** (section 37). Address `/outlook`.
 
 ---
 
@@ -717,7 +720,7 @@ Started 29 Dec 2026 (Eddy's ask: would it help to know when to buy in?). This is
 
 ## 37. v2: do slow indicators say where GBP/USD goes next?
 
-Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar will fall, and test it for a small edge?). Sections 32 and 36 looked at the minutes and days around releases. This looks 1, 4 and 13 weeks ahead. A study run by hand. A gauge goes on the site only if an indicator holds up.
+Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar will fall, and test it for a small edge?). Sections 32 and 36 looked at the minutes and days around releases. This looks 1, 4 and 13 weeks ahead. A study run by hand. A gauge goes on the site only if an indicator holds up. One did, see the end of this section.
 
 - **Every Wednesday** each indicator says dollars or pounds, using only what was already published. The answer is compared with what the dollar then did, in pounds, at the Bank of England's 4pm rate.
 - **The indicators** (`domain/indicators.py`), each with the direction research expects:
@@ -751,3 +754,16 @@ Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar 
   - Inflation or jobs alone did not hold up. It takes both.
 - **How to read it:** a lean, not a signal. It changes its mind once or twice a year, so ten years hold few separate calls. Its worst was "dollars" from May 2024 to June 2025, when the dollar lost 8.1%. The pot leaves out interest: pounds in a savings account could earn more than it made.
 - The scripts of these checks are with the project files, in `fx-event-lens/indicator-study/`.
+
+### The Outlook page
+
+Added 29 Dec 2026 (Eddy chose a gauge with a live record). It has its own page, `/outlook`, so This Week stays about events.
+
+- **The call:** `fxlens ingest outlook`, also the last step of `fxlens update`, works out the "economy" rule above once a week, from Wednesday on, and stores it with the figures behind it (`outlook_calls`). It must stay the rule that was tested, and a test compares the two.
+- **Never rewritten:** a stored call is not changed when figures are revised, and a missed week stays missing. A call made up afterwards would prove nothing.
+- **Judged after 4 and 13 weeks** at the Bank of England's 4pm rate. The price at the call is the first 4pm rate that was still unknown when it was made. The rates are filled in as they come out, usually a day later.
+- **The page** shows the call and why, the hit rates of the study beside the live score, every stored call, and each change of mind since 2017 with what the dollar did until the next one. The study's figures are fixed in `domain/outlook.py`.
+- **The two scores must not be mixed:** the study's calls were worked out afterwards, the live ones were not.
+- **One record for each database:** the website, the PC and the Mac each store their own. The website's is the one to read, because its updates run every day. `scripts/copy-db-to-hosted.sh` would replace it.
+- **US inflation for October 2025 was never published** (government shutdown), so there is no yearly change for October 2026 either. The calls then use September's figures until November's count.
+- **Not verified yet:** whether the Bank of England and FRED's download page answer GitHub's servers. If not, the update says "outlook FAILED" and the other steps still run.

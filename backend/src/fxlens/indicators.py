@@ -40,33 +40,41 @@ def folder(root: Path) -> Path:
     return root / "data" / "indicators"
 
 
+def _get(session: requests.Session, url: str, params: dict, headers: dict | None = None) -> str:
+    resp = session.get(url, params=params, headers=headers, timeout=60)
+    resp.raise_for_status()
+    return resp.text
+
+
+def fetch_boe(session: requests.Session, since: date, until: date, *series: str) -> str:
+    """Daily series from the Bank of England's database, as CSV."""
+    params = {
+        "csv.x": "yes",
+        "Datefrom": f"{since:%d/%b/%Y}",
+        "Dateto": f"{until:%d/%b/%Y}",
+        "SeriesCodes": ",".join(series),
+        "CSVF": "TN",
+        "UsingCodes": "Y",
+        "VPD": "Y",
+        "VFD": "N",
+    }
+    # The Bank refuses the default name of Python requests. FRED only takes that one.
+    return _get(session, BOE, params, {"User-Agent": "fxlens"})
+
+
+def fetch_fred(session: requests.Session, series: str) -> str:
+    return _get(session, FRED, {"id": series})
+
+
 def collect(where: Path, today: date, session: requests.Session | None = None) -> list[str]:
     """Fetch every file again. Each is written only once all of it has arrived."""
     session = session or retrying_session()
     where.mkdir(parents=True, exist_ok=True)
 
-    def get(url: str, params: dict, headers: dict | None = None) -> str:
-        resp = session.get(url, params=params, headers=headers, timeout=60)
-        resp.raise_for_status()
-        return resp.text
-
     files = {
-        "boe.csv": get(
-            BOE,
-            {
-                "csv.x": "yes",
-                "Datefrom": "01/Jan/1980",
-                "Dateto": f"{today:%d/%b/%Y}",
-                "SeriesCodes": f"{PRICE},{UK_RATE}",
-                "CSVF": "TN",
-                "UsingCodes": "Y",
-                "VPD": "Y",
-                "VFD": "N",
-            },
-            # The Bank refuses the default name of Python requests. FRED only takes that one.
-            {"User-Agent": "fxlens"},
-        ),
-        "cftc.json": get(
+        "boe.csv": fetch_boe(session, date(1980, 1, 1), today, PRICE, UK_RATE),
+        "cftc.json": _get(
+            session,
             CFTC,
             {
                 "$where": f"cftc_contract_market_code='{CFTC_POUND}'",
@@ -77,7 +85,7 @@ def collect(where: Path, today: date, session: requests.Session | None = None) -
             },
         ),
     }
-    files |= {f"{s}.csv": get(FRED, {"id": s}) for s in FRED_SERIES}
+    files |= {f"{s}.csv": fetch_fred(session, s) for s in FRED_SERIES}
     ons = OnsClient(session)
     files |= {f"{n}.json": json.dumps(ons.series(uri)) for n, uri in ONS_SERIES.items()}
     for name, text in files.items():
@@ -95,6 +103,10 @@ def read_csv(text: str, column: str) -> dict[date, float]:
             when = date.fromisoformat(day) if is_iso else datetime.strptime(day, "%d %b %Y").date()
             out[when] = float(value)
     return out
+
+
+def read_ons(payload: dict) -> dict[date, float]:
+    return {m: float(v) for m, v in parse_months(payload).items()}
 
 
 def yearly_change(index: dict[date, float]) -> dict[date, float]:
@@ -127,7 +139,7 @@ def load(where: Path) -> ind.Figures:
         return (where / name).read_text(encoding="utf-8")
 
     def monthly(name: str) -> dict[date, float]:
-        return {m: float(v) for m, v in parse_months(json.loads(text(name))).items()}
+        return read_ons(json.loads(text(name)))
 
     us_inflation = yearly_change(read_csv(text("CPIAUCNS.csv"), "CPIAUCNS"))
     us = ind.policy_pull(us_inflation, read_csv(text("UNRATE.csv"), "UNRATE"))

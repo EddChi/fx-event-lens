@@ -74,8 +74,12 @@
     width: 100%;
   }
 
+  /* On a phone the last page goes to a second line. */
   .nav {
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    column-gap: var(--space-4);
+    row-gap: 0;
   }
 
   .switches {

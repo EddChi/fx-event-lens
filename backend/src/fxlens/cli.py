@@ -43,6 +43,7 @@ from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.outlook import OutlookSources, ingest_outlook
 from fxlens.pairs import PAIRS
 from fxlens.paper import (
     NotStopped,
@@ -294,6 +295,15 @@ def ingest_indicators_cmd() -> None:
     of England, FRED, the ONS and the CFTC. No keys, and the app's database is not touched."""
     files = collect_indicators(indicators_folder(find_repo_root()), datetime.now(UTC).date())
     typer.echo(f"Saved {', '.join(files)}. Now run: fxlens study indicators")
+
+
+@ingest_app.command("outlook")
+def ingest_outlook_cmd() -> None:
+    """Store this week's "dollars or pounds" call, once, and the prices after earlier ones."""
+    engine = make_engine(load_settings().database_url)
+    summary = ingest_outlook(engine, OutlookSources(), datetime.now(UTC))
+    typer.echo(summary)
+    _done(engine, "ingest outlook", summary)
 
 
 @ingest_app.command("consensus")
@@ -743,6 +753,7 @@ def update() -> None:
         oanda=_optional(oanda_client),
         sentiment=finbert_scorer,
         ons=OnsClient(),
+        outlook=OutlookSources(),
     )
     for r in results:
         status = "ok    " if r.ok else "FAILED"
