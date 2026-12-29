@@ -216,3 +216,21 @@ class PaperTrade(Base):
     skipped: Mapped[str | None] = mapped_column(Text)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
     message_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class PriceAlert(Base):
+    """A price to watch for (spec section 37). Either `price` is set (a level, done after one
+    message) or `percent` and `window_minutes` are (a fast move, which stays on)."""
+
+    __tablename__ = "price_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    market: Mapped[str] = mapped_column(String(16))
+    direction: Mapped[str] = mapped_column(String(8))  # up, down, or either (moves only)
+    price: Mapped[Decimal | None] = mapped_column(Price)
+    percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    window_minutes: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    last_hit_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # when the price was there
+    last_price: Mapped[Decimal | None] = mapped_column(Price)
+    last_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

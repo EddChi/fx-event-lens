@@ -152,7 +152,7 @@ cd ~/fx-event-lens
 
 Then run [`go-live.sql`](../hosting/supabase/go-live.sql) in the SQL Editor. Last, add a repository variable `ALERTS_ONLINE` with the value `true` on GitHub, next to `HOSTING_ENABLED`, so that the "Check the hosted timer" workflow emails you if the alerts stop.
 
-From now on, save, stop and delete paper trading rules on the website. To undo it, run `select cron.unschedule('fxlens-alerts');` on Supabase, delete `ALERTS_ONLINE`, and run `./scripts/schedule-alerts-mac.sh` on the Mac.
+From now on, save, stop and delete paper trading rules and price alerts on the website. Price alerts are not checked in silent mode, so this is also when they start. To undo it, run `select cron.unschedule('fxlens-alerts');` on Supabase, delete `ALERTS_ONLINE`, and run `./scripts/schedule-alerts-mac.sh` on the Mac.
 
 ## Data updates on time
 

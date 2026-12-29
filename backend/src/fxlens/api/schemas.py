@@ -1,9 +1,10 @@
 """Response models. Prices, values and pips are floats in JSON; times are UTC ISO strings."""
 
 from datetime import datetime, time
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class UpcomingEvent(BaseModel):
@@ -337,3 +338,36 @@ class PaperRuleOut(BaseModel):
 class PaperSaved(BaseModel):
     created: bool  # False: the same rule was already being watched
     rule: PaperRuleOut
+
+
+class PriceAlertIn(BaseModel):
+    """A level (price) or a fast move (percent and minutes), never both."""
+
+    market: str = "USDC-GBP"
+    direction: Literal["up", "down", "either"]
+    price: Decimal | None = Field(None, gt=0, lt=1000, decimal_places=6)
+    percent: Decimal | None = Field(None, gt=0, lt=100, decimal_places=2)
+    minutes: int | None = None
+
+    @model_validator(mode="after")
+    def one_kind(self) -> "PriceAlertIn":
+        move = (self.percent, self.minutes)
+        if self.price is not None and move != (None, None):
+            raise ValueError("send a price, or percent and minutes, not both")
+        if self.price is None and None in move:
+            raise ValueError("send a price, or both percent and minutes")
+        return self
+
+
+class PriceAlertOut(BaseModel):
+    id: int
+    market: str
+    direction: str
+    price: float | None  # set for a level
+    percent: float | None  # set, with minutes, for a fast move
+    minutes: int | None
+    created_at: datetime
+    done: bool  # a level that has gone off; a move alert stays on
+    last_hit_at: datetime | None  # the minute the price was there
+    last_price: float | None
+    last_sent_at: datetime | None

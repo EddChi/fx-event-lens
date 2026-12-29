@@ -1,13 +1,15 @@
 """The alerts pass as it runs online (docs/hosting.md, spec section 28).
 
 Supabase Cron calls POST /api/jobs/alerts every 5 minutes. Each call does what one pass of
-`fxlens alerts watch` does: alerts, summaries, then paper trading. What differs online:
+`fxlens alerts watch` does: alerts, summaries, paper trading, then price alerts. What differs
+online:
 
 - Nothing is kept on disk between calls, so the calendar guard reads the database.
 - A call can overlap a slow earlier one, so a database lock lets only one work at a time.
 - One failing part does not stop the others. The next call tries again.
 - In silent mode everything is recorded as usual but no Telegram message goes out, so the
-  times can be compared with the computer that still sends them.
+  times can be compared with the computer that still sends them. Price alerts are left
+  alone then: a level goes off only once, and it should not be used up unseen.
 """
 
 import tempfile
@@ -25,6 +27,7 @@ from fxlens.db.models import CalendarSnapshot, IngestRun
 from fxlens.db.runs import record_latest_run, record_run
 from fxlens.ingest_calendar import ingest_calendar
 from fxlens.paper import FetchQuotes, run_paper
+from fxlens.price_alerts import FetchMinutes, run_price_alerts
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.telegram import TelegramError
 from fxlens.summaries import FetchBars, summarise
@@ -44,6 +47,7 @@ class PassResult:
     alerts: int = 0
     summaries: int = 0
     paper: int = 0
+    prices: int = 0
     notes: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     busy: bool = False  # an earlier call was still working, so this one did nothing
@@ -107,6 +111,7 @@ def run_pass(
     fetch_calendar: Callable[[], str],
     fetch_bars: FetchBars,
     fetch_quotes: FetchQuotes,
+    fetch_minutes: FetchMinutes,
     now: datetime,
 ) -> PassResult:
     """One pass. send=None is silent mode: record everything, send nothing."""
@@ -139,6 +144,10 @@ def run_pass(
         result.alerts = part("alerts", lambda: check(engine, deliver, now, LEAD))
         result.summaries = part("summaries", lambda: summarise(engine, deliver, fetch_bars, now))
         result.paper = part("paper", lambda: run_paper(engine, deliver, fetch_quotes, now))
+        if send is not None:
+            result.prices = part(
+                "prices", lambda: run_price_alerts(engine, send, fetch_minutes, now)
+            )
         if not result.errors:
             record_latest_run(engine, COMMAND, "silent" if send is None else "live", now)
     return result

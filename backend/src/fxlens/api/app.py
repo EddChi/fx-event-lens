@@ -1,6 +1,6 @@
 """REST API (spec section 6.3). It reads the database and never calls a vendor. The only
-writes are saving, stopping and deleting paper trading rules (spec section 23); every data change is
-a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
+writes are saving and deleting paper trading rules (spec section 23) and price alerts
+(section 37); every data change is a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
 import secrets
@@ -44,6 +44,8 @@ from fxlens.api.schemas import (
     PaperSaved,
     PaperTradeOut,
     PastRelease,
+    PriceAlertIn,
+    PriceAlertOut,
     ReleasePath,
     RunOut,
     SpreadMinute,
@@ -78,6 +80,7 @@ from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.expect import Size, Tally
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.paths import PATH_MINUTES
+from fxlens.domain.price_alerts import Level, Move
 from fxlens.domain.transforms import published, surprise
 from fxlens.expect import run_expect
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
@@ -92,6 +95,7 @@ from fxlens.paper import (
     trades_for,
 )
 from fxlens.paths import event_paths
+from fxlens.price_alerts import SavedAlert, add_alert, delete_alert, list_alerts
 from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.shared import shared_minutes
@@ -146,7 +150,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
     app = FastAPI(
         title="FX Event Lens",
         description="GBP/USD and EUR/USD price reactions around economic releases. Reads only, "
-        "except saving, stopping and deleting paper trading rules.",
+        "except saving and deleting paper trading rules and price alerts.",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -765,6 +769,30 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             raise HTTPException(404, f"No rule {rule_id}")
         return Response(status_code=204)
 
+    @app.get("/api/price-alerts", response_model=list[PriceAlertOut])
+    def price_alerts(conn: Conn) -> list[PriceAlertOut]:
+        """Price alerts, newest first (spec section 37)."""
+        return [_alert_out(a) for a in list_alerts(conn)]  # type: ignore[arg-type]
+
+    @app.post("/api/price-alerts", response_model=PriceAlertOut, status_code=201)
+    def price_alert_add(body: PriceAlertIn, request: Request, now: Now) -> PriceAlertOut:
+        """Save a price alert. Only prices from now on count."""
+        try:
+            rule = (
+                Level(body.direction, body.price)
+                if body.price is not None
+                else Move(body.direction, body.percent, body.minutes)  # type: ignore[arg-type]
+            )
+            return _alert_out(add_alert(request.app.state.engine, body.market, rule, now))
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+
+    @app.delete("/api/price-alerts/{alert_id}", status_code=204)
+    def price_alert_delete(alert_id: int, request: Request) -> Response:
+        if not delete_alert(request.app.state.engine, alert_id):
+            raise HTTPException(404, f"No price alert {alert_id}")
+        return Response(status_code=204)
+
     @app.get("/api/health", response_model=Health)
     def health(request: Request):
         """Database status and the last successful run of each CLI command."""
@@ -803,6 +831,23 @@ def _summary_out(s: Summary) -> BacktestSummary:
                 "t_score",
             )
         },
+    )
+
+
+def _alert_out(a: SavedAlert) -> PriceAlertOut:
+    level = isinstance(a.rule, Level)
+    return PriceAlertOut(
+        id=a.id,
+        market=a.market,
+        direction=a.rule.direction,
+        price=_num(a.rule.price) if level else None,
+        percent=None if level else _num(a.rule.percent),
+        minutes=None if level else a.rule.minutes,
+        created_at=a.created_at,
+        done=a.done,
+        last_hit_at=a.last_hit_at,
+        last_price=_num(a.last_price),
+        last_sent_at=a.last_sent_at,
     )
 
 

@@ -76,6 +76,7 @@
 
   .nav {
     justify-content: space-between;
+    gap: var(--space-3);
   }
 
   .switches {
