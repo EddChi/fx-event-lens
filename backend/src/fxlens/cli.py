@@ -54,6 +54,9 @@ from fxlens.paper import (
     stored_quotes,
     trades_for,
 )
+from fxlens.round_trip import collect_dates, collect_prices, load_bars, load_releases, open_dates
+from fxlens.round_trip import folder as round_trip_folder
+from fxlens.round_trip import report as round_trip_report
 from fxlens.seed import run_seed
 from fxlens.sentiment import SentimentNotInstalled, compute_sentiment, finbert_scorer
 from fxlens.sources.financecalendar import (
@@ -262,6 +265,23 @@ def ingest_ons_cmd(
     )
     typer.echo(summary)
     _done(engine, "ingest ons", summary)
+
+
+@ingest_app.command("round-trip")
+def ingest_round_trip_cmd() -> None:
+    """Collect what `study round-trip` needs in data/round-trip/: release dates since 2017
+    and every 5 minute GBP/USD candle. The app's database is not touched."""
+    where = round_trip_folder(find_repo_root())
+    oanda = load_oanda_settings()
+    now = datetime.now(UTC)
+    typer.echo("Release dates from the seeds, FRED and the ONS...")
+    counts = collect_dates(
+        where, find_seeds_dir(), FredClient(load_fred_api_key()), OnsClient(), now.date()
+    )
+    typer.echo("  " + ", ".join(f"{code} {n}" for code, n in counts.items()))
+    typer.echo("Prices from OANDA...")
+    collect_prices(where, OandaClient(oanda.api_url, oanda.api_token), now, typer.echo)
+    typer.echo("Done. Now run: fxlens study round-trip")
 
 
 @ingest_app.command("consensus")
@@ -574,6 +594,26 @@ def study_surprises_cmd(
         "t is the t-score: under about 2 could well be luck. Many figures are shown at once, "
         "so one above 2 on its own proves little."
     )
+
+
+@study_app.command("round-trip")
+def study_round_trip_cmd() -> None:
+    """Pounds into USDC around a release and back at +0.5%: does it pay? (spec section 36)
+
+    Reads what `ingest round-trip` collected. The answer is also saved in
+    data/round-trip/result.txt.
+    """
+    where = round_trip_folder(find_repo_root())
+    if not list((where / "prices").glob("*.csv")):
+        typer.echo("No prices yet. Run `fxlens ingest round-trip` first.")
+        raise typer.Exit(1)
+    releases = load_releases(open_dates(where), datetime.now(UTC))
+    lines = []
+    for line in round_trip_report(load_bars(where), releases):
+        typer.echo(line)
+        lines.append(line)
+    (where / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    typer.echo("\nSaved in data/round-trip/result.txt")
 
 
 @study_app.command("expect")
