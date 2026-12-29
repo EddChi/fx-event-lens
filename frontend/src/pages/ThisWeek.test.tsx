@@ -128,7 +128,7 @@ describe("This Week", () => {
     expect(await screen.findByText(/USD and EUR events, in UK time/)).toBeTruthy();
     expect(screen.getByText(/mentioning USD or EUR/)).toBeTruthy();
     const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
-    expect(calls).toContain("/api/events/upcoming?days=7&ccy=USD,EUR&impact=high");
+    expect(calls).toContain("/api/events/upcoming?days=35&ccy=USD,EUR&impact=high");
     expect(calls).toContain("/api/news?ccy=USD,EUR&hours=24&limit=50");
   });
 
@@ -159,33 +159,52 @@ describe("This Week", () => {
     expect(vi.mocked(fetch).mock.calls.some(([p]) => String(p).includes("hours=72"))).toBe(false);
   });
 
-  it("lists the next weeks' official dates when this week has no events left", async () => {
-    const payrolls: UpcomingEvent = {
-      release_at_utc: "2027-01-08T13:30:00Z",
-      currency: "USD",
-      title: "Non-Farm Payrolls",
-      impact: "high",
+  it("splits the list into this week, next week and the weeks after", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-29T10:00:00Z")); // a Tuesday
+    onTestFinished(() => void vi.useRealTimers());
+    const on = (iso: string, title: string): UpcomingEvent => ({
+      ...events[0],
+      release_at_utc: iso,
+      title,
       forecast: null,
       previous: null,
-      event_code: "US_NFP",
-      occurrence_id: null,
-      source: "fred",
-    };
-    mockApi({
-      "/api/events/upcoming": [],
-      "/api/events/scheduled": [payrolls],
-      "/api/news": [],
-      "/api/health": health,
     });
+    const listed = [
+      { ...on("2026-12-30T13:30:00Z", "Figure with a forecast"), forecast: "1.0%" },
+      on("2027-01-13T13:30:00Z", "CPI"),
+      on("2027-01-31T23:00:00Z", "Last Sunday"),
+      on("2027-02-01T09:00:00Z", "Sixth week"),
+    ];
+    mockApi({ "/api/events/upcoming": listed, "/api/news": news, "/api/health": health });
     renderPage();
     const table = await eventTable();
-    expect(table.getByText("Non-Farm Payrolls")).toBeTruthy();
-    expect(screen.getByText(/No high-impact events left this week/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Coming up in the next 5 weeks" })).toBeTruthy();
-    expect(screen.getByRole("rowheader", { name: /^Fri 8 Jan/ })).toBeTruthy();
-    expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
-      "/api/events/scheduled?days=35&ccy=USD,GBP&impact=high",
-    );
+    const heads = table.getAllByRole("rowheader").map((h) => h.textContent);
+    expect(heads).toEqual([
+      "This Week: Dec 28 - Jan 3",
+      "Wed 30 Dec Tomorrow",
+      "Next Week: Jan 4 - Jan 10",
+      "Jan 11 27 - Jan 17 27",
+      "Wed 13 Jan In 15 days",
+      "Jan 25 27 - Jan 31 27",
+      "Sun 31 Jan In 33 days",
+    ]);
+    expect(table.getAllByText("Nothing listed yet.")).toHaveLength(1); // next week
+    expect(table.queryByText("Sixth week")).toBeNull(); // only its first hours were asked for
+    // A dash marks a missing figure, but not on the official dates, which never have any.
+    expect(table.getAllByText("-")).toHaveLength(1);
+  });
+
+  it("says so when nothing is left this week", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-11T18:00:00Z"));
+    onTestFinished(() => void vi.useRealTimers());
+    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
+    renderPage();
+    const table = await eventTable();
+    expect(table.getByText("Nothing left this week.")).toBeTruthy();
+    expect(table.getByText("Next Week: Dec 14 - Dec 20")).toBeTruthy();
+    expect(table.getByText("Official Bank Rate")).toBeTruthy();
   });
 
   it("draws the next tracked release when the next one has no past moves", async () => {
@@ -201,11 +220,13 @@ describe("This Week", () => {
       forecast: null,
       previous: null,
     };
-    const rest = { "/api/events/UK_BOE/paths": paths, "/api/events": summaries, "/api/news": news };
-    const asked = () => vi.mocked(fetch).mock.calls.some(([p]) => String(p).includes("/scheduled"));
-
-    // Later in the same week: no need for the official dates.
-    mockApi({ ...rest, "/api/events/upcoming": [minutes, ...events], "/api/health": health });
+    mockApi({
+      "/api/events/upcoming": [minutes, ...events],
+      "/api/events/UK_BOE/paths": paths,
+      "/api/events": summaries,
+      "/api/news": news,
+      "/api/health": health,
+    });
     renderPage();
     expect(await screen.findByRole("heading", { level: 1, name: minutes.title })).toBeTruthy();
     expect(
@@ -214,38 +235,11 @@ describe("This Week", () => {
     expect(screen.getByText(/does not track FOMC Meeting Minutes/).textContent).toContain(
       "BoE Bank Rate decision, Thu 17 Dec, 12:00.",
     );
-    expect(asked()).toBe(false);
-    cleanup();
-
-    // Not this week: it comes from the official dates, and the list stays the week's own.
-    mockApi({
-      ...rest,
-      "/api/events/upcoming": [minutes],
-      "/api/events/scheduled": events,
-      "/api/health": health,
-    });
-    renderPage();
-    expect(
-      await screen.findByText(/^BoE Bank Rate decision, typical move in the first hour/),
-    ).toBeTruthy();
-    const table = await eventTable();
-    expect(table.queryByText("Official Bank Rate")).toBeNull();
-    expect(table.queryByText("Typical move")).toBeNull();
-    expect(asked()).toBe(true);
-  });
-
-  it("does not ask for later dates while this week has events", async () => {
-    mockApi({ "/api/events/upcoming": events, "/api/news": news, "/api/health": health });
-    renderPage();
-    await eventTable();
-    const calls = vi.mocked(fetch).mock.calls.map(([p]) => String(p));
-    expect(calls.some((p) => p.startsWith("/api/events/scheduled"))).toBe(false);
   });
 
   it("asks for the update command when no dates are stored", async () => {
     mockApi({
       "/api/events/upcoming": [],
-      "/api/events/scheduled": [],
       "/api/news": [],
       "/api/health": health,
     });
@@ -274,7 +268,7 @@ describe("This Week", () => {
     fireEvent.click(screen.getByRole("button", { name: "High + medium" }));
     await waitFor(() =>
       expect(vi.mocked(fetch).mock.calls.map(([p]) => String(p))).toContain(
-        "/api/events/upcoming?days=7&ccy=USD,GBP&impact=high,medium",
+        "/api/events/upcoming?days=35&ccy=USD,GBP&impact=high,medium",
       ),
     );
   });

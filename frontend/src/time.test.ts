@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relativeDay, timeLeft, ukDay, ukTime } from "./time";
+import { relativeDay, timeLeft, ukDay, ukTime, weekLabel, weeksAhead } from "./time";
 
 describe("UK time", () => {
   it("shows GMT in winter", () => {
@@ -21,6 +21,34 @@ describe("relativeDay", () => {
     ["2026-07-04T06:00:00Z", "In 3 days"],
   ])("%s is %s", (iso, expected) => {
     expect(relativeDay(iso, now)).toBe(expected);
+  });
+});
+
+describe("weeks", () => {
+  const tuesday = new Date("2026-12-29T10:00:00Z");
+  it.each([
+    ["2026-12-27T23:59:00Z", -1], // Sunday
+    ["2026-12-28T00:00:00Z", 0], // Monday
+    ["2027-01-03T23:59:00Z", 0],
+    ["2027-01-04T00:00:00Z", 1],
+    ["2027-01-13T13:30:00Z", 2],
+  ])("%s is %i weeks ahead", (iso, expected) => {
+    expect(weeksAhead(iso, tuesday)).toBe(expected);
+  });
+
+  it("starts the week at midnight in the UK, across the clock change", () => {
+    // 28 March 2027 is the Sunday the clocks go forward. 23:30 UTC that day is Monday 00:30.
+    const before = new Date("2027-03-26T12:00:00Z");
+    expect(weeksAhead("2027-03-28T22:30:00Z", before)).toBe(0);
+    expect(weeksAhead("2027-03-28T23:30:00Z", before)).toBe(1);
+  });
+
+  it("names this week and the next, and gives the others with their year", () => {
+    expect([0, 1, 2].map((n) => weekLabel(n, tuesday))).toEqual([
+      "This Week: Dec 28 - Jan 3",
+      "Next Week: Jan 4 - Jan 10",
+      "Jan 11 27 - Jan 17 27",
+    ]);
   });
 });
 

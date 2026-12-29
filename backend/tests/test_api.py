@@ -213,7 +213,6 @@ def test_openapi_docs(client):
     assert set(paths) == {
         "/api/events",
         "/api/events/upcoming",
-        "/api/events/scheduled",
         "/api/events/{code}/history",
         "/api/events/{code}/paths",
         "/api/events/{code}/spread",

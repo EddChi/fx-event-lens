@@ -7,11 +7,16 @@ from itertools import pairwise
 import pytest
 import responses
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 
 from fxlens.alerts import due_releases
 from fxlens.api.app import create_app, get_now
-from fxlens.db.models import EventDefinition, EventOccurrence, ScheduledRelease
+from fxlens.db.models import (
+    CalendarSnapshot,
+    EventDefinition,
+    EventOccurrence,
+    ScheduledRelease,
+)
 from fxlens.ingest_schedule import US_DATES_FILE, ingest_schedule, read_us_dates
 from fxlens.seed import run_seed
 from fxlens.sources.fred import BASE_URL as FRED_URL
@@ -84,7 +89,7 @@ def client(db):
 
 
 def listed(client, query=""):
-    rows = client.get(f"/api/events/scheduled{query}").json()
+    rows = client.get(f"/api/events/upcoming{query}").json()
     return [(r["release_at_utc"], r["event_code"], r["title"], r["source"]) for r in rows]
 
 
@@ -102,8 +107,31 @@ def test_lists_official_dates_and_central_banks_in_order(client):
 
 
 def test_filters_by_currency_and_impact(client):
-    assert [c for _, c, _, _ in listed(client, "?ccy=GBP")] == ["UK_CPI"]
-    assert [c for _, c, _, _ in listed(client, "?impact=medium")] == ["US_UMICH", "US_CB_CONF"]
+    assert [c for _, c, _, _ in listed(client, "?days=35&ccy=GBP")] == ["UK_CPI"]
+    assert [c for _, c, _, _ in listed(client, "?days=35&impact=medium")] == [
+        "US_UMICH",
+        "US_CB_CONF",
+    ]
+
+
+def test_a_release_in_the_weekly_calendar_is_listed_once_and_its_way(client, db):
+    # The calendar has the CPI of 13 January a day earlier, and payrolls as medium impact.
+    feed = [
+        {"title": "CPI m/m", "country": "USD", "date": "2027-01-12T08:30:00-05:00",
+         "impact": "High", "forecast": "0.3%", "previous": "0.2%"},
+        {"title": "Non-Farm Employment Change", "country": "USD",
+         "date": "2027-01-08T08:30:00-05:00", "impact": "Medium", "forecast": "", "previous": ""},
+    ]  # fmt: skip
+    with db.begin() as conn:
+        conn.execute(insert(CalendarSnapshot).values(fetched_at=NOW, raw_json=feed))
+    high = listed(client, "?days=35&ccy=USD")
+    assert [r for r in high if r[1] == "US_CPI"] == [
+        ("2027-01-12T13:30:00Z", "US_CPI", "CPI m/m", "forexfactory")
+    ]
+    assert "US_NFP" not in [r[1] for r in high]
+    both = listed(client, "?days=35&ccy=USD&impact=high,medium")
+    assert [r[3] for r in both if r[1] == "US_NFP"] == ["forexfactory"]
+    assert "US_GDP" in [r[1] for r in high]  # not in the calendar, so the official date stays
 
 
 def stored(engine, code):
