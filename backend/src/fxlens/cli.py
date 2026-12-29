@@ -33,12 +33,17 @@ from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.expect import Tally
 from fxlens.expect import run_expect
 from fxlens.forecasts import compute_forecasts
+from fxlens.indicators import collect as collect_indicators
+from fxlens.indicators import folder as indicators_folder
+from fxlens.indicators import load as load_indicators
+from fxlens.indicators import report as indicators_report
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_consensus import ingest_consensus
 from fxlens.ingest_history import ingest_history
 from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, ingest_range
+from fxlens.outlook import OutlookSources, ingest_outlook
 from fxlens.pairs import PAIRS
 from fxlens.paper import (
     NotStopped,
@@ -282,6 +287,23 @@ def ingest_round_trip_cmd() -> None:
     typer.echo("Prices from OANDA...")
     collect_prices(where, OandaClient(oanda.api_url, oanda.api_token), now, typer.echo)
     typer.echo("Done. Now run: fxlens study round-trip")
+
+
+@ingest_app.command("indicators")
+def ingest_indicators_cmd() -> None:
+    """Collect what `study indicators` needs in data/indicators/: public figures from the Bank
+    of England, FRED, the ONS and the CFTC. No keys, and the app's database is not touched."""
+    files = collect_indicators(indicators_folder(find_repo_root()), datetime.now(UTC).date())
+    typer.echo(f"Saved {', '.join(files)}. Now run: fxlens study indicators")
+
+
+@ingest_app.command("outlook")
+def ingest_outlook_cmd() -> None:
+    """Store this week's "dollars or pounds" call, once, and the prices after earlier ones."""
+    engine = make_engine(load_settings().database_url)
+    summary = ingest_outlook(engine, OutlookSources(), datetime.now(UTC))
+    typer.echo(summary)
+    _done(engine, "ingest outlook", summary)
 
 
 @ingest_app.command("consensus")
@@ -616,6 +638,25 @@ def study_round_trip_cmd() -> None:
     typer.echo("\nSaved in data/round-trip/result.txt")
 
 
+@study_app.command("indicators")
+def study_indicators_cmd() -> None:
+    """Do rates, inflation, trend or funds say where GBP/USD goes next? (spec section 37)
+
+    Reads what `ingest indicators` collected. The answer is also saved in
+    data/indicators/result.txt.
+    """
+    where = indicators_folder(find_repo_root())
+    if not (where / "cftc.json").exists():
+        typer.echo("No figures yet. Run `fxlens ingest indicators` first.")
+        raise typer.Exit(1)
+    lines = []
+    for line in indicators_report(load_indicators(where)):
+        typer.echo(line)
+        lines.append(line)
+    (where / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    typer.echo("\nSaved in data/indicators/result.txt")
+
+
 @study_app.command("expect")
 def study_expect_cmd(
     event: Annotated[
@@ -712,6 +753,7 @@ def update() -> None:
         oanda=_optional(oanda_client),
         sentiment=finbert_scorer,
         ons=OnsClient(),
+        outlook=OutlookSources(),
     )
     for r in results:
         status = "ok    " if r.ok else "FAILED"

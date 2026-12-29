@@ -4,12 +4,13 @@ Every time column is stored in UTC. Types stay portable (no Postgres-only types)
 tests can also run on SQLite.
 """
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -216,3 +217,26 @@ class PaperTrade(Base):
     skipped: Mapped[str | None] = mapped_column(Text)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
     message_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class OutlookCall(Base):
+    """One week's "dollars or pounds" call (spec section 37), stored once with the figures
+    behind it. Only the prices are filled in later: the Bank of England's GBP/USD rate at the
+    call, and 4 and 13 weeks after it."""
+
+    __tablename__ = "outlook_calls"
+
+    week: Mapped[date] = mapped_column(Date, primary_key=True)  # its Wednesday
+    decided_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    view: Mapped[str] = mapped_column(String(8))  # dollars, pounds or neither
+    us_month: Mapped[date] = mapped_column(Date)
+    us_inflation: Mapped[Decimal] = mapped_column(Value)
+    us_jobless: Mapped[Decimal] = mapped_column(Value)
+    us_pull: Mapped[Decimal] = mapped_column(Value)
+    uk_month: Mapped[date] = mapped_column(Date)
+    uk_inflation: Mapped[Decimal] = mapped_column(Value)
+    uk_jobless: Mapped[Decimal] = mapped_column(Value)
+    uk_pull: Mapped[Decimal] = mapped_column(Value)
+    price: Mapped[Decimal | None] = mapped_column(Price)
+    price_4w: Mapped[Decimal | None] = mapped_column(Price)
+    price_13w: Mapped[Decimal | None] = mapped_column(Price)

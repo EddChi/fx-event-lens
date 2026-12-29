@@ -5,11 +5,12 @@ a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 
 import secrets
 import statistics
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from itertools import takewhile
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -39,6 +40,12 @@ from fxlens.api.schemas import (
     Health,
     Metrics,
     NewsOut,
+    Outlook,
+    OutlookCallOut,
+    OutlookCheck,
+    OutlookHitRate,
+    OutlookPast,
+    OutlookSide,
     PaperRuleIn,
     PaperRuleOut,
     PaperSaved,
@@ -62,11 +69,13 @@ from fxlens.db.models import (
     EventOccurrence,
     NewsItem,
     NewsSentiment,
+    OutlookCall,
     PaperTrade,
     ReactionMetric,
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
+from fxlens.domain import outlook as lean
 from fxlens.domain.backtest import (
     FIXED_MODES,
     MAX_EXIT_MINUTES,
@@ -765,6 +774,13 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             raise HTTPException(404, f"No rule {rule_id}")
         return Response(status_code=204)
 
+    @app.get("/api/outlook", response_model=Outlook)
+    def outlook(conn: Conn) -> Outlook:
+        """This week's lean towards dollars or pounds, the live record of every call and the
+        study's hit rates (spec section 37)."""
+        rows = conn.scalars(select(OutlookCall).order_by(OutlookCall.week.desc())).all()
+        return _outlook_out(rows)
+
     @app.get("/api/health", response_model=Health)
     def health(request: Request):
         """Database status and the last successful run of each CLI command."""
@@ -783,6 +799,50 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         return Health(database="ok", last_runs=runs)
 
     return app
+
+
+def _outlook_out(rows: Sequence[OutlookCall]) -> Outlook:
+    """`rows` newest first."""
+    calls = []
+    for r in rows:
+        first = lean.priced_from(_utc(r.decided_at))
+        checks = []
+        for weeks in lean.CHECKS:
+            start, end = _num(r.price), _num(getattr(r, f"price_{weeks}w"))
+            known = start is not None and end is not None
+            checks.append(
+                OutlookCheck(
+                    weeks=weeks,
+                    due=first + timedelta(weeks=weeks),
+                    dollar=start / end - 1 if known else None,
+                    right=lean.right(r.view, start, end),
+                )
+            )
+        sides = {
+            c: OutlookSide(
+                month=getattr(r, f"{c}_month"),
+                **{k: float(getattr(r, f"{c}_{k}")) for k in ("inflation", "jobless", "pull")},
+            )
+            for c in ("us", "uk")
+        }
+        calls.append(
+            OutlookCallOut(
+                week=r.week, decided_at=_utc(r.decided_at), view=r.view, checks=checks, **sides
+            )
+        )
+    since = None
+    if rows:
+        same = list(takewhile(lambda r: r.view == rows[0].view, rows))
+        since = same[-1].week
+        newest = lean.HISTORY[-1]
+        if len(same) == len(rows) and newest.view == rows[0].view:
+            since = newest.start  # the record is younger than the call
+    rates = []
+    for i, h in enumerate(lean.STUDY):
+        judged = [c.checks[i].right for c in calls if c.checks[i].right is not None]
+        rates.append(OutlookHitRate(**asdict(h), live_right=sum(judged), live_of=len(judged)))
+    history = [OutlookPast(**asdict(p)) for p in reversed(lean.HISTORY)]
+    return Outlook(since=since, calls=calls, hit_rates=rates, history=history)
 
 
 def _summary_out(s: Summary) -> BacktestSummary:
