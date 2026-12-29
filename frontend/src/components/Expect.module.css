@@ -1,15 +1,3 @@
-.expect {
-  padding-top: var(--space-6);
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
 .amount {
   display: flex;
   align-items: center;

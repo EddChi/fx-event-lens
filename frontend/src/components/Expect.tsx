@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { EventExpect, Tally, Verdict } from "../api";
-import { shortName } from "../nextRelease";
 import { usePair } from "../pair";
 import { useAmount } from "../useAmount";
 import { useApi } from "../useApi";
 import DataState from "./DataState";
+import Panel from "./Panel";
 import styles from "./Expect.module.css";
 
 const VERDICTS: Record<Verdict, string> = {
@@ -118,15 +118,15 @@ function Rows({ e, symbol, amount }: { e: EventExpect; symbol: string; amount: n
 /** What past releases say to expect from the next one, each answer with how far it can be
  * trusted (spec section 35). Worded in the event's own currency, so it reads the same from
  * either side of the pair. */
-export default function Expect({ code, name }: { code: string; name: string }) {
+export default function Expect({ code }: { code: string }) {
   const { pair } = usePair();
   const [amount, setAmount] = useAmount();
   const symbol = pair.startsWith("GBP") ? "£" : "€";
   const result = useApi<EventExpect>(`/api/events/${encodeURIComponent(code)}/expect?pair=${pair}`);
   return (
-    <section className={styles.expect} aria-labelledby="expect">
-      <div className={styles.head}>
-        <h2 id="expect">What to expect from {shortName(name)}</h2>
+    <Panel
+      title="What to expect"
+      actions={
         <label className={styles.amount}>
           Your amount in {symbol}
           <input
@@ -138,7 +138,8 @@ export default function Expect({ code, name }: { code: string; name: string }) {
             onChange={(e) => setAmount(e.target.value)}
           />
         </label>
-      </div>
+      }
+    >
       <DataState result={result} what="what to expect" empty={null}>
         {(e) => (
           <>
@@ -157,6 +158,6 @@ export default function Expect({ code, name }: { code: string; name: string }) {
           </>
         )}
       </DataState>
-    </section>
+    </Panel>
   );
 }

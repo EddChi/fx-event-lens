@@ -34,7 +34,7 @@ function show(answer: unknown, status = 200) {
   );
   render(
     <PairProvider>
-      <Expect code="US_NFP" name="US non-farm payrolls (NFP)" />
+      <Expect code="US_NFP" />
     </PairProvider>,
   );
 }

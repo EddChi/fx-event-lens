@@ -90,7 +90,7 @@ export default function NextRelease({ next, drawn }: { next: Next; drawn: Next |
       )}
       {event && (
         <p className={styles.links}>
-          <Link to={`/events/${event.code}`}>Full history</Link>
+          <Link to={`/events/${event.code}`}>What to expect and history</Link>
           <PastReleasesButton code={event.code} title={event.name} />
         </p>
       )}
