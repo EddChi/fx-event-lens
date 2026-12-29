@@ -33,6 +33,10 @@ from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.expect import Tally
 from fxlens.expect import run_expect
 from fxlens.forecasts import compute_forecasts
+from fxlens.indicators import collect as collect_indicators
+from fxlens.indicators import folder as indicators_folder
+from fxlens.indicators import load as load_indicators
+from fxlens.indicators import report as indicators_report
 from fxlens.ingest_calendar import TooSoon, ingest_calendar
 from fxlens.ingest_consensus import ingest_consensus
 from fxlens.ingest_history import ingest_history
@@ -282,6 +286,14 @@ def ingest_round_trip_cmd() -> None:
     typer.echo("Prices from OANDA...")
     collect_prices(where, OandaClient(oanda.api_url, oanda.api_token), now, typer.echo)
     typer.echo("Done. Now run: fxlens study round-trip")
+
+
+@ingest_app.command("indicators")
+def ingest_indicators_cmd() -> None:
+    """Collect what `study indicators` needs in data/indicators/: public figures from the Bank
+    of England, FRED, the ONS and the CFTC. No keys, and the app's database is not touched."""
+    files = collect_indicators(indicators_folder(find_repo_root()), datetime.now(UTC).date())
+    typer.echo(f"Saved {', '.join(files)}. Now run: fxlens study indicators")
 
 
 @ingest_app.command("consensus")
@@ -614,6 +626,25 @@ def study_round_trip_cmd() -> None:
         lines.append(line)
     (where / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     typer.echo("\nSaved in data/round-trip/result.txt")
+
+
+@study_app.command("indicators")
+def study_indicators_cmd() -> None:
+    """Do rates, inflation, trend or funds say where GBP/USD goes next? (spec section 37)
+
+    Reads what `ingest indicators` collected. The answer is also saved in
+    data/indicators/result.txt.
+    """
+    where = indicators_folder(find_repo_root())
+    if not (where / "cftc.json").exists():
+        typer.echo("No figures yet. Run `fxlens ingest indicators` first.")
+        raise typer.Exit(1)
+    lines = []
+    for line in indicators_report(load_indicators(where)):
+        typer.echo(line)
+        lines.append(line)
+    (where / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    typer.echo("\nSaved in data/indicators/result.txt")
 
 
 @study_app.command("expect")

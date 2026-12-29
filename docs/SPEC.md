@@ -714,3 +714,23 @@ Started 29 Dec 2026 (Eddy's ask: would it help to know when to buy in?). This is
   - **When to buy:** neither the first five minutes nor the 20 day average made a difference that could not be luck.
   - **Pick, then check:** the best of 132 versions on 2017 to 2022 (FOMC, bought after, 4 weeks) made 2.14 a trade then and lost 0.16 a trade from 2023.
   - **Costs:** at 0.05% each way the big five lost 1.06 a trade before and 0.77 after.
+
+## 37. v2: do slow indicators say where GBP/USD goes next?
+
+Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar will fall, and test it for a small edge?). Sections 32 and 36 looked at the minutes and days around releases. This looks 1, 4 and 13 weeks ahead. A study run by hand. A gauge goes on the site only if an indicator holds up.
+
+- **Every Wednesday** each indicator says dollars or pounds, using only what was already published. The answer is compared with what the dollar then did, in pounds, at the Bank of England's 4pm rate.
+- **The indicators** (`domain/indicators.py`), each with the direction research expects:
+  - **Rate gap:** the US 5 year government yield is above the UK one. Also: the gap moved towards the US in 13 weeks.
+  - **Economy:** US inflation and jobs call for higher interest rates than the UK's do. The Taylor rule: 1.5 x inflation, minus how far unemployment is above its 5 year average.
+  - **Trend:** the dollar rose over 52 weeks. Also: over 13 weeks.
+  - **Funds:** speculators in pound futures (CFTC, non-commercial) hold fewer pounds than their 3 year average. Also: they sold pounds over 4 weeks.
+  - **Votes:** the majority of rate gap, economy, 52 week trend and funds.
+- **Years:** 1993 (after the pound left the ERM) to 2016 to choose, 2017 onwards held back.
+- **The rule for "holds up", all four:** in the older years a chance of luck under 5% and a pot that grows after costs. In the held-back years the same again. Its forecasts there, learnt from the older years, miss by less than guessing "no change".
+- **Chance of luck:** the indicator is slid along the years, so that it keeps its long runs but no longer lines up with the prices. The chance is how often that does as well.
+- **The pot:** in dollars when the indicator says so and in pounds otherwise, paying 0.05% each way. Interest is left out, as he holds USDC and pounds on Coinbase.
+- **Fixed first:** all of the above was set on 29 Dec 2026 before any result was seen. Do not add versions until one looks good.
+- **Checked on made-up prices:** in 200 made-up histories without any pattern, 7 of 4,800 answers wrongly said "holds up", in 4 of the histories. A planted rate gap effect of 10% a year was found in 32 of 60, 6% in 17 of 60 and 3% in 2 of 60. So a small real edge would usually be missed, and "did not hold up" does not prove there is none.
+- **How:** `fxlens ingest indicators` fetches the public figures to `data/indicators/`, away from the app's database and with no keys. `fxlens study indicators` prints the answer and saves it there.
+- **Limits:** inflation and unemployment are today's figures, not the first published ones. Unemployment has been revised a little, UK inflation has not. UK inflation before 1997 was worked out afterwards by the ONS. Reports held up by US government shutdowns count only from when they were out.
