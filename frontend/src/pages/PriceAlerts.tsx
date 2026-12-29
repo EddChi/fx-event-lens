@@ -42,7 +42,7 @@ function alertText(a: PriceAlert): string {
   return `${name} ${verb} ${a.percent}% within ${TIME[String(a.minutes)] ?? `${a.minutes} min`}`;
 }
 
-/** Prices to watch for (spec section 37). The checks and the Telegram messages come from the
+/** Prices to watch for (spec section 38). The checks and the Telegram messages come from the
  * alerts job, like the release alerts. */
 export default function PriceAlerts() {
   usePageTitle("Price alerts");

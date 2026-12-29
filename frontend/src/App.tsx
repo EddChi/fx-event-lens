@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router";
 import AppHeader from "./components/AppHeader";
 import Footer from "./components/Footer";
 import Backtest from "./pages/Backtest";
+import Outlook from "./pages/Outlook";
 import Paper from "./pages/Paper";
 import PriceAlerts from "./pages/PriceAlerts";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="/events/:code/latest" element={<LatestRelease />} />
           <Route path="/backtest" element={<Backtest />} />
           <Route path="/paper" element={<Paper />} />
+          <Route path="/outlook" element={<Outlook />} />
           <Route path="/alerts" element={<PriceAlerts />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

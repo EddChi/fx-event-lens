@@ -176,7 +176,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 ```
 
 ### Design principles
-- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving, stopping and deleting paper trading rules (section 23, decided 18 Dec 2026), and saving and deleting price alerts (section 37).
+- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving, stopping and deleting paper trading rules (section 23, decided 18 Dec 2026), and saving and deleting price alerts (section 38).
 - **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
 - **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file. Calendar and news fetches are not ranges, so each fetch gets its own file named by the UTC fetch time (for example `data/raw/forexfactory/thisweek/20261214T090000Z.json`). A Forex Factory block page is archived too, as `.txt`, so it counts as a fetch for the 5 minute guard.
 - **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA to Dukascopy) without touching analysis code.
@@ -194,7 +194,8 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at`. Inserted once per id; a later fetch of the same item changes nothing, so `fetched_at` is the first time it was seen. |
 | `ingest_runs` | `id`, `command`, `finished_at`, `summary`. One row per successful CLI run, so `/api/health` can show when each command last worked (added 14 Dec 2026). |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
-| `price_alerts` | `id`, `market`, `direction`, `price` (a level) or `percent` and `window_minutes` (a fast move), `created_at`, `last_hit_at`, `last_price`, `last_sent_at` (section 37) |
+| `outlook_calls` | `week` PK (its Wednesday), `decided_at`, `view`, the figures behind it for each country, `price`, `price_4w`, `price_13w`. A call is stored once and never changed; only the prices are filled in later (section 37). |
+| `price_alerts` | `id`, `market`, `direction`, `price` (a level) or `percent` and `window_minutes` (a fast move), `created_at`, `last_hit_at`, `last_price`, `last_sent_at` (section 38) |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
 
@@ -228,17 +229,18 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
 | POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
 | DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
-| GET | `/api/price-alerts` | Price alerts, newest first (section 37) |
-| POST | `/api/price-alerts` | Save a price alert (JSON body; section 37) |
+| GET | `/api/price-alerts` | Price alerts, newest first (section 38) |
+| POST | `/api/price-alerts` | Save a price alert (JSON body; section 38) |
 | DELETE | `/api/price-alerts/{id}` | Delete a price alert |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
+| GET | `/api/outlook` | The week's lean towards dollars or pounds, its live record and the study's hit rates (section 37) |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
 
 OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens serve` (http://127.0.0.1:8000).
 
 How the endpoints behave (decided 14 Dec 2026):
-- The API reads the database and never calls a vendor. The paper trading (section 23) and price alert (section 37) endpoints are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
+- The API reads the database and never calls a vendor. The paper trading (section 23) and price alert (section 38) endpoints are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
 - `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
 - `/api/events/{code}/history` returns past releases newest first, with `metrics` set once `fxlens compute reactions` has run.
 - `/api/news?ccy=GBP` keeps headlines whose headline or summary mentions the currency, by keyword (`domain/news_filter.py`). Finnhub's own tags are too loose for this.
@@ -255,7 +257,8 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
 5. **Backtest** (sections 18, 24 and 26). Address `/backtest`.
 6. **Paper trading** (section 23). Address `/paper`.
-7. **Price alerts** (section 37). Address `/alerts`.
+7. **Outlook** (section 37). Address `/outlook`.
+8. **Price alerts** (section 38). Address `/alerts`.
 
 ---
 
@@ -579,7 +582,7 @@ Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac 
 - **Never twice:** the `alerts_sent` and `paper_trades` records work as before, and a PostgreSQL advisory lock makes a call do nothing while an earlier one is still working.
 - **Silent and live:** the body `{"send": false}` records everything as usual, times included, but sends nothing. That is how the timer starts, so its `alerts_sent.sent_at` can be compared with the Mac's. `hosting/supabase/go-live.sql` switches to `true`. Nothing recorded in silent mode is sent again. In silent mode the "sent" times mean "would have been sent".
 - **Calendar:** nothing stays on disk between calls, so the guard reads `ingest_runs`: fetch when nothing has fetched for 6 hours, trying at most every 30 minutes. A calendar more than 24 hours old counts as an error, because releases could be missing from it.
-- **Rules on the site:** the Worker passes on saving, stopping and deleting paper trading rules, saving and deleting price alerts (section 37), and nothing else that changes data. It refuses a change whose `Origin` header is not the site itself, so another web page cannot use a signed-in browser.
+- **Rules on the site:** the Worker passes on saving, stopping and deleting paper trading rules, saving and deleting price alerts (section 38), and nothing else that changes data. It refuses a change whose `Origin` header is not the site itself, so another web page cannot use a signed-in browser.
 - **One home for the rules:** once live, the hosted database has the newest rules and trades. `scripts/copy-db-to-hosted.sh` then refuses to replace them unless given `--replace-live`. Rules saved on a computer are not seen by the online alerts.
 - **If it stops:** each pass without errors replaces one `timed alerts` row in `ingest_runs`. `fxlens alerts status` fails when that row is more than 30 minutes old, and the `check-updates.yml` workflow runs it when the repository variable `ALERTS_ONLINE` is `true`, so GitHub sends an email.
 - **Data updates** (added 24 Dec 2026, Eddy's pick): the same timer starts `update.yml` through GitHub's API at 09:37, 16:37 and 21:37 UK time (`hosting/supabase/start-updates.sql`), because GitHub's own schedule was hours late. The timer runs in UTC, so it wakes at both the winter and summer hour and only acts at the right one. The work stays on GitHub and uses no Vercel time. The token is in Supabase Vault and can only manage this repository's Actions.
@@ -720,7 +723,57 @@ Started 29 Dec 2026 (Eddy's ask: would it help to know when to buy in?). This is
   - **Pick, then check:** the best of 132 versions on 2017 to 2022 (FOMC, bought after, 4 weeks) made 2.14 a trade then and lost 0.16 a trade from 2023.
   - **Costs:** at 0.05% each way the big five lost 1.06 a trade before and 0.77 after.
 
-## 37. v2: price alerts
+## 37. v2: do slow indicators say where GBP/USD goes next?
+
+Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar will fall, and test it for a small edge?). Sections 32 and 36 looked at the minutes and days around releases. This looks 1, 4 and 13 weeks ahead. A study run by hand. A gauge goes on the site only if an indicator holds up. One did, see the end of this section.
+
+- **Every Wednesday** each indicator says dollars or pounds, using only what was already published. The answer is compared with what the dollar then did, in pounds, at the Bank of England's 4pm rate.
+- **The indicators** (`domain/indicators.py`), each with the direction research expects:
+  - **Rate gap:** the US 5 year government yield is above the UK one. Also: the gap moved towards the US in 13 weeks.
+  - **Economy:** US inflation and jobs call for higher interest rates than the UK's do. The Taylor rule: 1.5 x inflation, minus how far unemployment is above its 5 year average.
+  - **Trend:** the dollar rose over 52 weeks. Also: over 13 weeks.
+  - **Funds:** speculators in pound futures (CFTC, non-commercial) hold fewer pounds than their 3 year average. Also: they sold pounds over 4 weeks.
+  - **Votes:** the majority of rate gap, economy, 52 week trend and funds.
+- **Years:** 1993 (after the pound left the ERM) to 2016 to choose, 2017 onwards held back.
+- **The rule for "holds up", all four:** in the older years a chance of luck under 5% and a pot that grows after costs. In the held-back years the same again. Its forecasts there, learnt from the older years, miss by less than guessing "no change".
+- **Chance of luck:** the indicator is slid along the years, so that it keeps its long runs but no longer lines up with the prices. The chance is how often that does as well.
+- **The pot:** in dollars when the indicator says so and in pounds otherwise, paying 0.05% each way. Interest is left out, as he holds USDC and pounds on Coinbase.
+- **Fixed first:** all of the above was set on 29 Dec 2026 before any result was seen. Do not add versions until one looks good.
+- **Checked on made-up prices:** in 200 made-up histories without any pattern, 7 of 4,800 answers wrongly said "holds up", in 4 of the histories. A planted rate gap effect of 10% a year was found in 32 of 60, 6% in 17 of 60 and 3% in 2 of 60. So a small real edge would usually be missed, and "did not hold up" does not prove there is none.
+- **How:** `fxlens ingest indicators` fetches the public figures to `data/indicators/`, away from the app's database and with no keys. `fxlens study indicators` prints the answer and saves it there.
+- **Limits:** inflation and unemployment are today's figures, not the first published ones. Unemployment has been revised a little, UK inflation has not. UK inflation before 1997 was worked out afterwards by the ONS. Reports held up by US government shutdowns count only from when they were out.
+- **Result, 29 Dec 2026 (prices to 24 Dec): one of the eight held up, "economy".** It did so 4 and 13 weeks ahead. The other seven did not get through the older years at any distance.
+
+  | Economy | Right, older | Right, held back | Edge, older | Edge, held back | Luck, older | Luck, held back | Pot a year, older | Pot a year, held back |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 4 weeks ahead | 54% | 55% | 0.54% | 0.75% | 2.5% | 3.0% | 2.17% | 2.05% |
+  | 13 weeks ahead | 57% | 60% | 2.11% | 2.01% | 0.3% | 3.5% | 2.27% | 1.56% |
+
+  Edge is the dollar's gain after "dollars" minus its gain after "pounds". Always holding dollars made 0.93% a year in the older years and lost 0.36% a year since 2017.
+- **Attempts to break it,** made after the result. They could only weaken it, not add a winner:
+  - A separate calculation in pandas gave the same edges and the same view in every week.
+  - With UK unemployment as first published (the ONS keeps every version since 2015), 4 weeks changed and luck in the held-back years was 4.1% and 3.9%. With made-up revisions of 0.1 to US unemployment on top, it stayed under 5% in 20 of 20 runs.
+  - The same rule on five other currencies against the dollar (euro, Canadian dollar, yen, Swedish and Norwegian krone) had an edge above zero in the held-back years for all five at both distances. None was clear on its own (luck 10% to 47%), and they share the US figures.
+  - Without 2022 the held-back edge 13 weeks ahead drops from 2.01% to 0.92%. No other single year matters as much.
+  - It fades with age: with figures two months later, luck in the held-back years is 7% and 11%.
+  - Inflation or jobs alone did not hold up. It takes both.
+- **How to read it:** a lean, not a signal. It changes its mind once or twice a year, so ten years hold few separate calls. Its worst was "dollars" from May 2024 to June 2025, when the dollar lost 8.1%. The pot leaves out interest: pounds in a savings account could earn more than it made.
+- The scripts of these checks are with the project files, in `fx-event-lens/indicator-study/`.
+
+### The Outlook page
+
+Added 29 Dec 2026 (Eddy chose a gauge with a live record). It has its own page, `/outlook`, so This Week stays about events.
+
+- **The call:** `fxlens ingest outlook`, also the last step of `fxlens update`, works out the "economy" rule above once a week, from Wednesday on, and stores it with the figures behind it (`outlook_calls`). It must stay the rule that was tested, and a test compares the two.
+- **Never rewritten:** a stored call is not changed when figures are revised, and a missed week stays missing. A call made up afterwards would prove nothing.
+- **Judged after 4 and 13 weeks** at the Bank of England's 4pm rate. The price at the call is the first 4pm rate that was still unknown when it was made. The rates are filled in as they come out, usually a day later.
+- **The page** shows the call and why, the hit rates of the study beside the live score, every stored call, and each change of mind since 2017 with what the dollar did until the next one. The study's figures are fixed in `domain/outlook.py`.
+- **The two scores must not be mixed:** the study's calls were worked out afterwards, the live ones were not.
+- **One record for each database:** the website, the PC and the Mac each store their own. The website's is the one to read, because its updates run every day. `scripts/copy-db-to-hosted.sh` would replace it.
+- **US inflation for October 2025 was never published** (government shutdown), so there is no yearly change for October 2026 either. The calls then use September's figures until November's count.
+- **Not verified yet:** whether the Bank of England and FRED's download page answer GitHub's servers. If not, the update says "outlook FAILED" and the other steps still run.
+
+## 38. v2: price alerts
 
 Started 29 Dec 2026 (Eddy's ask). A Telegram message when a price gets where you want it, so nobody has to watch the chart. It saves time. It does not predict anything, and the study in section 36 found no edge in waiting for +0.5%.
 

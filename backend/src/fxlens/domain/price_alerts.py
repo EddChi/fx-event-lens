@@ -1,4 +1,4 @@
-"""When a price alert goes off (spec section 37). Pure functions, no I/O.
+"""When a price alert goes off (spec section 38). Pure functions, no I/O.
 
 Both kinds look at the high and low of every minute, not only the price at the moment of
 the check. So a jump that is over within a minute is still seen, even by a check that runs

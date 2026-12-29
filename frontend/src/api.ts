@@ -366,7 +366,45 @@ export interface PaperSaved {
   rule: PaperRule;
 }
 
-/** One alert from GET /api/price-alerts (spec section 37). */
+export interface OutlookSide {
+  month: string; // its first day, "2026-10-01"
+  inflation: number;
+  jobless: number;
+  pull: number;
+}
+
+export interface OutlookCheck {
+  weeks: number;
+  due: string;
+  dollar: number | null; // the dollar's gain against the pound by then, 0.01 is 1%
+  right: boolean | null; // null: not known yet
+}
+
+export type Lean = "dollars" | "pounds" | "neither";
+
+/** GET /api/outlook (spec section 37) */
+export interface Outlook {
+  since: string | null; // when the newest call's view began
+  calls: {
+    week: string;
+    decided_at: string;
+    view: Lean;
+    us: OutlookSide;
+    uk: OutlookSide;
+    checks: OutlookCheck[];
+  }[]; // newest first
+  hit_rates: {
+    weeks: number;
+    right: number;
+    usual: number;
+    chance: number;
+    live_right: number;
+    live_of: number;
+  }[];
+  history: { start: string; view: Lean; dollar: number | null }[]; // newest first
+}
+
+/** One alert from GET /api/price-alerts (spec section 38). */
 export interface PriceAlert {
   id: number;
   market: string;

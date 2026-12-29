@@ -1,6 +1,6 @@
 """Response models. Prices, values and pips are floats in JSON; times are UTC ISO strings."""
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 
@@ -338,6 +338,51 @@ class PaperRuleOut(BaseModel):
 class PaperSaved(BaseModel):
     created: bool  # False: the same rule was already being watched
     rule: PaperRuleOut
+
+
+class OutlookSide(BaseModel):
+    month: date  # its first day
+    inflation: float
+    jobless: float
+    pull: float  # 1.5 x inflation, minus unemployment above its 5 year average
+
+
+class OutlookCheck(BaseModel):
+    weeks: int
+    due: date
+    dollar: float | None  # the dollar's gain against the pound by then, as a fraction
+    right: bool | None  # None: not known yet
+
+
+class OutlookCallOut(BaseModel):
+    week: date
+    decided_at: datetime
+    view: str  # dollars, pounds or neither
+    us: OutlookSide
+    uk: OutlookSide
+    checks: list[OutlookCheck]
+
+
+class OutlookHitRate(BaseModel):
+    weeks: int
+    right: float  # in the study, 2017 to 2026
+    usual: float
+    chance: float
+    live_right: int  # calls stored as they were made
+    live_of: int
+
+
+class OutlookPast(BaseModel):
+    start: date
+    view: str
+    dollar: float | None  # None: still running when the study was made
+
+
+class Outlook(BaseModel):
+    since: date | None  # when the newest call's view began
+    calls: list[OutlookCallOut]  # newest first
+    hit_rates: list[OutlookHitRate]
+    history: list[OutlookPast]  # newest first, worked out afterwards
 
 
 class PriceAlertIn(BaseModel):

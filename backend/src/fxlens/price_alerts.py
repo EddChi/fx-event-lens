@@ -1,4 +1,4 @@
-"""Price alerts: a Telegram message when a price reaches a level or moves fast (section 37).
+"""Price alerts: a Telegram message when a price reaches a level or moves fast (section 38).
 
 Alerts are saved on the Price alerts page. `fxlens alerts check` and `watch`, and the online
 timer, run a pass (`run_price_alerts`). It asks for the minutes since the alert was saved,

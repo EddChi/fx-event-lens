@@ -3,7 +3,8 @@
 export type Route = "api" | "assets" | "not-allowed";
 
 // The only changes the site can make: saving, stopping and deleting paper trading rules
-// (spec section 28), and saving and deleting price alerts (section 37). The alerts job is not here: only the timer calls it, straight at the API.
+// (spec section 28), and saving and deleting price alerts (section 38). The alerts job is not
+// here: only the timer calls it, straight at the API.
 const WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/paper\/rules$/],
   ["POST", /^\/api\/paper\/rules\/\d+\/stop$/],

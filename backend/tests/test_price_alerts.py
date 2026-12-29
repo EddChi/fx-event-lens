@@ -1,4 +1,4 @@
-"""Price alerts: when they go off, what they send, and their addresses (spec section 37)."""
+"""Price alerts: when they go off, what they send, and their addresses (spec section 38)."""
 
 import json
 from datetime import UTC, datetime, timedelta

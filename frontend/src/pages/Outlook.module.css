@@ -1,0 +1,132 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* lets the tables scroll instead of widening the page */
+  gap: var(--space-6);
+  padding-top: var(--space-6);
+}
+
+/* The band is right above, so the first section needs no rule. */
+.layout > section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.intro {
+  max-width: 56ch;
+  margin-top: var(--space-4);
+  font-size: var(--text-md);
+  text-wrap: pretty;
+}
+
+.now {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.pulls {
+  width: 100%;
+  max-width: 640px;
+}
+
+.pulls caption {
+  padding-bottom: var(--space-2);
+  color: var(--hero-muted);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.pulls th,
+.pulls td {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--hero-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pulls th {
+  width: 48px;
+  font-weight: var(--weight-bold);
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: 48px; /* room for the number after the longest bar */
+}
+
+.track strong {
+  margin-right: -48px;
+}
+
+.bar {
+  flex-shrink: 0;
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  background: var(--hero-fill);
+}
+
+.parts {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--hero-muted);
+  font-size: var(--text-sm);
+}
+
+.week {
+  color: var(--hero-muted);
+  font-size: var(--text-sm);
+}
+
+.right {
+  color: var(--color-up);
+}
+
+.wrong {
+  color: var(--color-down);
+}
+
+.notes {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 80ch;
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.more {
+  min-height: 32px;
+  margin-top: var(--space-4);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--color-surface-2);
+}
+
+/* Phones: two short lines a row. The first line holds the date and the call. */
+@media (max-width: 639px) {
+  .record tbody tr {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .changes tbody tr {
+    grid-template-columns: 2fr 1.5fr 3fr;
+  }
+
+  .record [data-label="Leaned to"]::before,
+  .changes [data-label]::before {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .layout {
+    gap: var(--space-7);
+    padding-top: var(--space-7);
+  }
+}

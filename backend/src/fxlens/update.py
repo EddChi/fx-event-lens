@@ -13,6 +13,9 @@
    Telegram, for releases whose exit is more than 6 hours ago. The alerts job announces
    newer ones; this fills in results on a machine that does not run it (section 25)
 
+8. outlook: store this week's "dollars or pounds" call once, and the prices after earlier
+   ones (spec section 37)
+
 A step that fails (no key, vendor down, rate limited) is reported and the next step
 still runs. Each step that works is logged in ingest_runs under its own command name,
 so /api/health shows it. Meant to be run by Windows Task Scheduler (scripts/), but it
@@ -40,6 +43,7 @@ from fxlens.ingest_news import ingest_news
 from fxlens.ingest_ons import ingest_ons
 from fxlens.ingest_prices import event_windows, store_chunks
 from fxlens.ingest_schedule import ingest_schedule
+from fxlens.outlook import OutlookSources, ingest_outlook
 from fxlens.pairs import PAIRS
 from fxlens.paper import LATE, run_paper, stored_quotes
 from fxlens.recent import RECENT_FROM
@@ -150,6 +154,7 @@ def run_update(
     oanda: OandaClient | None,
     sentiment: Callable[[], Scorer] | None = None,
     ons: OnsClient | None = None,
+    outlook: OutlookSources | None = None,
 ) -> list[StepResult]:
     results: list[StepResult] = []
     started = time.monotonic()
@@ -309,6 +314,15 @@ def run_update(
         done("paper", "paper trading", f"{len(recorded)} release(s) recorded")
     except Exception as err:  # never let one rule stop the update
         failed("paper", f"{type(err).__name__}: {err}")
+
+    # 8. the week's dollars or pounds call
+    if outlook is None:
+        failed("outlook", "skipped")
+    else:
+        try:
+            done("outlook", "ingest outlook", ingest_outlook(engine, outlook, now))
+        except (ValueError, KeyError, TypeError, requests.RequestException) as err:
+            failed("outlook", f"{type(err).__name__}: {err}")
 
     summary = "; ".join(f"{r.step} {'ok' if r.ok else 'FAILED'}" for r in results)
     record_run(engine, "update", summary, finished_at=now)

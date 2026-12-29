@@ -90,6 +90,7 @@ fxlens ingest calendar                        # snapshot this week's Forex Facto
 fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
 fxlens compute forecasts                      # copy forecasts from stored calendar snapshots onto releases
+fxlens ingest outlook                         # this week's lean towards dollars or pounds, stored once
 fxlens update                                 # everything above that is due, in order
 fxlens serve                                  # the API, docs at http://127.0.0.1:8000/docs
 fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)
