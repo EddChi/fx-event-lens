@@ -10,7 +10,7 @@ The full plan is in [docs/SPEC.md](docs/SPEC.md).
 
 Every price, figure and headline in these pictures is made up.
 
-This Week: a countdown to the next release and how the pair usually takes it, then the coming high-impact events, in UK time, with recent headlines. When the week has nothing left, it lists the official dates of the next 5 weeks instead.
+This Week: a countdown to the next release and how the pair usually takes it, then the high-impact events of the next five weeks, week by week in UK time, beside recent headlines. This week's come from Forex Factory with forecasts, the later ones from the official release calendars.
 
 ![This Week page](docs/images/this-week.png)
 
@@ -18,7 +18,7 @@ Event Detail: one release's move set against the last 12, GBP/USD candles around
 
 ![Event Detail page](docs/images/event-detail.png)
 
-Event History: the typical move and summary stats. Further down the page: how often the first move held or reversed, how wide the bid/ask spread gets around the release and how fast it settles, and a small chart for each of the last eight releases.
+Event History: the typical move, what past releases say to expect from the next one (with how far each pattern can be trusted) and summary stats. Further down the page: how often the first move held or reversed, how wide the bid/ask spread gets around the release and how fast it settles, and a small chart for each of the last eight releases.
 
 ![Event History page](docs/images/event-history.png)
 

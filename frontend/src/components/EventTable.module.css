@@ -43,7 +43,7 @@
   padding-top: var(--space-3);
 }
 
-.table .none {
+.table .week td.none {
   color: var(--color-text-muted);
   text-align: left;
 }
