@@ -98,7 +98,7 @@ from fxlens.shared import shared_minutes
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
 from fxlens.surprise_study import STUDY_EVENTS, run_study
-from fxlens.upcoming import scheduled_events, upcoming_events
+from fxlens.upcoming import coming_events
 
 GRID_MAX = 12  # entry or exit times in one grid request
 
@@ -218,23 +218,10 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         impact: Annotated[str, Query(description="Comma separated: high, medium, low")] = "high",
     ) -> list[UpcomingEvent]:
         """Events from now to `days` ahead: the latest Forex Factory snapshot (with forecast
-        and previous), plus seeded dates the snapshot does not cover."""
+        and previous), then seeded and official dates of the tracked events for the weeks
+        it does not cover (spec section 29)."""
         currencies, impacts = _csv(ccy), {i.lower() for i in _csv(impact)}
-        events = upcoming_events(conn, now, now + timedelta(days=days), currencies, impacts)
-        return [UpcomingEvent(**asdict(e)) for e in events]
-
-    @app.get("/api/events/scheduled", response_model=list[UpcomingEvent])
-    def scheduled(
-        conn: Conn,
-        now: Now,
-        days: Annotated[int, Query(ge=1, le=60)] = 35,
-        ccy: Annotated[str, Query(description="Comma separated, e.g. USD,GBP")] = "USD,GBP",
-        impact: Annotated[str, Query(description="Comma separated: high, medium, low")] = "high",
-    ) -> list[UpcomingEvent]:
-        """Tracked events further ahead than the weekly calendar, from the official release
-        calendars and the seeded dates. No forecasts (spec section 29)."""
-        currencies, impacts = _csv(ccy), {i.lower() for i in _csv(impact)}
-        events = scheduled_events(conn, now, now + timedelta(days=days), currencies, impacts)
+        events = coming_events(conn, now, now + timedelta(days=days), currencies, impacts)
         return [UpcomingEvent(**asdict(e)) for e in events]
 
     @app.get("/api/events/{code}/history", response_model=EventHistory)

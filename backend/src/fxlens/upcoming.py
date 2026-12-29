@@ -1,10 +1,10 @@
 """Upcoming events: the latest Forex Factory snapshot (with forecast and previous), plus
-seeded dates the snapshot does not cover. Used by the This Week API and by
-`fxlens alerts`, so both show the same list.
+seeded dates the snapshot does not cover. `fxlens alerts` uses `upcoming_events`. The
+This Week API uses `coming_events`, the same list with the official dates further ahead.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, select
 from sqlalchemy.engine import Connection
@@ -112,34 +112,52 @@ def upcoming_events(
 SCHEDULED_NAMES = {"US_GDP": "GDP"}
 
 
-def scheduled_events(
+IMPACTS = {"high", "medium", "low", "holiday"}
+# Two dates of one event closer than this are the same release, listed by two sources. The
+# most frequent event is weekly.
+SAME_RELEASE = timedelta(days=3)
+
+
+def coming_events(
     conn: Connection | Session,
     start: datetime,
     end: datetime,
     currencies: set[str],
     impacts: set[str],
 ) -> list[Upcoming]:
-    """Tracked events with a known date in start <= t < end: official release calendars
-    (ingest_schedule) and seeded dates. No forecasts. For looking ahead only:
-    the alerts use upcoming_events."""
-    chosen = (EventDefinition.currency.in_(currencies), EventDefinition.impact.in_(impacts))
-    found: dict[tuple[str, datetime], Upcoming] = {}
-    for table in (ScheduledRelease, EventOccurrence):
-        rows = conn.execute(
-            select(
-                table.event_code,
-                table.release_at_utc,
-                table.source,
-                EventDefinition.name,
-                EventDefinition.currency,
-                EventDefinition.impact,
-            )
-            .join(EventDefinition, EventDefinition.code == table.event_code)
-            .where(table.release_at_utc >= start, table.release_at_utc < end, *chosen)
+    """`upcoming_events`, plus the dates from the official release calendars
+    (ingest_schedule) for releases it does not have. Those have no forecasts. A release in
+    the snapshot keeps the snapshot's time and impact, also when that leaves it out."""
+    known = [
+        (u.event_code, u.release_at_utc)
+        for u in upcoming_events(
+            conn, start - SAME_RELEASE, end + SAME_RELEASE, currencies, IMPACTS
         )
-        for r in rows:
-            at = _utc(r.release_at_utc)
-            found[(r.event_code, at)] = Upcoming(
+    ]
+    out = upcoming_events(conn, start, end, currencies, impacts)
+    rows = conn.execute(
+        select(
+            ScheduledRelease.event_code,
+            ScheduledRelease.release_at_utc,
+            ScheduledRelease.source,
+            EventDefinition.name,
+            EventDefinition.currency,
+            EventDefinition.impact,
+        )
+        .join(EventDefinition, EventDefinition.code == ScheduledRelease.event_code)
+        .where(
+            ScheduledRelease.release_at_utc >= start,
+            ScheduledRelease.release_at_utc < end,
+            EventDefinition.currency.in_(currencies),
+            EventDefinition.impact.in_(impacts),
+        )
+    )
+    for r in rows:
+        at = _utc(r.release_at_utc)
+        if any(code == r.event_code and abs(t - at) < SAME_RELEASE for code, t in known):
+            continue
+        out.append(
+            Upcoming(
                 release_at_utc=at,
                 currency=r.currency,
                 title=SCHEDULED_NAMES.get(r.event_code, r.name),
@@ -150,4 +168,5 @@ def scheduled_events(
                 occurrence_id=None,
                 source=r.source.split(":")[0],
             )
-    return sorted(found.values(), key=lambda u: (u.release_at_utc, u.currency, u.title))
+        )
+    return sorted(out, key=lambda u: (u.release_at_utc, u.currency, u.title))

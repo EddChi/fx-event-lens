@@ -74,3 +74,32 @@ export function timeLeft(iso: string, now: Date): [number, string][] {
     [seconds % 60, "s"],
   ];
 }
+
+const DAY = 86_400_000;
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  day: "numeric",
+});
+
+/** The Monday of the UK week a moment falls in, as midnight UTC of that date. */
+function monday(d: Date): number {
+  const day = Date.parse(dateFormat.format(d));
+  return day - ((new Date(day).getUTCDay() + 6) % 7) * DAY;
+}
+
+/** How many weeks ahead a moment is, counting Monday to Sunday in the UK: 0 is this week. */
+export function weeksAhead(iso: string, now: Date): number {
+  return Math.round((monday(new Date(iso)) - monday(now)) / (7 * DAY));
+}
+
+/** "This Week: Dec 28 - Jan 3", "Next Week: Jan 4 - Jan 10", then "Jan 11 27 - Jan 17 27". */
+export function weekLabel(ahead: number, now: Date): string {
+  const first = new Date(monday(now) + ahead * 7 * DAY);
+  const last = new Date(first.getTime() + 6 * DAY);
+  const near = ahead === 0 || ahead === 1;
+  const text = (d: Date) =>
+    near ? shortDate.format(d) : `${shortDate.format(d)} ${String(d.getUTCFullYear()).slice(2)}`;
+  const range = `${text(first)} - ${text(last)}`;
+  return near ? `${ahead === 0 ? "This" : "Next"} Week: ${range}` : range;
+}

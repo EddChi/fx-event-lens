@@ -30,6 +30,24 @@
   border-top-color: var(--color-border-strong);
 }
 
+.table .week tr > th {
+  height: auto;
+  padding: var(--space-6) 0 var(--space-3);
+  border: 0;
+  text-align: left;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.table thead + .week tr > th {
+  padding-top: var(--space-3);
+}
+
+.table .none {
+  color: var(--color-text-muted);
+  text-align: left;
+}
+
 .table .sameTime > * {
   border-top-color: transparent;
 }
@@ -167,6 +185,11 @@
   .table,
   .table tbody {
     display: block;
+  }
+
+  .table .week,
+  .table .week + tbody {
+    padding-top: 0;
   }
 
   .table tbody {
