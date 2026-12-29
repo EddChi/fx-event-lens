@@ -734,3 +734,20 @@ Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar 
 - **Checked on made-up prices:** in 200 made-up histories without any pattern, 7 of 4,800 answers wrongly said "holds up", in 4 of the histories. A planted rate gap effect of 10% a year was found in 32 of 60, 6% in 17 of 60 and 3% in 2 of 60. So a small real edge would usually be missed, and "did not hold up" does not prove there is none.
 - **How:** `fxlens ingest indicators` fetches the public figures to `data/indicators/`, away from the app's database and with no keys. `fxlens study indicators` prints the answer and saves it there.
 - **Limits:** inflation and unemployment are today's figures, not the first published ones. Unemployment has been revised a little, UK inflation has not. UK inflation before 1997 was worked out afterwards by the ONS. Reports held up by US government shutdowns count only from when they were out.
+- **Result, 29 Dec 2026 (prices to 24 Dec): one of the eight held up, "economy".** It did so 4 and 13 weeks ahead. The other seven did not get through the older years at any distance.
+
+  | Economy | Right, older | Right, held back | Edge, older | Edge, held back | Luck, older | Luck, held back | Pot a year, older | Pot a year, held back |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 4 weeks ahead | 54% | 55% | 0.54% | 0.75% | 2.5% | 3.0% | 2.17% | 2.05% |
+  | 13 weeks ahead | 57% | 60% | 2.11% | 2.01% | 0.3% | 3.5% | 2.27% | 1.56% |
+
+  Edge is the dollar's gain after "dollars" minus its gain after "pounds". Always holding dollars made 0.93% a year in the older years and lost 0.36% a year since 2017.
+- **Attempts to break it,** made after the result. They could only weaken it, not add a winner:
+  - A separate calculation in pandas gave the same edges and the same view in every week.
+  - With UK unemployment as first published (the ONS keeps every version since 2015), 4 weeks changed and luck in the held-back years was 4.1% and 3.9%. With made-up revisions of 0.1 to US unemployment on top, it stayed under 5% in 20 of 20 runs.
+  - The same rule on five other currencies against the dollar (euro, Canadian dollar, yen, Swedish and Norwegian krone) had an edge above zero in the held-back years for all five at both distances. None was clear on its own (luck 10% to 47%), and they share the US figures.
+  - Without 2022 the held-back edge 13 weeks ahead drops from 2.01% to 0.92%. No other single year matters as much.
+  - It fades with age: with figures two months later, luck in the held-back years is 7% and 11%.
+  - Inflation or jobs alone did not hold up. It takes both.
+- **How to read it:** a lean, not a signal. It changes its mind once or twice a year, so ten years hold few separate calls. Its worst was "dollars" from May 2024 to June 2025, when the dollar lost 8.1%. The pot leaves out interest: pounds in a savings account could earn more than it made.
+- The scripts of these checks are with the project files, in `fx-event-lens/indicator-study/`.

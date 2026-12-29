@@ -2,9 +2,11 @@ import random
 from datetime import date, timedelta
 
 import pytest
+import responses
 
 from fxlens import indicators as collect
 from fxlens.domain import indicators as ind
+from fxlens.sources.ons import BASE_URL
 
 W = date(2020, 1, 1)  # a Wednesday
 
@@ -127,3 +129,15 @@ def test_positions_count_from_the_next_wednesday_or_later_after_a_shutdown():
     d = collect.funds_known([position("2020-01-07"), position("2025-10-07")])
     assert d.days == [date(2020, 1, 15), date(2025, 12, 31)]
     assert d.values[0] == pytest.approx(0.2)
+
+
+@responses.activate
+def test_collect_names_itself_only_to_the_bank_and_saves_every_file(tmp_path):
+    for url in (collect.BOE, collect.FRED, collect.CFTC):
+        responses.get(url, body="[]")
+    responses.get(f"{BASE_URL}/data", json={"months": []})
+    files = collect.collect(tmp_path / "indicators", W)
+    assert sorted(p.name for p in (tmp_path / "indicators").iterdir()) == sorted(files)
+    names = {c.request.url.split("/")[2]: c.request.headers["User-Agent"] for c in responses.calls}
+    assert names.pop("www.bankofengland.co.uk") == "fxlens"
+    assert all(n.startswith("python-requests") for n in names.values())
