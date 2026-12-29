@@ -14,7 +14,8 @@ export async function apiRequest(request: Request, settings: ApiSettings): Promi
   target.pathname = pathname;
   target.search = search;
   const headers = new Headers({ accept: "application/json", "x-fxlens-key": key });
-  // The only bodies are a paper trading rule's few settings, so reading one whole is fine.
+  // The bodies are a rule's few settings or one Coinbase export of at most 4 MB, so reading
+  // one whole is fine.
   const body = request.body ? await request.text() : undefined;
   const type = request.headers.get("content-type");
   if (body && type) headers.set("content-type", type);

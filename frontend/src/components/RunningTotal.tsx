@@ -4,31 +4,45 @@ import { ukDay } from "../time";
 import { useWidth } from "../useWidth";
 import styles from "./RunningTotal.module.css";
 
-const PAD = { top: 16, right: 66, bottom: 26, left: 4 };
+const EDGE = { top: 16, bottom: 26, left: 4 };
 const MOST_DOTS = 40; // with more trades than this the dots run together
 
 export interface ResultPoint {
-  at: string; // release time
-  name: string; // event
-  net: number; // pips after the spread
+  at: string; // release time, or when a trade was closed
+  name: string; // what it was on
+  net: number; // after costs
 }
 
 function day(iso: string): string {
   return `${ukDay(iso)} ${iso.slice(0, 4)}`;
 }
 
-/** The trades added up one after the other, in pips after the spread, oldest first. The
+/** The trades added up one after the other, in pips after the spread
+ * unless told otherwise, oldest first. The
  * shaded area is the distance from zero. Pointing at the line names the trade. The same
  * results are in the page's trade table, so screen readers get a summary here. */
-export default function RunningTotal({ trades }: { trades: ResultPoint[] }) {
+export default function RunningTotal({
+  trades,
+  format = formatPips,
+  unit = " pips",
+  costs = "after the spread",
+}: {
+  trades: ResultPoint[];
+  format?: (value: number) => string;
+  unit?: string;
+  costs?: string;
+}) {
   const [box, W] = useWidth<HTMLDivElement>();
   const H = W < 480 ? 200 : 260;
   const [picked, setPicked] = useState<number | null>(null);
 
   const totals = [0]; // totals[n]: after n trades
   for (const t of trades) totals.push(totals[totals.length - 1] + t.net);
-  const top = Math.max(5, ...totals);
-  const bottom = Math.min(-5, ...totals);
+  // A loop, since a trade record can be longer than a call takes arguments.
+  const top = totals.reduce((a, b) => Math.max(a, b), 5);
+  const bottom = totals.reduce((a, b) => Math.min(a, b), -5);
+  const end = format(totals[trades.length]);
+  const PAD = { ...EDGE, right: Math.max(66, end.length * 9 + 14) }; // room for the last total
   const x = (n: number) => PAD.left + (n / trades.length) * (W - PAD.left - PAD.right);
   const y = (pips: number) =>
     PAD.top + ((top - pips) / (top - bottom)) * (H - PAD.top - PAD.bottom);
@@ -46,18 +60,19 @@ export default function RunningTotal({ trades }: { trades: ResultPoint[] }) {
     setPicked(Math.min(last, Math.max(1, Math.round(share * last))));
   }
 
-  const end = formatPips(totals[last]);
   const count = `${last} ${last === 1 ? "trade" : "trades"}`;
   return (
     <div>
       <p className={styles.readout} aria-hidden="true">
         {shown === null ? (
-          <>{count} added up, oldest first, in pips after the spread</>
+          <>
+            {count} added up, oldest first, in{unit || " pounds"} {costs}
+          </>
         ) : (
           <>
             {day(trades[at - 1].at)}, {trades[at - 1].name}:{" "}
-            <strong>{formatPips(trades[at - 1].net)}</strong> pips, total{" "}
-            <strong>{formatPips(totals[at])}</strong>
+            <strong>{format(trades[at - 1].net)}</strong>
+            {unit}, total <strong>{format(totals[at])}</strong>
           </>
         )}
       </p>
@@ -66,7 +81,7 @@ export default function RunningTotal({ trades }: { trades: ResultPoint[] }) {
           viewBox={`0 0 ${W} ${H}`}
           className={styles.svg}
           role="img"
-          aria-label={`Running total of ${count} after the spread, ending at ${end} pips`}
+          aria-label={`Running total of ${count} ${costs}, ending at ${end}${unit}`}
           onPointerMove={pick}
           onPointerDown={pick}
           onPointerLeave={() => setPicked(null)}

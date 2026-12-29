@@ -37,7 +37,7 @@ The question it answers: *"FOMC is on Wednesday. What did GBP/USD do in the firs
 - More pairs, plus a "surprise vs consensus" analysis once enough forecast history exists (section 4.3). EUR/USD started 16 Dec 2026, see section 15.
 - Headline sentiment scoring (reuse the IMDb/DistilBERT work). Started 16 Dec 2026 with FinBERT, see section 14.
 - Alerts (for example Telegram/email 15 min before a high-impact event). Started 15 Dec 2026, see section 13.
-- Overlay of the user's own trades from an exported Coinbase CSV
+- Overlay of the user's own trades from an exported Coinbase CSV. Started 29 Dec 2026 as its own page, see section 37.
 
 ---
 
@@ -193,6 +193,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | `candles` | (`instrument`, `granularity`, `ts_utc`) PK, `o/h/l/c` mid, `bid_c`, `ask_c`, `volume` (tick count, not traded size), `complete`, `source` |
 | `news_items` | `id` PK (vendor id), `published_at_utc`, `headline`, `summary`, `source`, `url`, `category`, `fetched_at`. Inserted once per id; a later fetch of the same item changes nothing, so `fetched_at` is the first time it was seen. |
 | `ingest_runs` | `id`, `command`, `finished_at`, `summary`. One row per successful CLI run, so `/api/health` can show when each command last worked (added 14 Dec 2026). |
+| `coinbase_moves` | `key` PK, `at_utc`, `kind` (buy, sell, in, out), `usdc`, `gbp`, `fee`, `source`, `imported_at`, `gbp_usd`, `priced_at`. Eddy's own trades (section 37). |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
@@ -212,7 +213,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
   - Only complete candles are used. A NULL metric is stored with `null_reason` saying why, for example `5 missing minutes from 13:50 UTC`. It's never filled in.
 - `fxlens compute reactions --event CODE` computes these for every release whose hour has finished and upserts one row per release and instrument. Releases with no stored candles are skipped and listed, not stored.
 
-### 6.3 REST API (FastAPI, reads only except paper trading rules)
+### 6.3 REST API (FastAPI, reads only except paper trading rules and imported trades)
 
 | Method | Path | Returns |
 |---|---|---|
@@ -227,6 +228,9 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
 | POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
 | DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
+| GET | `/api/trades` | Eddy's own Coinbase round trips and their totals (section 37) |
+| POST | `/api/trades/import` | Store the USDC rows of one Coinbase export (JSON body with the CSV text) |
+| DELETE | `/api/trades` | Delete every imported trade |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
 | GET | `/api/health` | DB status plus last successful run per ingest command |
@@ -234,7 +238,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens serve` (http://127.0.0.1:8000).
 
 How the endpoints behave (decided 14 Dec 2026):
-- The API reads the database and never calls a vendor. The paper trading endpoints (section 23) are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
+- The API reads the database and never calls a vendor. The paper trading endpoints (section 23) and the trade import (section 37) are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
 - `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
 - `/api/events/{code}/history` returns past releases newest first, with `metrics` set once `fxlens compute reactions` has run.
 - `/api/news?ccy=GBP` keeps headlines whose headline or summary mentions the currency, by keyword (`domain/news_filter.py`). Finnhub's own tags are too loose for this.
@@ -714,3 +718,16 @@ Started 29 Dec 2026 (Eddy's ask: would it help to know when to buy in?). This is
   - **When to buy:** neither the first five minutes nor the 20 day average made a difference that could not be luck.
   - **Pick, then check:** the best of 132 versions on 2017 to 2022 (FOMC, bought after, 4 weeks) made 2.14 a trade then and lost 0.16 a trade from 2023.
   - **Costs:** at 0.05% each way the big five lost 1.06 a trade before and 0.77 after.
+
+## 37. v2: Eddy's own Coinbase trades
+
+Started 29 Dec 2026 (Eddy's ask). The studies so far use OANDA's prices and made-up rules. This page (`/trades`, "My trades") shows what his own trades from pounds to USDC and back really made. He also says that part of his profit came from sudden Coinbase price swings that the pound itself did not make, so the page separates the two.
+
+- **Getting the trades in:** he picks his Coinbase CSV exports on the page. It reads the transaction history (with or without the ID column) and the old Coinbase Pro account and fills reports. Adding a file again, or one with overlapping dates, stores nothing twice.
+- **Private:** the trades are never in the repo, a test, a picture or a log. For a transaction history the browser sends only the headings and the rows that mention USDC, so the name and the other coins stay on his computer. The database keeps the time, the amounts, the fee and the kind of each row. The encrypted backups (section 30) contain them too. The log of the hosted update is public, so its message has no counts. "Delete my trades" removes them from the database, while older backups run out after 90 days.
+- **A round trip** (`domain/coinbase.py`): each sale of USDC for pounds, matched with the oldest USDC still held (first in, first out). Sales within 10 minutes of each other are one. The result is pounds received minus pounds paid, both after fees. USDC that came in another way has no known cost, so its sale is left out and the amount is shown. USDC sent away or swapped for another coin uses up the oldest purchases without a result. Moves between Coinbase and Coinbase Pro are ignored.
+- **USDC not sold yet** is shown beside the total with what it is worth now. A trade that went wrong and is still being held would otherwise be missing from the record.
+- **The pound or Coinbase:** `fxlens update` looks up OANDA's GBP/USD for each trade (the last minute that ended by then, at most 5 minutes old). What the same USDC would have made at those two rates is the pound's part. The rest is Coinbase's price against the market's, less fees. A sale counts as "better than the market" when the rest is 0.25% of the amount or more, a limit set before any of his trades were seen. No split at weekends, when OANDA has no prices. USDC is taken as one dollar, which was not true in March 2023.
+- **Groups:** by Coinbase's price, by whether the first purchase was within an hour of a tracked release, and by year.
+- **Not a tax calculation:** HMRC uses other matching rules.
+- **Not checked yet:** the layout of Eddy's own export. The readers follow the column names and trade notes in BittyTax's open source Coinbase parsers and were tested on made-up files.

@@ -14,6 +14,9 @@ it.each([
   ["DELETE", "/api/paper/rules", "not-allowed"],
   ["PUT", "/api/paper/rules/12", "not-allowed"],
   ["POST", "/api/paper/rules/12/stop/x", "not-allowed"],
+  ["POST", "/api/trades/import", "api"],
+  ["DELETE", "/api/trades", "api"],
+  ["POST", "/api/trades", "not-allowed"],
   ["POST", "/api/jobs/alerts", "not-allowed"],
   ["POST", "/api/events", "not-allowed"],
 ])("%s %s goes to %s", (method, path, expected) => {

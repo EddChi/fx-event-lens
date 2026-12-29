@@ -1,9 +1,9 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import { deletePath, postJson, type PaperRule } from "../api";
 import Band from "../components/Band";
 import table from "../components/BandTable.module.css";
 import BigFigure from "../components/BigFigure";
+import ConfirmButton from "../components/ConfirmButton";
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
 import RunningTotal from "../components/RunningTotal";
@@ -199,52 +199,5 @@ function RulePanel({ rule, onChange }: { rule: PaperRule; onChange: () => void }
         </div>
       )}
     </Panel>
-  );
-}
-
-interface ConfirmProps {
-  label: string;
-  question: string;
-  yes: string;
-  act: () => Promise<unknown>;
-  onDone: () => void;
-}
-
-/** A button that asks once before it acts. */
-function ConfirmButton({ label, question, yes, act, onDone }: ConfirmProps) {
-  const [asking, setAsking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function confirm() {
-    try {
-      await act();
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  if (!asking) {
-    return (
-      <button type="button" className={styles.button} onClick={() => setAsking(true)}>
-        {label}
-      </button>
-    );
-  }
-  return (
-    <span className={styles.confirm}>
-      <span className="small">{question}</span>
-      <button type="button" className={styles.button} onClick={confirm}>
-        {yes}
-      </button>
-      <button type="button" className={styles.button} onClick={() => setAsking(false)}>
-        Cancel
-      </button>
-      {error && (
-        <span role="alert" className="small">
-          {error}
-        </span>
-      )}
-    </span>
   );
 }

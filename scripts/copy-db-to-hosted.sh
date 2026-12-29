@@ -48,6 +48,14 @@ if [ "$(hosted -Atc "select to_regclass('public.ingest_runs') is not null")" = "
     echo "Copying would replace them. Nothing changed. To do it anyway, add --replace-live."
     exit 1
 fi
+# Imported Coinbase trades (spec section 37) are normally only on the hosted copy.
+if [ "$(hosted -Atc "select to_regclass('public.coinbase_moves') is not null")" = "t" ] &&
+    [ "$(hosted -Atc "select count(*) from coinbase_moves")" != "0" ] &&
+    [ "${1:-}" != "--replace-live" ]; then
+    echo "The hosted copy holds your imported Coinbase trades, which copying would replace."
+    echo "Nothing changed. To do it anyway, add --replace-live."
+    exit 1
+fi
 printf "Replace the hosted data with the local data? Type yes: "
 read -r answer
 if [ "$answer" != "yes" ]; then

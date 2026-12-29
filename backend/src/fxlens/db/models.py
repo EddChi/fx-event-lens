@@ -35,6 +35,7 @@ UtcDateTime = DateTime(timezone=True)
 Price = Numeric(12, 6)
 Value = Numeric(18, 6)
 Pips = Numeric(8, 1)
+Amount = Numeric(20, 8)
 
 
 class Base(DeclarativeBase):
@@ -216,3 +217,21 @@ class PaperTrade(Base):
     skipped: Mapped[str | None] = mapped_column(Text)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
     message_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class CoinbaseMove(Base):
+    """USDC bought or sold for pounds in Eddy's own Coinbase exports, or moved in or out
+    another way (spec section 37). Nothing else in an export is stored."""
+
+    __tablename__ = "coinbase_moves"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)  # same row, same key
+    at_utc: Mapped[datetime] = mapped_column(UtcDateTime)
+    kind: Mapped[str] = mapped_column(String(8))  # buy, sell, in or out
+    usdc: Mapped[Decimal] = mapped_column(Amount)
+    gbp: Mapped[Decimal | None] = mapped_column(Amount)  # paid or received, after the fee
+    fee: Mapped[Decimal | None] = mapped_column(Amount)
+    source: Mapped[str] = mapped_column(String(16))  # history or pro
+    imported_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    gbp_usd: Mapped[Decimal | None] = mapped_column(Price)  # the market's rate at that moment
+    priced_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # when it was looked up

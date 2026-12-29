@@ -8,6 +8,7 @@ import EventHistory from "./pages/EventHistory";
 import Events from "./pages/Events";
 import NotFound from "./pages/NotFound";
 import ThisWeek from "./pages/ThisWeek";
+import Trades from "./pages/Trades";
 import styles from "./App.module.css";
 
 export default function App() {
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="/events/:code/latest" element={<LatestRelease />} />
           <Route path="/backtest" element={<Backtest />} />
           <Route path="/paper" element={<Paper />} />
+          <Route path="/trades" element={<Trades />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

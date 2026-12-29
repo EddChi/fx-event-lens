@@ -13,6 +13,8 @@
    Telegram, for releases whose exit is more than 6 hours ago. The alerts job announces
    newer ones; this fills in results on a machine that does not run it (section 25)
 
+8. trade rates: GBP/USD at each imported Coinbase trade that has none yet (section 37)
+
 A step that fails (no key, vendor down, rate limited) is reported and the next step
 still runs. Each step that works is logged in ingest_runs under its own command name,
 so /api/health shows it. Meant to be run by Windows Task Scheduler (scripts/), but it
@@ -49,6 +51,7 @@ from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
+from fxlens.trades import add_market_rates
 
 GRANULARITY = "M1"
 HISTORY_START = RECENT_FROM.date()  # first fetch of an event goes back to here
@@ -309,6 +312,15 @@ def run_update(
         done("paper", "paper trading", f"{len(recorded)} release(s) recorded")
     except Exception as err:  # never let one rule stop the update
         failed("paper", f"{type(err).__name__}: {err}")
+
+    # 8. the market's rate at Eddy's own trades. No figures in the message, not even how many
+    # trades: the log of the hosted update is public, like the repo.
+    if oanda is not None:
+        try:
+            _, left = add_market_rates(engine, oanda, now)
+            done("trade rates", "trade rates", "more next time" if left else "up to date")
+        except (requests.RequestException, KeyError) as err:
+            failed("trade rates", type(err).__name__)
 
     summary = "; ".join(f"{r.step} {'ok' if r.ok else 'FAILED'}" for r in results)
     record_run(engine, "update", summary, finished_at=now)

@@ -226,6 +226,8 @@ def test_openapi_docs(client):
         "/api/paper/rules",
         "/api/paper/rules/{rule_id}",
         "/api/paper/rules/{rule_id}/stop",
+        "/api/trades",
+        "/api/trades/import",
         "/api/health",
     }
 

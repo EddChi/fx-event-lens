@@ -1,6 +1,6 @@
 """REST API (spec section 6.3). It reads the database and never calls a vendor. The only
-writes are saving, stopping and deleting paper trading rules (spec section 23); every data change is
-a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
+writes are paper trading rules (spec section 23) and Eddy's own Coinbase trades (section 37); every
+other data change is a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
 import secrets
@@ -51,6 +51,12 @@ from fxlens.api.schemas import (
     SurpriseGroup,
     SurpriseStudy,
     SurpriseTrades,
+    TradeGroup,
+    TradeHolding,
+    TradesImported,
+    TradesIn,
+    TradesOut,
+    TradeTrip,
     UpcomingEvent,
     Window,
 )
@@ -75,6 +81,7 @@ from fxlens.domain.backtest import (
     Summary,
 )
 from fxlens.domain.backtest import summarise as summarise_trades
+from fxlens.domain.coinbase import Group, UnknownFile, tally
 from fxlens.domain.expect import Size, Tally
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.paths import PATH_MINUTES
@@ -98,6 +105,7 @@ from fxlens.shared import shared_minutes
 from fxlens.sources.oanda import GRANULARITY_SECONDS
 from fxlens.spread import event_spreads
 from fxlens.surprise_study import STUDY_EVENTS, run_study
+from fxlens.trades import delete_all, import_export, trade_record
 from fxlens.upcoming import coming_events
 
 GRID_MAX = 12  # entry or exit times in one grid request
@@ -146,7 +154,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
     app = FastAPI(
         title="FX Event Lens",
         description="GBP/USD and EUR/USD price reactions around economic releases. Reads only, "
-        "except saving, stopping and deleting paper trading rules.",
+        "except for paper trading rules and imported Coinbase trades.",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -765,6 +773,26 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             raise HTTPException(404, f"No rule {rule_id}")
         return Response(status_code=204)
 
+    @app.get("/api/trades", response_model=TradesOut)
+    def trades(conn: Conn) -> TradesOut:
+        """Eddy's own Coinbase round trips from pounds to USDC and back (spec section 37)."""
+        return _trades_out(conn)
+
+    @app.post("/api/trades/import", response_model=TradesImported)
+    def trades_import(body: TradesIn, request: Request, now: Now) -> TradesImported:
+        """Store the USDC rows of one Coinbase export. The same rows again change nothing."""
+        try:
+            done = import_export(request.app.state.engine, body.text, now)
+        except UnknownFile as err:
+            raise HTTPException(422, str(err)) from None
+        return TradesImported(added=done.added, known=done.known, unread=dict(done.unread))
+
+    @app.delete("/api/trades", status_code=204)
+    def trades_delete(request: Request) -> Response:
+        """Delete every imported Coinbase trade."""
+        delete_all(request.app.state.engine)
+        return Response(status_code=204)
+
     @app.get("/api/health", response_model=Health)
     def health(request: Request):
         """Database status and the last successful run of each CLI command."""
@@ -783,6 +811,62 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         return Health(database="ok", last_runs=runs)
 
     return app
+
+
+def _group_out(heading: str, name: str, g: Group) -> TradeGroup:
+    return TradeGroup(
+        heading=heading,
+        name=name,
+        trips=g.trips,
+        won=g.won,
+        profit=float(g.profit),
+        percent=float(g.percent),
+        held_hours=g.held.total_seconds() / 3600,
+    )
+
+
+def _trades_out(conn: Session) -> TradesOut:
+    found = trade_record(conn)
+    record, total = found.record, tally(found.record.trips)
+    holding = None
+    if record.open_usdc > 0:
+        at, rate = found.last_rate or (None, None)
+        holding = TradeHolding(
+            usdc=float(record.open_usdc),
+            paid=float(record.open_paid),
+            worth=float(record.open_usdc / rate) if rate else None,
+            priced_at=at,
+        )
+    return TradesOut(
+        first=found.first,
+        last=found.last,
+        imported_at=found.imported_at,
+        total=total and _group_out("", "All", total),
+        fees=float(sum(t.fees for t in record.trips)),
+        holding=holding,
+        unmatched_usdc=float(record.unmatched_usdc),
+        moved_out_usdc=float(record.moved_out),
+        waiting=found.waiting,
+        groups=[_group_out(*g) for g in found.groups],
+        trips=[
+            TradeTrip(
+                opened=t.trip.opened,
+                closed=t.trip.closed,
+                held_hours=t.trip.held.total_seconds() / 3600,
+                usdc=float(t.trip.usdc),
+                paid=float(t.trip.paid),
+                received=float(t.trip.received),
+                fees=float(t.trip.fees),
+                profit=float(t.trip.profit),
+                percent=float(t.trip.percent),
+                from_pound=_num(t.trip.from_pound),
+                from_coinbase=_num(t.trip.from_coinbase),
+                bought_near=t.bought_near,
+                sold_near=t.sold_near,
+            )
+            for t in found.trips
+        ],
+    )
 
 
 def _summary_out(s: Summary) -> BacktestSummary:

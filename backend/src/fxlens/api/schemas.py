@@ -337,3 +337,62 @@ class PaperRuleOut(BaseModel):
 class PaperSaved(BaseModel):
     created: bool  # False: the same rule was already being watched
     rule: PaperRuleOut
+
+
+class TradesIn(BaseModel):
+    text: str = Field(max_length=4_000_000)  # one CSV; the host takes at most 4.5 MB
+
+
+class TradesImported(BaseModel):
+    added: int
+    known: int  # stored before
+    unread: dict[str, int]  # USDC rows not understood, by transaction type
+
+
+class TradeTrip(BaseModel):
+    opened: datetime  # the first purchase that this sale used up
+    closed: datetime
+    held_hours: float  # average, weighted by amount
+    usdc: float
+    paid: float  # pounds
+    received: float
+    fees: float
+    profit: float
+    percent: float
+    from_pound: float | None  # the part GBP/USD explains; None without a market rate
+    from_coinbase: float | None  # the rest of the profit
+    bought_near: list[str]  # events released within an hour of the purchase
+    sold_near: list[str]
+
+
+class TradeGroup(BaseModel):
+    heading: str
+    name: str
+    trips: int
+    won: int
+    profit: float
+    percent: float  # the middle trip
+    held_hours: float  # the middle trip
+
+
+class TradeHolding(BaseModel):
+    usdc: float
+    paid: float
+    worth: float | None  # at the last stored GBP/USD price
+    priced_at: datetime | None
+
+
+class TradesOut(BaseModel):
+    """Eddy's own Coinbase trades (spec section 37)."""
+
+    first: datetime | None
+    last: datetime | None
+    imported_at: datetime | None
+    total: TradeGroup | None
+    fees: float
+    holding: TradeHolding | None
+    unmatched_usdc: float  # sold for pounds, not bought with pounds in these files
+    moved_out_usdc: float
+    waiting: int  # trades whose market rate is still to be looked up
+    groups: list[TradeGroup]
+    trips: list[TradeTrip]  # newest first

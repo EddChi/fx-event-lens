@@ -1,5 +1,5 @@
 // Types and fetch helpers for the API (spec section 6.3). It only reads, except for
-// saving, stopping and deleting paper trading rules (spec section 23).
+// paper trading rules (spec section 23) and imported Coinbase trades (section 37).
 
 export interface UpcomingEvent {
   release_at_utc: string;
@@ -364,4 +364,52 @@ export interface PaperRule {
 export interface PaperSaved {
   created: boolean; // false: the same rule was already being watched
   rule: PaperRule;
+}
+
+/** One sale of USDC for pounds, with the purchases it used up (spec section 37). */
+export interface TradeTrip {
+  opened: string; // the first of those purchases
+  closed: string;
+  held_hours: number; // average, weighted by amount
+  usdc: number;
+  paid: number; // pounds
+  received: number;
+  fees: number;
+  profit: number;
+  percent: number;
+  from_pound: number | null; // the part GBP/USD explains; null without a market rate
+  from_coinbase: number | null; // the rest of the profit
+  bought_near: string[]; // events released within an hour of the purchase
+  sold_near: string[];
+}
+
+export interface TradeGroup {
+  heading: string;
+  name: string;
+  trips: number;
+  won: number;
+  profit: number;
+  percent: number; // the middle trip
+  held_hours: number; // the middle trip
+}
+
+/** GET /api/trades: the user's own Coinbase record. */
+export interface Trades {
+  first: string | null;
+  last: string | null;
+  imported_at: string | null;
+  total: TradeGroup | null;
+  fees: number;
+  holding: { usdc: number; paid: number; worth: number | null; priced_at: string | null } | null;
+  unmatched_usdc: number;
+  moved_out_usdc: number;
+  waiting: number;
+  groups: TradeGroup[];
+  trips: TradeTrip[]; // newest first
+}
+
+export interface TradesImported {
+  added: number;
+  known: number;
+  unread: Record<string, number>; // USDC rows not understood, by transaction type
 }
