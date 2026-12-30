@@ -19,6 +19,8 @@ from pydantic import BaseModel
 from fxlens.api.app import create_app, get_now
 from fxlens.config import load_api_key, load_oanda_settings, load_telegram_settings
 from fxlens.paper import oanda_quotes
+from fxlens.price_alerts import market_minutes
+from fxlens.sources.coinbase import CoinbaseClient
 from fxlens.sources.forexfactory import fetch_this_week
 from fxlens.sources.oanda import OandaClient
 from fxlens.sources.telegram import TelegramClient
@@ -50,6 +52,7 @@ def add_jobs(app: FastAPI) -> None:
             fetch_this_week,
             oanda_bars(client),
             oanda_quotes(client),
+            market_minutes(CoinbaseClient(), client),
             now,
         )
         return JSONResponse(

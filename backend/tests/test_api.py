@@ -227,6 +227,8 @@ def test_openapi_docs(client):
         "/api/paper/rules/{rule_id}",
         "/api/paper/rules/{rule_id}/stop",
         "/api/outlook",
+        "/api/price-alerts",
+        "/api/price-alerts/{alert_id}",
         "/api/health",
     }
 

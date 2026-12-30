@@ -3,11 +3,14 @@
 export type Route = "api" | "assets" | "not-allowed";
 
 // The only changes the site can make: saving, stopping and deleting paper trading rules
-// (spec section 28). The alerts job is not here: only the timer calls it, straight at the API.
+// (spec section 28), and saving and deleting price alerts (section 38). The alerts job is not
+// here: only the timer calls it, straight at the API.
 const WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/paper\/rules$/],
   ["POST", /^\/api\/paper\/rules\/\d+\/stop$/],
   ["DELETE", /^\/api\/paper\/rules\/\d+$/],
+  ["POST", /^\/api\/price-alerts$/],
+  ["DELETE", /^\/api\/price-alerts\/\d+$/],
 ];
 
 export function isRead(method: string): boolean {
@@ -22,7 +25,7 @@ export function route(method: string, pathname: string): Route {
 }
 
 /** A change must come from a page of this site. Browsers send Origin with every POST and
- * DELETE, so another site cannot use a signed-in browser to change the rules. */
+ * DELETE, so another site cannot use a signed-in browser to change the rules or alerts. */
 export function fromThisSite(request: Request): boolean {
   return request.headers.get("origin") === new URL(request.url).origin;
 }

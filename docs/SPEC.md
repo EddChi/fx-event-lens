@@ -176,7 +176,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 ```
 
 ### Design principles
-- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving, stopping and deleting paper trading rules (section 23, decided 18 Dec 2026).
+- **Explicit, not magic:** every data pull is a named CLI command you run yourself (or a cron/GitHub Actions job that calls the same command). The API never fetches from vendors on page load. Its only writes are saving, stopping and deleting paper trading rules (section 23, decided 18 Dec 2026), and saving and deleting price alerts (section 38).
 - **Idempotent:** re-running a command for the same date range changes nothing. Upserts use natural keys.
 - **Provenance:** every row has `source` (and `fetched_at` where the vendor data can change). Raw vendor responses are archived as JSON files under `data/raw/<vendor>/...` (git-ignored), one file per request, decided 14 Dec 2026. Re-fetching the same range overwrites the same file. Calendar and news fetches are not ranges, so each fetch gets its own file named by the UTC fetch time (for example `data/raw/forexfactory/thisweek/20261214T090000Z.json`). A Forex Factory block page is archived too, as `.txt`, so it counts as a fetch for the 5 minute guard.
 - **One client per vendor** behind a small interface, so a source can be swapped (for example OANDA to Dukascopy) without touching analysis code.
@@ -195,6 +195,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | `ingest_runs` | `id`, `command`, `finished_at`, `summary`. One row per successful CLI run, so `/api/health` can show when each command last worked (added 14 Dec 2026). |
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
 | `outlook_calls` | `week` PK (its Wednesday), `decided_at`, `view`, the figures behind it for each country, `price`, `price_4w`, `price_13w`. A call is stored once and never changed; only the prices are filled in later (section 37). |
+| `price_alerts` | `id`, `market`, `direction`, `price` (a level) or `percent` and `window_minutes` (a fast move), `created_at`, `last_hit_at`, `last_price`, `last_sent_at` (section 38) |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
 
@@ -213,7 +214,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
   - Only complete candles are used. A NULL metric is stored with `null_reason` saying why, for example `5 missing minutes from 13:50 UTC`. It's never filled in.
 - `fxlens compute reactions --event CODE` computes these for every release whose hour has finished and upserts one row per release and instrument. Releases with no stored candles are skipped and listed, not stored.
 
-### 6.3 REST API (FastAPI, reads only except paper trading rules)
+### 6.3 REST API (FastAPI, reads only except paper trading rules and price alerts)
 
 | Method | Path | Returns |
 |---|---|---|
@@ -228,6 +229,9 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
 | POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
 | DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
+| GET | `/api/price-alerts` | Price alerts, newest first (section 38) |
+| POST | `/api/price-alerts` | Save a price alert (JSON body; section 38) |
+| DELETE | `/api/price-alerts/{id}` | Delete a price alert |
 | GET | `/api/occurrences/{id}/window?before=30&after=120&gran=M1` | Candles plus the release timestamp for the chart |
 | GET | `/api/news?ccy=GBP&hours=24` | Headlines |
 | GET | `/api/outlook` | The week's lean towards dollars or pounds, its live record and the study's hit rates (section 37) |
@@ -236,7 +240,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 OpenAPI docs are generated automatically at `/docs`. Start the API with `fxlens serve` (http://127.0.0.1:8000).
 
 How the endpoints behave (decided 14 Dec 2026):
-- The API reads the database and never calls a vendor. The paper trading endpoints (section 23) are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
+- The API reads the database and never calls a vendor. The paper trading (section 23) and price alert (section 38) endpoints are the only ones that write, so the window endpoint returns an empty candle list until `fxlens ingest prices` has fetched that release.
 - `/api/events/upcoming` lists rows from the latest Forex Factory snapshot (with forecast and previous), filtered by `ccy` and `impact` (default `high`). Seeded dates in the range that the snapshot does not cover are added with `source = "seed"`. Forex Factory rows are linked to our event codes by currency and title (`domain/calendar.py`), which gives the click-through from an upcoming event to its history. A row with an unknown title has no event code.
 - `/api/events/{code}/history` returns past releases newest first, with `metrics` set once `fxlens compute reactions` has run.
 - `/api/news?ccy=GBP` keeps headlines whose headline or summary mentions the currency, by keyword (`domain/news_filter.py`). Finnhub's own tags are too loose for this.
@@ -254,6 +258,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 5. **Backtest** (sections 18, 24 and 26). Address `/backtest`.
 6. **Paper trading** (section 23). Address `/paper`.
 7. **Outlook** (section 37). Address `/outlook`.
+8. **Price alerts** (section 38). Address `/alerts`.
 
 ---
 
@@ -572,12 +577,12 @@ Started 22 Dec 2026 (Eddy's ask): CI through GitHub workflows, with Cloudflare a
 Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac being awake. The timers compared are in ADR 0007; the set-up steps are in `docs/hosting.md`.
 
 - **Timer:** Supabase Cron calls `POST /api/jobs/alerts` on the hosted API every 5 minutes (`hosting/supabase/start-alerts.sql`). The API key it sends is in Supabase Vault. Only `fxlens.api.hosted` has this address, it needs the same key as everything else, and the Worker does not pass it on.
-- **One call** does what one pass of `fxlens alerts watch` does, with the same code: alerts, summaries, paper trading. If one part fails, the others still run, the answer is a 500 that names the part, and the next call tries again. Errors carry a type or Telegram's own description, never an address or a key.
+- **One call** does what one pass of `fxlens alerts watch` does, with the same code: alerts, summaries, paper trading, price alerts (live mode only). If one part fails, the others still run, the answer is a 500 that names the part, and the next call tries again. Errors carry a type or Telegram's own description, never an address or a key.
 - **Times:** releases are nearly always on a multiple of 5 minutes, so the alert goes out about 15 minutes before. The lead time is 16 minutes, so that a call a moment early still sees the release. Summaries and paper trading results come up to 5 minutes later than from a computer that checks every minute.
 - **Never twice:** the `alerts_sent` and `paper_trades` records work as before, and a PostgreSQL advisory lock makes a call do nothing while an earlier one is still working.
 - **Silent and live:** the body `{"send": false}` records everything as usual, times included, but sends nothing. That is how the timer starts, so its `alerts_sent.sent_at` can be compared with the Mac's. `hosting/supabase/go-live.sql` switches to `true`. Nothing recorded in silent mode is sent again. In silent mode the "sent" times mean "would have been sent".
 - **Calendar:** nothing stays on disk between calls, so the guard reads `ingest_runs`: fetch when nothing has fetched for 6 hours, trying at most every 30 minutes. A calendar more than 24 hours old counts as an error, because releases could be missing from it.
-- **Rules on the site:** the Worker passes on saving, stopping and deleting paper trading rules, and nothing else that changes data. It refuses a change whose `Origin` header is not the site itself, so another web page cannot use a signed-in browser.
+- **Rules on the site:** the Worker passes on saving, stopping and deleting paper trading rules, saving and deleting price alerts (section 38), and nothing else that changes data. It refuses a change whose `Origin` header is not the site itself, so another web page cannot use a signed-in browser.
 - **One home for the rules:** once live, the hosted database has the newest rules and trades. `scripts/copy-db-to-hosted.sh` then refuses to replace them unless given `--replace-live`. Rules saved on a computer are not seen by the online alerts.
 - **If it stops:** each pass without errors replaces one `timed alerts` row in `ingest_runs`. `fxlens alerts status` fails when that row is more than 30 minutes old, and the `check-updates.yml` workflow runs it when the repository variable `ALERTS_ONLINE` is `true`, so GitHub sends an email.
 - **Data updates** (added 24 Dec 2026, Eddy's pick): the same timer starts `update.yml` through GitHub's API at 09:37, 16:37 and 21:37 UK time (`hosting/supabase/start-updates.sql`), because GitHub's own schedule was hours late. The timer runs in UTC, so it wakes at both the winter and summer hour and only acts at the right one. The work stays on GitHub and uses no Vercel time. The token is in Supabase Vault and can only manage this repository's Actions.
@@ -767,3 +772,19 @@ Added 29 Dec 2026 (Eddy chose a gauge with a live record). It has its own page, 
 - **One record for each database:** the website, the PC and the Mac each store their own. The website's is the one to read, because its updates run every day. `scripts/copy-db-to-hosted.sh` would replace it.
 - **US inflation for October 2025 was never published** (government shutdown), so there is no yearly change for October 2026 either. The calls then use September's figures until November's count.
 - **Not verified yet:** whether the Bank of England and FRED's download page answer GitHub's servers. If not, the update says "outlook FAILED" and the other steps still run.
+
+## 38. v2: price alerts
+
+Started 29 Dec 2026 (Eddy's ask). A Telegram message when a price gets where you want it, so nobody has to watch the chart. It saves time. It does not predict anything, and the study in section 36 found no edge in waiting for +0.5%.
+
+- **Two kinds.** A **price** to reach, from below or above: one message, then done. A **fast move** of at least a chosen percentage (0.1 to 20) within 15 minutes, 1 hour or 4 hours, up, down or either way: it stays on until deleted.
+- **Two markets.** USDC-GBP on Coinbase, the pair Eddy trades, and GBP/USD from OANDA. Coinbase's price can jump on its own when a large order empties the book, which OANDA's never shows. USDC-GBP is pounds per USDC, so it goes the other way to GBP/USD.
+- **Jumps shorter than the check are seen.** Each pass reads one-minute candles since the alert was saved, at most 290 minutes back, and looks at the high and low of every minute. A pass every 5 minutes therefore misses nothing in between. The message still comes afterwards: up to about 5 minutes online, about 1 minute from a computer. A spike that lasts seconds is over by then, so these alerts tell you it happened and cannot be used to trade it. A resting limit order on Coinbase can.
+- **How a move is measured** (`domain/price_alerts.py`): a rise is the high of a minute against the lowest price of the window before it, or that minute's own open; a fall is the mirror image. Within one minute it is unknown whether the high or the low came first, so those two are never compared.
+- **No repeats.** Prices from before the alert was saved never count. After a move alert's message, only prices after that message count, so one jump sends one message. A failed send records nothing, and the next pass tries again.
+- **Source:** Coinbase Exchange's public candles (`sources/coinbase.py`), free and without a key: 300 candles a request and 10 requests a second at most (documentation read 29 Dec 2026). A minute without a trade has no candle. GBP/USD uses the OANDA token the alerts already have. Nothing is fetched when no alert is waiting, and nothing fetched is stored.
+- **Where:** the Price alerts page (`/alerts`), at most 20 waiting. `fxlens alerts check` and `watch` and the online timer (section 28) run the pass last, after the release messages. If one market cannot be reached, the other is still checked.
+- **Silent mode** skips price alerts, because a price alert that went off silently would be used up without a message. They start when the online alerts go live.
+- **One home:** the website and each computer keep their own alerts, like paper trading rules. Save them where the messages come from.
+- **Checked on 29 Dec 2026** with real Coinbase prices: 279 of the last 290 minutes had a trade, and a price and a move alert went off at the right minutes.
+- **Not verified yet:** whether Coinbase answers Vercel's servers, a GBP/USD alert on real OANDA prices, and a real message on the phone.

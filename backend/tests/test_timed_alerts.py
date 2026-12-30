@@ -19,8 +19,10 @@ from fxlens.cli import app as cli
 from fxlens.db.models import AlertSent, CalendarSnapshot, IngestRun, PaperTrade
 from fxlens.db.runs import record_run
 from fxlens.domain.backtest import Quote, Rule
+from fxlens.domain.price_alerts import Level, PriceBar
 from fxlens.domain.reactions import Bar
 from fxlens.paper import add_rule
+from fxlens.price_alerts import add_alert
 from fxlens.seed import run_seed
 from fxlens.sources.telegram import TelegramError
 from fxlens.timed_alerts import CALENDAR, COMMAND, LOCK, last_run, refresh_calendar, run_pass
@@ -47,6 +49,10 @@ def quotes(_pair, start, end):
     ]
 
 
+def minutes(_market, start, _end):
+    return [PriceBar(start, PRICE, PRICE, PRICE, PRICE)]
+
+
 def no_fetch():
     raise AssertionError("the calendar was fresh")
 
@@ -63,7 +69,7 @@ def db(engine, seeds_dir):
 
 
 def go(db, send, now, fetch=no_fetch):
-    return run_pass(db, send, fetch, bars, quotes, now)
+    return run_pass(db, send, fetch, bars, quotes, minutes, now)
 
 
 def test_live_passes_send_each_message_once(db):
@@ -101,10 +107,18 @@ def test_one_failing_part_does_not_stop_the_others(db):
         raise requests.ConnectionError("https://secret.example")
 
     go(db, None, BEFORE)
-    result = run_pass(db, None, no_fetch, broken, quotes, AFTER)
+    result = run_pass(db, None, no_fetch, broken, quotes, minutes, AFTER)
     assert result.errors == ["summaries: ConnectionError"]  # no address in it
     assert result.paper == 1
     assert last_run(db, COMMAND) == BEFORE  # a failed pass does not count as working
+
+
+def test_price_alerts_wait_for_live_mode(db):
+    add_alert(db, "USDC-GBP", Level("up", D("1.2")), BEFORE - timedelta(minutes=10))
+    assert go(db, None, BEFORE).prices == 0  # silent mode must not use it up
+    sent = []
+    assert go(db, sent.append, BEFORE + timedelta(minutes=5)).prices == 1
+    assert sent[-1].startswith("Price alert: USDC-GBP on Coinbase rose to 1.2000")
 
 
 def test_a_failed_send_is_tried_again(db):

@@ -403,3 +403,18 @@ export interface Outlook {
   }[];
   history: { start: string; view: Lean; dollar: number | null }[]; // newest first
 }
+
+/** One alert from GET /api/price-alerts (spec section 38). */
+export interface PriceAlert {
+  id: number;
+  market: string;
+  direction: "up" | "down" | "either";
+  price: number | null; // set for a level
+  percent: number | null; // set, with minutes, for a fast move
+  minutes: number | null;
+  created_at: string;
+  done: boolean; // a level that has gone off; a move alert stays on
+  last_hit_at: string | null; // the minute the price was there
+  last_price: number | null;
+  last_sent_at: string | null;
+}

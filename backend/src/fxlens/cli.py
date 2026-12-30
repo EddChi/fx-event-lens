@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
+import requests
 import typer
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -59,11 +60,13 @@ from fxlens.paper import (
     stored_quotes,
     trades_for,
 )
+from fxlens.price_alerts import market_minutes, run_price_alerts
 from fxlens.round_trip import collect_dates, collect_prices, load_bars, load_releases, open_dates
 from fxlens.round_trip import folder as round_trip_folder
 from fxlens.round_trip import report as round_trip_report
 from fxlens.seed import run_seed
 from fxlens.sentiment import SentimentNotInstalled, compute_sentiment, finbert_scorer
+from fxlens.sources.coinbase import CoinbaseClient
 from fxlens.sources.financecalendar import (
     CONSENSUS_SERIES,
     FinanceCalendarClient,
@@ -783,7 +786,7 @@ def update_status(
 
 alerts_app = typer.Typer(
     help="Telegram alerts shortly before high-impact USD and GBP releases, a summary "
-    "of the GBP/USD move about an hour after each, and paper trading results.",
+    "of the GBP/USD move about an hour after each, paper trading results and price alerts.",
     no_args_is_help=True,
 )
 app.add_typer(alerts_app, name="alerts")
@@ -870,14 +873,24 @@ def _paper_quotes(engine):
     return stored_quotes(engine) if made is None else oanda_quotes(made)
 
 
+def _price_minutes():
+    """Minute prices for price alerts. GBP/USD alerts need an OANDA token, USDC-GBP none."""
+
+    def client() -> OandaClient:
+        s = load_oanda_settings()
+        return OandaClient(s.api_url, s.api_token)
+
+    return market_minutes(CoinbaseClient(), _optional(client))
+
+
 @alerts_app.command("check")
 def alerts_check(
     lead: Lead = 15,
     dry_run: Annotated[bool, typer.Option(help="Print the messages without sending.")] = False,
 ) -> None:
     """One pass: send an alert for each release due within the lead time, a summary for
-    each alerted release whose hour has finished, and the result of each paper trading
-    rule whose exit has passed."""
+    each alerted release whose hour has finished, the result of each paper trading rule
+    whose exit has passed, and each price alert whose price has been reached."""
     engine = make_engine(load_settings().database_url)
     now = datetime.now(UTC)
     note = refresh_calendar_if_stale(engine, fetch_this_week, raw_data_dir(), now)
@@ -914,6 +927,13 @@ def alerts_check(
         raise typer.Exit(1) from None
     for text in paper:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
+    try:
+        prices = run_price_alerts(engine, send, _price_minutes(), now)
+    except (TelegramError, requests.RequestException, RuntimeError) as err:
+        typer.echo(f"Price alerts failed: {type(err).__name__}: {err}")
+        raise typer.Exit(1) from None
+    for text in prices:
+        typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
 
 
 @alerts_app.command("watch")
@@ -932,6 +952,7 @@ def alerts_watch(
         raise typer.Exit(2)
     bars = _summary_bars()
     quotes = _paper_quotes(engine)
+    minutes = _price_minutes()
     typer.echo(f"{_stamp()} watching: alerts {lead} min before high-impact USD/GBP releases")
     if bars is None:
         typer.echo(f"{_stamp()} no OANDA_API_TOKEN, so no post-release summaries")
@@ -947,6 +968,8 @@ def alerts_watch(
                 typer.echo(f"{_stamp()} sent summary:\n{text}")
             for text in run_paper(engine, client.send, quotes, now):
                 typer.echo(f"{_stamp()} paper trading:\n{text}")
+            for text in run_price_alerts(engine, client.send, minutes, now):
+                typer.echo(f"{_stamp()} sent price alert:\n{text}")
         except Exception as err:  # keep watching whatever went wrong
             typer.echo(f"{_stamp()} error, will retry: {type(err).__name__}: {err}")
         time.sleep(every)

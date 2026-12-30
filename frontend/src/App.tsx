@@ -4,6 +4,7 @@ import Footer from "./components/Footer";
 import Backtest from "./pages/Backtest";
 import Outlook from "./pages/Outlook";
 import Paper from "./pages/Paper";
+import PriceAlerts from "./pages/PriceAlerts";
 import EventDetail, { LatestRelease } from "./pages/EventDetail";
 import EventHistory from "./pages/EventHistory";
 import Events from "./pages/Events";
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/backtest" element={<Backtest />} />
           <Route path="/paper" element={<Paper />} />
           <Route path="/outlook" element={<Outlook />} />
+          <Route path="/alerts" element={<PriceAlerts />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

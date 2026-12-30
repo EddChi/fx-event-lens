@@ -74,7 +74,7 @@
     width: 100%;
   }
 
-  /* On a phone the last page goes to a second line. */
+  /* On a phone the last pages go to a second line. */
   .nav {
     flex-wrap: wrap;
     justify-content: flex-start;
