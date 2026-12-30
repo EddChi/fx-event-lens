@@ -361,6 +361,25 @@ export interface PaperRule {
   trades: PaperTrade[]; // newest first
 }
 
+/** GET /api/paper/spikes: pretend trades on Coinbase's price spikes (spec section 39) */
+export interface Spikes {
+  since: string;
+  stake: number; // pounds in each trade
+  checked_to: string | null; // null: no check has run yet
+  order: { set_at: string; normal: number; price: number } | null; // null while a trade is open
+  trades: SpikeTrade[]; // newest first
+}
+
+export interface SpikeTrade {
+  bought_at: string;
+  buy_price: number;
+  target: number; // the normal price it waits to sell at
+  sold_at: string | null; // null: still open
+  sell_price: number | null;
+  reached: boolean | null; // false: sold after 24 hours, not back at normal
+  profit: number | null; // pounds on the stake, after fees
+}
+
 export interface PaperSaved {
   created: boolean; // false: the same rule was already being watched
   rule: PaperRule;

@@ -12,9 +12,10 @@
 7. paper: record paper trading results (spec section 23) from stored candles, without
    Telegram, for releases whose exit is more than 6 hours ago. The alerts job announces
    newer ones; this fills in results on a machine that does not run it (section 25)
-
 8. outlook: store this week's "dollars or pounds" call once, and the prices after earlier
    ones (spec section 37)
+9. spikes: work out the pretend trades on Coinbase's USDC-GBP price spikes (section 39),
+   without Telegram, up to 6 hours ago. The alerts job does the newer ones
 
 A step that fails (no key, vendor down, rate limited) is reported and the next step
 still runs. Each step that works is logged in ingest_runs under its own command name,
@@ -53,6 +54,8 @@ from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
+from fxlens.spikes import LATE as SPIKES_LATE
+from fxlens.spikes import FetchMinutes, run_spikes
 
 GRANULARITY = "M1"
 HISTORY_START = RECENT_FROM.date()  # first fetch of an event goes back to here
@@ -155,6 +158,7 @@ def run_update(
     sentiment: Callable[[], Scorer] | None = None,
     ons: OnsClient | None = None,
     outlook: OutlookSources | None = None,
+    minutes: FetchMinutes | None = None,
 ) -> list[StepResult]:
     results: list[StepResult] = []
     started = time.monotonic()
@@ -323,6 +327,16 @@ def run_update(
             done("outlook", "ingest outlook", ingest_outlook(engine, outlook, now))
         except (ValueError, KeyError, TypeError, requests.RequestException) as err:
             failed("outlook", f"{type(err).__name__}: {err}")
+
+    # 9. pretend trades on USDC-GBP price spikes, quietly (the alerts job sends the messages)
+    if minutes is None:
+        failed("spikes", "skipped")
+    else:
+        try:
+            run_spikes(engine, None, minutes, now, min_age=SPIKES_LATE)
+            done("spikes", "spike trades", "worked out up to 6 hours ago")
+        except (ValueError, KeyError, TypeError, requests.RequestException) as err:
+            failed("spikes", f"{type(err).__name__}: {err}")
 
     summary = "; ".join(f"{r.step} {'ok' if r.ok else 'FAILED'}" for r in results)
     record_run(engine, "update", summary, finished_at=now)

@@ -25,6 +25,7 @@ from fxlens.paper import add_rule
 from fxlens.price_alerts import add_alert
 from fxlens.seed import run_seed
 from fxlens.sources.telegram import TelegramError
+from fxlens.spikes import START, load_record
 from fxlens.timed_alerts import CALENDAR, COMMAND, LOCK, last_run, refresh_calendar, run_pass
 
 T = datetime(2026, 12, 16, 13, 30, tzinfo=UTC)
@@ -111,6 +112,18 @@ def test_one_failing_part_does_not_stop_the_others(db):
     assert result.errors == ["summaries: ConnectionError"]  # no address in it
     assert result.paper == 1
     assert last_run(db, COMMAND) == BEFORE  # a failed pass does not count as working
+
+
+def test_pretend_spike_trades_are_recorded_in_silent_mode_too(db):
+    def spike(_market, start, end):
+        times = [start + timedelta(minutes=i) for i in range(int((end - start).seconds / 60))]
+        hit = START + timedelta(hours=1)
+        return [PriceBar(t, D(1), D(1), D("0.99") if t == hit else D(1), D(1)) for t in times]
+
+    result = run_pass(db, None, lambda: "[]", bars, quotes, spike, START + timedelta(hours=2))
+    assert result.spikes == 1
+    with db.connect() as conn:
+        assert len(load_record(conn).trades) == 1
 
 
 def test_price_alerts_wait_for_live_mode(db):

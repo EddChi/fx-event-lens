@@ -1,0 +1,95 @@
+.record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.note {
+  max-width: 80ch;
+  margin-top: var(--space-5);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+.gain {
+  color: var(--color-up);
+}
+
+.loss {
+  color: var(--color-down);
+}
+
+@media (min-width: 1024px) {
+  /* The same two columns as the rules above. */
+  .record {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(48px, 6vw, 96px);
+    align-items: start;
+  }
+}
+
+/* On a phone each trade is two short lines with the result on the right. */
+@media (max-width: 639px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "when when result"
+      "buy sell held";
+    column-gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .table tbody tr > * {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .table .when {
+    grid-area: when;
+  }
+
+  .table .result {
+    grid-area: result;
+  }
+
+  .table .buy,
+  .table .sell,
+  .table .held {
+    font-size: var(--text-xs);
+  }
+
+  .table .buy {
+    grid-area: buy;
+  }
+
+  .table .sell {
+    grid-area: sell;
+  }
+
+  .table .held {
+    grid-area: held;
+    text-align: right;
+  }
+
+  .table .buy::before,
+  .table .sell::before {
+    content: attr(data-label) " ";
+    color: var(--color-text-muted);
+  }
+}

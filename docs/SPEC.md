@@ -196,6 +196,8 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | `reaction_metrics` | (`occurrence_id`, `instrument`) PK, `pips_t1`, `pips_t5`, `pips_t15`, `pips_t60`, `max_up_60`, `max_down_60`, `range_60`, `null_reason` (why a metric is NULL), `computed_at` |
 | `outlook_calls` | `week` PK (its Wednesday), `decided_at`, `view`, the figures behind it for each country, `price`, `price_4w`, `price_13w`. A call is stored once and never changed; only the prices are filled in later (section 37). |
 | `price_alerts` | `id`, `market`, `direction`, `price` (a level) or `percent` and `window_minutes` (a fast move), `created_at`, `last_hit_at`, `last_price`, `last_sent_at` (section 38) |
+| `spike_check` | One row: `checked_to`, and the order waiting now (`set_at`, `normal`, `order_price`; section 39) |
+| `spike_trades` | `bought_at` PK, `buy_price`, `target`, `sold_at` (empty while open), `sell_price`, `reached` (section 39) |
 
 **Database (decided 13 Dec 2026):** M0 and M1 need no database server. M1 works in a notebook, and anything stored locally goes in a SQLite file under `data/` (git-ignored). M2 starts by moving to **PostgreSQL 16** in Docker Compose, with Alembic migrations. Keep the SQLAlchemy models portable (no Postgres-only types before M2) so the move is cheap.
 
@@ -229,6 +231,7 @@ How `fxlens ingest history` fills `actual` and `previous` (decided 14 Dec 2026):
 | POST | `/api/paper/rules` | Save a rule for paper trading (JSON body; section 23) |
 | POST | `/api/paper/rules/{id}/stop` | Stop paper trading a rule; its trades are kept |
 | DELETE | `/api/paper/rules/{id}` | Delete a stopped rule and its trades (409 while it is running) |
+| GET | `/api/paper/spikes` | Pretend trades on Coinbase's price spikes, and the order waiting now (section 39) |
 | GET | `/api/price-alerts` | Price alerts, newest first (section 38) |
 | POST | `/api/price-alerts` | Save a price alert (JSON body; section 38) |
 | DELETE | `/api/price-alerts/{id}` | Delete a price alert |
@@ -256,7 +259,7 @@ The frontend lives in `frontend/` (React, Vite, TypeScript, React Router). In de
 3. **Event History**: last N releases as small multiples plus a summary statistics table. Address `/events/{code}`, reached from the "history" link on This Week (the click-through that marks M4 as done). Shows the last 8, 16 or 24 releases. The summary gives, per horizon, the number of releases with a value, the average, the median, the average size ignoring direction, and how many moved up or down. A "Did the first move hold?" table follows (section 17), then the spread around the release (section 22). Each small chart shows M1 candles from 10 minutes before to 60 minutes after the release and opens Event Detail.
 4. **Events** (added 18 Dec 2026, section 19): every tracked event for the pair, with links to its history and to the backtest. Address `/events`.
 5. **Backtest** (sections 18, 24 and 26). Address `/backtest`.
-6. **Paper trading** (section 23). Address `/paper`.
+6. **Paper trading** (sections 23 and 39). Address `/paper`.
 7. **Outlook** (section 37). Address `/outlook`.
 8. **Price alerts** (section 38). Address `/alerts`.
 
@@ -577,7 +580,7 @@ Started 22 Dec 2026 (Eddy's ask): CI through GitHub workflows, with Cloudflare a
 Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac being awake. The timers compared are in ADR 0007; the set-up steps are in `docs/hosting.md`.
 
 - **Timer:** Supabase Cron calls `POST /api/jobs/alerts` on the hosted API every 5 minutes (`hosting/supabase/start-alerts.sql`). The API key it sends is in Supabase Vault. Only `fxlens.api.hosted` has this address, it needs the same key as everything else, and the Worker does not pass it on.
-- **One call** does what one pass of `fxlens alerts watch` does, with the same code: alerts, summaries, paper trading, price alerts (live mode only). If one part fails, the others still run, the answer is a 500 that names the part, and the next call tries again. Errors carry a type or Telegram's own description, never an address or a key.
+- **One call** does what one pass of `fxlens alerts watch` does, with the same code: alerts, summaries, paper trading, price alerts (live mode only), pretend spike trades. If one part fails, the others still run, the answer is a 500 that names the part, and the next call tries again. Errors carry a type or Telegram's own description, never an address or a key.
 - **Times:** releases are nearly always on a multiple of 5 minutes, so the alert goes out about 15 minutes before. The lead time is 16 minutes, so that a call a moment early still sees the release. Summaries and paper trading results come up to 5 minutes later than from a computer that checks every minute.
 - **Never twice:** the `alerts_sent` and `paper_trades` records work as before, and a PostgreSQL advisory lock makes a call do nothing while an earlier one is still working.
 - **Silent and live:** the body `{"send": false}` records everything as usual, times included, but sends nothing. That is how the timer starts, so its `alerts_sent.sent_at` can be compared with the Mac's. `hosting/supabase/go-live.sql` switches to `true`. Nothing recorded in silent mode is sent again. In silent mode the "sent" times mean "would have been sent".
@@ -764,7 +767,7 @@ Started 29 Dec 2026 (Eddy's ask: can we predict whether the pound or the dollar 
 
 Added 29 Dec 2026 (Eddy chose a gauge with a live record). It has its own page, `/outlook`, so This Week stays about events.
 
-- **The call:** `fxlens ingest outlook`, also the last step of `fxlens update`, works out the "economy" rule above once a week, from Wednesday on, and stores it with the figures behind it (`outlook_calls`). It must stay the rule that was tested, and a test compares the two.
+- **The call:** `fxlens ingest outlook`, also a step of `fxlens update`, works out the "economy" rule above once a week, from Wednesday on, and stores it with the figures behind it (`outlook_calls`). It must stay the rule that was tested, and a test compares the two.
 - **Never rewritten:** a stored call is not changed when figures are revised, and a missed week stays missing. A call made up afterwards would prove nothing.
 - **Judged after 4 and 13 weeks** at the Bank of England's 4pm rate. The price at the call is the first 4pm rate that was still unknown when it was made. The rates are filled in as they come out, usually a day later.
 - **The page** shows the call and why, the hit rates of the study beside the live score, every stored call, and each change of mind since 2017 with what the dollar did until the next one. The study's figures are fixed in `domain/outlook.py`.
@@ -783,8 +786,28 @@ Started 29 Dec 2026 (Eddy's ask). A Telegram message when a price gets where you
 - **How a move is measured** (`domain/price_alerts.py`): a rise is the high of a minute against the lowest price of the window before it, or that minute's own open; a fall is the mirror image. Within one minute it is unknown whether the high or the low came first, so those two are never compared.
 - **No repeats.** Prices from before the alert was saved never count. After a move alert's message, only prices after that message count, so one jump sends one message. A failed send records nothing, and the next pass tries again.
 - **Source:** Coinbase Exchange's public candles (`sources/coinbase.py`), free and without a key: 300 candles a request and 10 requests a second at most (documentation read 29 Dec 2026). A minute without a trade has no candle. GBP/USD uses the OANDA token the alerts already have. Nothing is fetched when no alert is waiting, and nothing fetched is stored.
-- **Where:** the Price alerts page (`/alerts`), at most 20 waiting. `fxlens alerts check` and `watch` and the online timer (section 28) run the pass last, after the release messages. If one market cannot be reached, the other is still checked.
+- **Where:** the Price alerts page (`/alerts`), at most 20 waiting. `fxlens alerts check` and `watch` and the online timer (section 28) run the pass after the release messages. If one market cannot be reached, the other is still checked.
 - **Silent mode** skips price alerts, because a price alert that went off silently would be used up without a message. They start when the online alerts go live.
 - **One home:** the website and each computer keep their own alerts, like paper trading rules. Save them where the messages come from.
 - **Checked on 29 Dec 2026** with real Coinbase prices: 279 of the last 290 minutes had a trade, and a price and a move alert went off at the right minutes.
 - **Not verified yet:** whether Coinbase answers Vercel's servers, a GBP/USD alert on real OANDA prices, and a real message on the phone.
+
+## 39. v2: pretend trades on Coinbase's price spikes
+
+Started 30 Dec 2026 (Eddy's yes to a live test with pretend money). Eddy used to earn from moments when a large order ran through the USDC-GBP book on Coinbase: his order about 0.5% away was hit, and he sold back at the normal price. OANDA's prices never show this, so section 36 could not test it.
+
+- **The study, 29 Dec 2026:** every USDC-GBP trade on Coinbase since the pair opened on 20 Apr 2021 (7.7 million, public). The rules were written down before any price was seen. The spikes are real and buying them made money on past prices, but they have become rare: 162 of 0.5% or more in 2024, 32 in 2025 and 17 in 2026. Since 2024 the price has typically stayed at the order for less than a second, so only an order that is already waiting catches one.
+- **The rule** (`domain/spikes.py`), the same as in the study:
+  - 1,000 pounds waits in an order to buy USDC 0.5% below the normal price, rounded down to 4 decimals, the steps Coinbase accepts. The normal price is the median close of the last 30 minutes that had a trade, worked out on the hour, so the order moves once an hour.
+  - It counts as filled only when the price goes 0.05% past the order, because a price that just touches it does not show who was first in the queue.
+  - The USDC is sold at the normal price of that moment, in a later minute, once the price goes 0.0001 past it. After 24 hours it is sold at the last price instead.
+  - One trade at a time, always 1,000 pounds, and a fee of 0.001% each way.
+- **This rule on past trades:** 85 trades and +345.60 pounds in 2021 (from April), 135 and +336.59 in 2022, 98 and +122.21 in 2023, 173 and +787.03 in 2024, 34 and +126.14 in 2025, 28 and +106.82 in 2026 (to 29 Dec). The worst trade lost 104.99 on 10 Mar 2023, when USDC was worth less than a dollar.
+- **The record starts on 30 Dec 2026, 00:00 UTC,** the day after the study, so every trade in it is new. Do not tune the rule: a changed rule needs a new record. At two or three trades a month it takes many months to mean anything.
+- **Nothing has to be watching.** Coinbase keeps its one-minute candles, so a pass (`spikes.py`) reads the minutes since the last one, up to 2 minutes ago, and works out what the order would have done. A computer that was off catches up, a day at each pass, and cutting the time into passes differently does not change the trades (tested). The website and each computer work out the same record by themselves.
+- **When:** `fxlens alerts check` and `watch` and the online timer run the pass last. `fxlens update` runs a quiet one that stays 6 hours behind, so a computer without alerts has the record too and no message is lost.
+- **Telegram:** one message when a trade is closed, with its result and the record so far, and one before it if the trade is still open at that pass. News older than 6 hours is stored without a message. A failed send stores nothing, so the next pass tries again. In silent mode (section 28) trades are recorded and nothing is sent.
+- **Page:** a "Coinbase price spikes" section on the Paper trading page, under the rules: the total, trades that made money, best and worst, the order waiting now and every trade. In pounds, so it is not added to the pips at the top of the page.
+- **Candles against trades** (checked 30 Dec 2026): the newest two hours of candles, and samples from 13 to 24 December, had the same high and low as the single trades in every minute. Samples from November and earlier differed in many minutes. So passes should run within days, and past years must be tested on trades.
+- **Limits:** it assumes the whole order is filled. In 2026 every spike had more than 1,000 pounds traded past the order, but a larger order could be filled only in part. Tax, and interest the waiting pounds could earn elsewhere, are not counted. No order is ever placed and no Coinbase account is used.
+- **Not verified yet:** whether Coinbase answers Vercel's and GitHub's servers, and a real message on the phone.
