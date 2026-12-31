@@ -588,7 +588,9 @@ Started 23 Dec 2026 (Eddy's pick), so that messages no longer depend on the Mac 
 - **Data updates** (added 24 Dec 2026, Eddy's pick): the same timer starts `update.yml` through GitHub's API at 09:37, 16:37 and 21:37 UK time (`hosting/supabase/start-updates.sql`), because GitHub's own schedule was hours late. The timer runs in UTC, so it wakes at both the winter and summer hour and only acts at the right one. The work stays on GitHub and uses no Vercel time. The token is in Supabase Vault and can only manage this repository's Actions.
 - **If the updates stop:** the timer cannot report its own death, so `check-updates.yml` runs on GitHub's schedule three times a day, where lateness does not matter. `fxlens update-status` fails when the last update is more than 14 hours old (the longest normal gap is 12). It is a separate workflow because GitHub turns off a scheduled one after 60 days without repo activity, which must not stop the updates.
 - **Checked on 24 Dec 2026:** in the first 20 hours of silent mode all 236 checks ran, at most 0.6 seconds late, and the API used 35 seconds of CPU in total, visits included. Prices come from OANDA to Vercel.
-- **Not verified yet:** one real alert next to the Mac's, and whether Forex Factory answers Vercel's servers.
+- **Live since 30 Dec 2026, 23:58 UK time.** The Mac's alerts are switched off. For the FOMC minutes at 19:00 that day the silent copy recorded the alert at 18:45:02 and the summary at 20:05:00. They could not be compared with the Mac's, because the MacBook was closed and sent nothing. The first real message, a test price alert, arrived at 00:10 on 31 Dec, and `fxlens alerts status` passed on GitHub.
+- **Changing the key:** `hosting/supabase/change-key.sql` replaces the key in Vault without touching the timer or its mode, and refuses anything that is not 64 hexadecimal characters. The steps are in `docs/hosting.md`. The shared key was replaced this way before going live.
+- **Not verified yet:** a release alert sent live (the first is due on 5 Jan 2027), and whether Forex Factory answers Vercel's servers. The three updates a day fetch the calendar too, so the alerts do not depend on it.
 
 ## 29. v2: coming up, week by week
 
@@ -611,7 +613,7 @@ Started 25 Dec 2026 (Eddy's pick), before the online alerts go live. From then o
 - **Restore:** `scripts/restore-backup.sh`, by default into a separate local database, with `--to-hosted` over the hosted one in a single transaction. The dump is made with PostgreSQL 17 tools, and lines that PostgreSQL 16 does not know are left out, so it also loads into the local database.
 - **Not included:** the Supabase timers and Vault keys, which the snippets in `hosting/supabase/` make again.
 - **Ruled out:** Supabase Pro (paid), a private storage bucket at Cloudflare (needs a card), and Supabase's own storage (lost together with the database).
-- **Tested on 25 Dec 2026** with made-up data and the real PostgreSQL 16 and 17 images: writes during the dump, a wrong passphrase, a damaged file, an empty database and a restore over newer tables. Not yet run against Supabase itself.
+- **Tested on 25 Dec 2026** with made-up data and the real PostgreSQL 16 and 17 images: writes during the dump, a wrong passphrase, a damaged file, an empty database and a restore over newer tables. Against Supabase it has run after every update since 25 Dec 2026, and on 26 Dec a backup was restored on the Mac.
 
 ## 31. v2: high-end redesign
 
@@ -786,5 +788,5 @@ Started 29 Dec 2026 (Eddy's ask). A Telegram message when a price gets where you
 - **Where:** the Price alerts page (`/alerts`), at most 20 waiting. `fxlens alerts check` and `watch` and the online timer (section 28) run the pass last, after the release messages. If one market cannot be reached, the other is still checked.
 - **Silent mode** skips price alerts, because a price alert that went off silently would be used up without a message. They start when the online alerts go live.
 - **One home:** the website and each computer keep their own alerts, like paper trading rules. Save them where the messages come from.
-- **Checked on 29 Dec 2026** with real Coinbase prices: 279 of the last 290 minutes had a trade, and a price and a move alert went off at the right minutes.
-- **Not verified yet:** whether Coinbase answers Vercel's servers, a GBP/USD alert on real OANDA prices, and a real message on the phone.
+- **Checked on 29 Dec 2026** with real Coinbase prices: 279 of the last 290 minutes had a trade, and a price and a move alert went off at the right minutes. On 31 Dec 2026 a USDC-GBP alert saved on the website reached the phone, so Coinbase answers Vercel's servers.
+- **Not verified yet:** a GBP/USD alert on real OANDA prices.
