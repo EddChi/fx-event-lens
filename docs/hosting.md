@@ -154,6 +154,19 @@ Then run [`go-live.sql`](../hosting/supabase/go-live.sql) in the SQL Editor. Las
 
 From now on, save, stop and delete paper trading rules and price alerts on the website. Price alerts are not checked in silent mode, so this is also when they start. To undo it, run `select cron.unschedule('fxlens-alerts');` on Supabase, delete `ALERTS_ONLINE`, and run `./scripts/schedule-alerts-mac.sh` on the Mac.
 
+To check that a real message arrives, save a price alert on the website's Alerts page for a price that is already reached, such as USDC-GBP "Falls to" a price above the current one. It goes off within about 7 minutes.
+
+### Change the shared key
+
+Do this if the key may have been seen by someone else. It takes about 15 minutes. The site and the timer fail for a few of them, so pick a time with no release close by.
+
+1. Make a new key with `openssl rand -hex 32` and save it in your password manager.
+2. On Vercel, open the project's **Environment Variables** and edit `FXLENS_API_KEY`.
+3. On GitHub, open **Settings, Environments, production** and update the secret `FXLENS_API_KEY`.
+4. Open the latest **CI** run on `main` and press **Re-run all jobs**. Its last step checks that Vercel and GitHub have the same key.
+5. In the **SQL Editor** on Supabase, paste [`change-key.sql`](../hosting/supabase/change-key.sql), put the key in it and press **Run**. It refuses anything that is not a key. Then delete the snippet.
+6. After the next multiple of 5 minutes, run `check-alerts.sql`. The newest row should have status 200.
+
 ## Data updates on time
 
 Supabase starts the "Update hosted data" workflow, because GitHub's own schedule can be hours late. The update itself still runs on GitHub. Do step 2 of the online alerts first.
@@ -182,11 +195,13 @@ Set-up, once:
 
 If you ever change the passphrase, keep the old one for 90 days, because older files still need it.
 
-To look at a backup, open a run of **Actions, Update hosted data**, download `hosted-database-backup` at the bottom of the page and unzip it. Then, in the repo with Docker running:
+To look at a backup, open a run of **Actions, Update hosted data**, and download `hosted-database-backup` at the bottom of the page. Then, with Docker running:
 
 ```bash
+cd ~/fx-event-lens
 docker compose up -d --wait
-./scripts/restore-backup.sh ~/Downloads/hosted-database-backup/fxlens-*.sql.gz.gpg
+unzip -o ~/Downloads/hosted-database-backup.zip -d ~/Downloads/fxlens-backup
+./scripts/restore-backup.sh "$(ls -t ~/Downloads/fxlens-backup/fxlens-*.sql.gz.gpg | head -1)"
 ```
 
 It asks for the passphrase and fills a separate local database, `fxlens_restored`. Your own local data is not touched.
@@ -216,7 +231,7 @@ To put a backup online again, add `--to-hosted` to the same command. It uses `HO
 | What you see | Likely cause |
 |---|---|
 | The step "The online alerts are running" fails | The timer stopped or every pass fails. `check-alerts.sql` shows why |
-| `check-alerts.sql` shows status 401 | The key in `start-alerts.sql` is not the one on Vercel. Run it again with the right one, then `go-live.sql` if it was live |
+| `check-alerts.sql` shows status 401 | The key in Supabase is not the one on Vercel. Run `change-key.sql` with the right one |
 | The step "The data was updated in the last 14 hours" fails | Usually the GitHub token expired: `check-alerts.sql` then shows a 401 from GitHub. Make a new one and run `start-updates.sql` again |
 | The job "backup" fails with "BACKUP_PASSPHRASE is not set" | Add the secret as in [Backups](#backups) |
 | The job "backup" fails with "server version mismatch" | Supabase moved to a newer PostgreSQL. Raise both `postgres:17` images in `update.yml` |
