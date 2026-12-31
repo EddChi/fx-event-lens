@@ -1,0 +1,64 @@
+.rows {
+  margin: var(--space-4) 0 0;
+  border-top: 1px solid var(--color-border-strong);
+}
+
+/* The question, the answer and a word that sums it up. */
+.row {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 130px;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.row dt {
+  font-weight: var(--weight-medium);
+}
+
+.row dd {
+  margin: 0;
+}
+
+.answer {
+  max-width: 78ch;
+  text-wrap: pretty;
+}
+
+.tag {
+  text-align: right;
+}
+
+.strong,
+.plain {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.strong {
+  color: var(--color-text-on-accent);
+  background: var(--color-selected);
+}
+
+.plain {
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+}
+
+/* On a phone the word sits beside the question, and the answer below both. */
+@media (max-width: 860px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tag {
+    grid-area: 1 / 2;
+  }
+
+  .answer {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}

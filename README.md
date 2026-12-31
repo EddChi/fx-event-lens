@@ -14,7 +14,7 @@ This Week: a countdown to the next release and how the pair usually takes it, th
 
 ![This Week page](docs/images/this-week.png)
 
-Event Detail: one release's move set against the last 12, GBP/USD candles around it and the reaction in pips.
+Event Detail: one release's move set against the last 12, GBP/USD candles around it and the reaction in pips. Above the candles, a short debrief (newer than this picture) says how the figure compared with its forecast, whether the move was bigger than usual, whether the first move held and what it meant for changing pounds into dollars. Debrief in the header opens the release that has just passed.
 
 ![Event Detail page](docs/images/event-detail.png)
 

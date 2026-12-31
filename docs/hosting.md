@@ -120,6 +120,8 @@ npx vercel env add TELEGRAM_BOT_TOKEN production
 npx vercel env add TELEGRAM_CHAT_ID production
 ```
 
+The message after a release ends with a link to its page. The deploy job gives the API the site's address from the GitHub variable `SITE_URL`, so there is nothing to set on Vercel.
+
 ### 2. Start the timer in silent mode
 
 After the deploy, open the **SQL Editor** on Supabase, paste [`start-alerts.sql`](../hosting/supabase/start-alerts.sql), replace `PASTE-FXLENS_API_KEY-HERE` with the shared key and press **Run**. If your API has another address, change that line too. The editor can save what you type, so delete the snippet afterwards.

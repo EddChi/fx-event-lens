@@ -57,6 +57,38 @@ export function typicalMove(releases: PastRelease[]): number | null {
   return size === null ? null : round1(size);
 }
 
+/** Releases from this moment on count towards the usual figures, as in the backend's
+ * fxlens/recent.py. */
+const RECENT_FROM = Date.parse("2025-01-01T00:00:00Z");
+/** With fewer other releases than this, "usual" means nothing. */
+const FEWEST = 5;
+
+export type Size = "smaller" | "usual" | "bigger";
+
+export interface Compared {
+  times: number; // the size of this move as a multiple of the typical one
+  typical: number; // pips
+  others: number; // the releases it is compared with
+  size: Size;
+}
+
+/** This release's move after 60 minutes against the typical one of the event's other releases
+ * since 2025. Within a quarter of the typical size either way counts as usual. */
+export function compareSize(release: PastRelease, all: PastRelease[]): Compared | null {
+  const move = release.metrics?.pips_t60 ?? null;
+  const others = all.filter(
+    (r) =>
+      r.occurrence_id !== release.occurrence_id &&
+      typeof r.metrics?.pips_t60 === "number" &&
+      Date.parse(r.release_at_utc) >= RECENT_FROM,
+  );
+  const typical = typicalMove(others);
+  if (move === null || !typical || others.length < FEWEST) return null;
+  const times = Math.abs(move) / typical;
+  const size = times >= 1.25 ? "bigger" : times <= 0.8 ? "smaller" : "usual";
+  return { times, typical, others: others.length, size };
+}
+
 /** Same rules as backend/src/fxlens/domain/follow_through.py (Telegram summaries).
  * A first move smaller than this, in pips, counts as no clear first move. It is about the
  * spread at release time (4.6 pips on 10 Dec 2026 CPI), so smaller moves are noise. */

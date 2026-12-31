@@ -55,6 +55,7 @@ class EventHistory(BaseModel):
     time_verified: bool
     total: int  # past releases stored, more than `releases` may hold
     oldest_at_utc: datetime | None  # the first of them
+    has_source: bool  # a free source fills in the figure of each new release
     releases: list[PastRelease]
 
 

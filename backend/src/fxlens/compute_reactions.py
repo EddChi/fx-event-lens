@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Engine, and_, select
+from sqlalchemy.engine import Connection
 
 from fxlens.db.models import Candle, EventOccurrence, ReactionMetric
 from fxlens.db.session import upsert
@@ -66,6 +67,31 @@ def settled_releases(engine: Engine, instrument: str, now: datetime) -> dict[str
     return out
 
 
+def store_reaction(
+    conn: Connection, occurrence_id: int, t0: datetime, instrument: str, now: datetime
+) -> Reaction | None:
+    """Work out one release's reaction from stored candles and store it. None without candles."""
+    bars = load_bars(conn, instrument, t0 - LOOKBACK, t0 + WINDOW)
+    if not bars:
+        return None
+    reaction = reaction_metrics(bars, t0)
+    row = {
+        "occurrence_id": occurrence_id,
+        "instrument": instrument,
+        **reaction.metrics(),
+        "null_reason": reaction.null_reason,
+        "computed_at": now,
+    }
+    upsert(
+        conn,
+        ReactionMetric.__table__,
+        [row],
+        key=("occurrence_id", "instrument"),
+        update=[k for k in row if k not in ("occurrence_id", "instrument")],
+    )
+    return reaction
+
+
 def compute_reactions(
     engine: Engine,
     event_code: str,
@@ -85,24 +111,7 @@ def compute_reactions(
             t0 = _utc(release_at)
             if t0 + WINDOW > now or t0 in skip:
                 continue  # the hour after the release has not finished yet, or nothing to do
-            bars = load_bars(conn, instrument, t0 - LOOKBACK, t0 + WINDOW)
-            if not bars:
-                results.append(ReleaseResult(occ_id, t0, None))
-                continue
-            reaction = reaction_metrics(bars, t0)
-            row = {
-                "occurrence_id": occ_id,
-                "instrument": instrument,
-                **reaction.metrics(),
-                "null_reason": reaction.null_reason,
-                "computed_at": now,
-            }
-            upsert(
-                conn,
-                ReactionMetric.__table__,
-                [row],
-                key=("occurrence_id", "instrument"),
-                update=[k for k in row if k not in ("occurrence_id", "instrument")],
+            results.append(
+                ReleaseResult(occ_id, t0, store_reaction(conn, occ_id, t0, instrument, now))
             )
-            results.append(ReleaseResult(occ_id, t0, reaction))
     return results

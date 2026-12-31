@@ -63,7 +63,7 @@ export default function Reaction({
             </h2>
             <p className={styles.support}>
               {place !== null && end !== null
-                ? `Sizes after 60 minutes, ignoring direction. The typical one is ${end.toFixed(0)} pips. Half of the moves were smaller than the shaded area.`
+                ? "Sizes after 60 minutes, ignoring direction. Half of the moves were smaller than the shaded area."
                 : directionFirst
                   ? `The last ${count} releases with prices, one line each. Half of the moves were smaller than the shaded area.`
                   : `Over the last ${count} releases, ${shown} rose after ${rose} and fell after ${fell}. Half of the moves were smaller than the shaded area.`}

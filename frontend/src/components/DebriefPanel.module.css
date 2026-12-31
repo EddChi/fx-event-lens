@@ -1,0 +1,15 @@
+/* The band above ends the page's top, so the panel needs no rule of its own. */
+.debrief {
+  padding-top: var(--space-6);
+}
+
+.debrief > section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (min-width: 1024px) {
+  .debrief {
+    padding-top: var(--space-7);
+  }
+}

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
 import type { EventExpect, Tally, Verdict } from "../api";
+import { dollars } from "../figures";
 import { usePair } from "../pair";
 import { useAmount } from "../useAmount";
 import { useApi } from "../useApi";
+import { Answer, Answers } from "./Answers";
 import DataState from "./DataState";
 import Panel from "./Panel";
 import styles from "./Expect.module.css";
@@ -14,34 +15,13 @@ const VERDICTS: Record<Verdict, string> = {
 };
 const CURRENCIES: Record<string, string> = { USD: "The dollar", GBP: "The pound" };
 
-/** What a move is worth on an amount of the pair's first currency, in dollars. */
-function worth(pips: number, amount: number): string {
-  const value = (pips * amount) / 10_000;
-  return `$${value.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function percent({ hits, of }: Tally): string {
   return `${Math.round((hits / of) * 100)}%`;
 }
 
-function Row({
-  question,
-  verdict,
-  children,
-}: {
-  question: string;
-  verdict?: Verdict;
-  children: ReactNode;
-}) {
-  return (
-    <div className={styles.row}>
-      <dt>{question}</dt>
-      <dd className={styles.answer}>{children}</dd>
-      <dd className={styles.verdict}>
-        {verdict && <span className={styles[verdict]}>{VERDICTS[verdict]}</span>}
-      </dd>
-    </div>
-  );
+/** The tag of an answer: how far to trust it. */
+function trust(verdict: Verdict) {
+  return { tag: VERDICTS[verdict], strong: verdict === "holds" };
 }
 
 function Rows({ e, symbol, amount }: { e: EventExpect; symbol: string; amount: number }) {
@@ -51,13 +31,13 @@ function Rows({ e, symbol, amount }: { e: EventExpect; symbol: string; amount: n
   const s = e.surprises;
   const bigger = s?.bigger;
   return (
-    <dl className={styles.rows}>
+    <Answers>
       {size && (
-        <Row question="How far does it move?">
+        <Answer question="How far does it move?">
           Half the time less than <strong>{size.typical.toFixed(0)} pips</strong> after an hour, and
           8 times in 10 no more than {size.most.toFixed(0)}.
           {amount > 0 &&
-            ` On ${symbol}${amount.toLocaleString("en-GB")} that is ${worth(size.typical, amount)} and ${worth(size.most, amount)}, for or against you.`}
+            ` On ${symbol}${amount.toLocaleString("en-GB")} that is ${dollars(size.typical, amount)} and ${dollars(size.most, amount)}, for or against you.`}
           {longer && (
             <span className="muted">
               {" "}
@@ -65,19 +45,19 @@ function Rows({ e, symbol, amount }: { e: EventExpect; symbol: string; amount: n
               {e.all_years?.typical.toFixed(0)} pips.
             </span>
           )}
-        </Row>
+        </Answer>
       )}
       {e.stands_out.of > 0 && (
-        <Row question="Is it the release?" verdict={e.stands_out.verdict}>
+        <Answer question="Is it the release?" {...trust(e.stands_out.verdict)}>
           The half hour after moved more than the half hour before in{" "}
           <strong>
             {e.stands_out.hits} of {e.stands_out.of}
           </strong>{" "}
           releases.
-        </Row>
+        </Answer>
       )}
       {s && s.right_t1.of > 0 && (
-        <Row question="Which way at first?" verdict={s.right_t1.verdict}>
+        <Answer question="Which way at first?" {...trust(s.right_t1.verdict)}>
           In the first minute {money.toLowerCase()} rose after{" "}
           <strong>
             {s.beats_up} of {s.beats}
@@ -87,31 +67,31 @@ function Rows({ e, symbol, amount }: { e: EventExpect; symbol: string; amount: n
             {s.misses_down} of {s.misses}
           </strong>{" "}
           below it.
-        </Row>
+        </Answer>
       )}
       {s && s.right_t60.of > 0 && (
-        <Row question="Does that last?" verdict={s.right_t60.verdict}>
+        <Answer question="Does that last?" {...trust(s.right_t60.verdict)}>
           An hour later it was on the side the surprise pointed to{" "}
           <strong>{percent(s.right_t60)}</strong> of the time ({s.right_t60.hits} of{" "}
           {s.right_t60.of}).
-        </Row>
+        </Answer>
       )}
       {bigger && bigger.after_larger !== null && bigger.after_smaller !== null && (
-        <Row question="Bigger surprise, bigger move?" verdict={bigger.verdict}>
+        <Answer question="Bigger surprise, bigger move?" {...trust(bigger.verdict)}>
           Typically <strong>{bigger.after_larger.toFixed(0)} pips</strong> an hour after the larger
           surprises, and {bigger.after_smaller.toFixed(0)} after the rest.
-        </Row>
+        </Answer>
       )}
       {!s && e.up_t60.of > 0 && (
-        <Row question="Which way?" verdict={e.up_t60.verdict}>
+        <Answer question="Which way?" {...trust(e.up_t60.verdict)}>
           {money} was higher an hour later after{" "}
           <strong>
             {e.up_t60.hits} of {e.up_t60.of}
           </strong>{" "}
           releases. There are no past forecasts to compare this event with.
-        </Row>
+        </Answer>
       )}
-    </dl>
+    </Answers>
   );
 }
 

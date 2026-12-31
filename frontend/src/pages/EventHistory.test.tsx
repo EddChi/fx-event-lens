@@ -55,6 +55,7 @@ const history: History = {
   time_verified: true,
   total: 3,
   oldest_at_utc: "2026-10-14T12:30:00Z",
+  has_source: true,
   releases: [
     release(7, "2026-12-10T13:30:00Z", -43.7),
     release(6, "2026-11-10T13:30:00Z", 20.3),

@@ -16,74 +16,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rows {
-  margin: var(--space-4) 0 0;
-  border-top: 1px solid var(--color-border-strong);
-}
-
-/* The question, the answer and how far to trust it. */
-.row {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 130px;
-  gap: var(--space-2) var(--space-5);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.row dt {
-  font-weight: var(--weight-medium);
-}
-
-.row dd {
-  margin: 0;
-}
-
-.answer {
-  max-width: 78ch;
-  text-wrap: pretty;
-}
-
-.verdict {
-  text-align: right;
-}
-
-.holds,
-.luck,
-.few {
-  display: inline-block;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.holds {
-  color: var(--color-text-on-accent);
-  background: var(--color-selected);
-}
-
-.luck,
-.few {
-  color: var(--color-text-muted);
-  background: var(--color-neutral-bg);
-}
-
 .note {
   max-width: 88ch;
   margin-top: var(--space-3);
-}
-
-/* On a phone the verdict sits beside the question, and the answer below both. */
-@media (max-width: 860px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .verdict {
-    grid-area: 1 / 2;
-  }
-
-  .answer {
-    grid-area: 2 / 1 / auto / -1;
-  }
 }

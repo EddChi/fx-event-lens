@@ -5,7 +5,7 @@ import Backtest from "./pages/Backtest";
 import Outlook from "./pages/Outlook";
 import Paper from "./pages/Paper";
 import PriceAlerts from "./pages/PriceAlerts";
-import EventDetail, { LatestRelease } from "./pages/EventDetail";
+import EventDetail, { Debrief, LatestRelease } from "./pages/EventDetail";
 import EventHistory from "./pages/EventHistory";
 import Events from "./pages/Events";
 import NotFound from "./pages/NotFound";
@@ -22,6 +22,7 @@ export default function App() {
       <main id="main" tabIndex={-1} className={styles.main}>
         <Routes>
           <Route path="/" element={<ThisWeek />} />
+          <Route path="/debrief" element={<Debrief />} />
           <Route path="/occurrences/:id" element={<EventDetail />} />
           <Route path="/events" element={<Events />} />
           <Route path="/events/:code" element={<EventHistory />} />

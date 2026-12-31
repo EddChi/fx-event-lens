@@ -1,9 +1,11 @@
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import PairSwitch from "./PairSwitch";
 import SideSwitch from "./SideSwitch";
 import styles from "./AppHeader.module.css";
 
 export default function AppHeader() {
+  // The debrief sends you on to a release, and every release's page is one.
+  const onRelease = /^\/(debrief|occurrences)\b/.test(useLocation().pathname);
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
@@ -14,6 +16,9 @@ export default function AppHeader() {
           <NavLink to="/" end>
             This week
           </NavLink>
+          <Link to="/debrief" aria-current={onRelease ? "page" : undefined}>
+            Debrief
+          </Link>
           <NavLink to="/events">Events</NavLink>
           <NavLink to="/backtest">Backtest</NavLink>
           <NavLink to="/paper">Paper trading</NavLink>
