@@ -26,6 +26,7 @@ const cpi: EventHistory = {
   time_verified: true,
   total: 2,
   oldest_at_utc: "2026-11-10T13:30:00Z",
+  has_source: true,
   releases: [
     release(9, "2027-01-13T13:30:00Z", 0.4, 0.3, 25.2),
     release(7, "2026-12-10T13:30:00Z", 0.3, null, -43.7),

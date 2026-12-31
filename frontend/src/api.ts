@@ -86,6 +86,7 @@ export interface EventHistory {
   time_verified: boolean;
   total: number; // past releases stored, more than `releases` may hold
   oldest_at_utc: string | null; // the first of them
+  has_source: boolean; // a free source fills in the figure of each new release
   releases: PastRelease[];
 }
 

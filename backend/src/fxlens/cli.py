@@ -23,12 +23,14 @@ from fxlens.config import (
     load_fred_api_key,
     load_oanda_settings,
     load_settings,
+    load_site_url,
     load_telegram_settings,
     raw_data_dir,
 )
 from fxlens.db.models import EventDefinition
 from fxlens.db.runs import record_run
 from fxlens.db.session import make_engine
+from fxlens.debrief import prepare_release
 from fxlens.domain.backtest import MAX_EXIT_MINUTES, MIN_ENTRY_MINUTES, Rule, minute_label
 from fxlens.domain.backtest import summarise as summarise_trades
 from fxlens.domain.expect import Tally
@@ -865,6 +867,19 @@ def _summary_bars():
     return None if made is None else oanda_bars(made)
 
 
+def _summary_prepare(engine):
+    """Stores a release's prices before its summary goes out, so its page is ready."""
+
+    def prepare(release_at: datetime, now: datetime) -> None:
+        try:
+            s = load_oanda_settings()
+            prepare_release(engine, OandaClient(s.api_url, s.api_token), release_at, now)
+        except requests.RequestException as err:  # the next `fxlens update` stores them
+            typer.echo(f"Prices for the debrief not stored: {type(err).__name__}")
+
+    return prepare
+
+
 def _paper_quotes(engine):
     """Prices for paper trading: OANDA when there is a token, else stored candles."""
 
@@ -916,7 +931,9 @@ def alerts_check(
         typer.echo("No OANDA_API_TOKEN, so no post-release summaries.")
     else:
         try:
-            summaries = summarise(engine, send, bars, now)
+            summaries = summarise(
+                engine, send, bars, now, _summary_prepare(engine), load_site_url()
+            )
         except TelegramError as err:
             typer.echo(f"Telegram error: {err}")
             raise typer.Exit(1) from None
@@ -962,6 +979,7 @@ def alerts_watch(
         typer.echo("TELEGRAM_CHAT_ID is not set. Run `fxlens alerts chat-id` first.")
         raise typer.Exit(2)
     bars = _summary_bars()
+    prepare = _summary_prepare(engine)
     quotes = _paper_quotes(engine)
     minutes = _price_minutes()
     typer.echo(f"{_stamp()} watching: alerts {lead} min before high-impact USD/GBP releases")
@@ -975,7 +993,10 @@ def alerts_watch(
                 typer.echo(f"{_stamp()} {note}")
             for text in check(engine, client.send, now, timedelta(minutes=lead)):
                 typer.echo(f"{_stamp()} sent:\n{text}")
-            for text in summarise(engine, client.send, bars, now) if bars else []:
+            summaries = (
+                summarise(engine, client.send, bars, now, prepare, load_site_url()) if bars else []
+            )
+            for text in summaries:
                 typer.echo(f"{_stamp()} sent summary:\n{text}")
             for text in run_paper(engine, client.send, quotes, now):
                 typer.echo(f"{_stamp()} paper trading:\n{text}")

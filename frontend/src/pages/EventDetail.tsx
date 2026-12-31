@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import type { EventHistory, PastRelease, Window } from "../api";
+import type { EventHistory, EventSummary, PastRelease, Window } from "../api";
 import Band from "../components/Band";
 import table from "../components/BandTable.module.css";
 import BigFigure from "../components/BigFigure";
 import CandleChart from "../components/CandleChart";
 import DataState from "../components/DataState";
+import DebriefPanel from "../components/DebriefPanel";
 import MetricsTable from "../components/MetricsTable";
 import OutsidePair from "../components/OutsidePair";
 import Reaction from "../components/Reaction";
 import SegmentedControl from "../components/SegmentedControl";
 import { baseline, formatPips, toBars } from "../chartData";
-import { formatFigure, surpriseWord } from "../figures";
+import { formatFigure } from "../figures";
 import { shortName } from "../nextRelease";
 import { pairFollows, usePair, viewLabel } from "../pair";
 import { ukDateTime, ukDay } from "../time";
@@ -21,6 +22,31 @@ import styles from "./EventDetail.module.css";
 
 const GRANULARITIES = ["S5", "M1", "M5"] as const;
 type Granularity = (typeof GRANULARITIES)[number];
+
+/** The event whose last release is the newest. If several came out together, the one that
+ * usually moves the pair most. */
+export function newestEvent(events: EventSummary[]): EventSummary | null {
+  const at = (e: EventSummary) => Date.parse(e.last_release_at_utc ?? "") || 0;
+  const past = events.filter((e) => e.last_release_at_utc !== null);
+  past.sort((a, b) => at(b) - at(a) || (b.median_size_t60 ?? 0) - (a.median_size_t60 ?? 0));
+  return past[0] ?? null;
+}
+
+/** /debrief sends you to the release that has just passed. */
+export function Debrief() {
+  const { pair } = usePair();
+  const events = useApi<EventSummary[]>(`/api/events?pair=${pair}`);
+  return (
+    <DataState
+      result={events}
+      what="the latest release"
+      isEmpty={(all) => newestEvent(all) === null}
+      empty={<p>No past releases stored yet.</p>}
+    >
+      {(all) => <Navigate to={`/events/${newestEvent(all)!.code}/latest`} replace />}
+    </DataState>
+  );
+}
 
 /** /events/:code/latest sends you to the newest past release of an event. */
 export function LatestRelease() {
@@ -117,13 +143,6 @@ export default function EventDetail() {
             </tbody>
           </table>
         )}
-        {release && release.surprise !== null && (
-          <p className="small">
-            {release.surprise === 0
-              ? "Exactly as forecast."
-              : `${surpriseWord(release.surprise, unit)} the forecast by ${formatFigure(Math.abs(release.surprise), unit)}.`}
-          </p>
-        )}
         {release && release.shared_with.length > 0 && (
           <p className="small">
             Out in the same minute as {release.shared_with.map(shortName).join(" and ")}, so this
@@ -146,6 +165,9 @@ export default function EventDetail() {
           </nav>
         )}
       </Band>
+      {release && history.state === "ready" && !outside && (
+        <DebriefPanel release={release} history={history.data} />
+      )}
       <div className={styles.layout}>
         <section aria-labelledby="price">
           <div className={styles.head}>

@@ -114,6 +114,7 @@ from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.shared import shared_minutes
 from fxlens.sources.oanda import GRANULARITY_SECONDS
+from fxlens.sources.ons import ONS_EVENTS
 from fxlens.spikes import START as SPIKES_START
 from fxlens.spikes import load_record
 from fxlens.spread import event_spreads
@@ -310,6 +311,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             time_verified=d.time_verified,
             total=total,
             oldest_at_utc=_utc(oldest) if oldest else None,
+            has_source=d.fred_series_id is not None or code in ONS_EVENTS,
             releases=releases,
         )
 

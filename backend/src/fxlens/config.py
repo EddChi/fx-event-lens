@@ -80,6 +80,12 @@ def load_telegram_settings() -> TelegramSettings:
     )
 
 
+def load_site_url() -> str | None:
+    """Where the site is open, for links in Telegram messages. Without it they have none."""
+    _load_env()
+    return os.environ.get("SITE_URL", "").rstrip("/") or None
+
+
 def find_repo_root(start: Path | None = None) -> Path:
     """Return the repo root (the folder holding seeds/) by walking up from `start` or cwd."""
     here = (start or Path.cwd()).resolve()

@@ -17,7 +17,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from fxlens.api.app import create_app, get_now
-from fxlens.config import load_api_key, load_oanda_settings, load_telegram_settings
+from fxlens.config import (
+    load_api_key,
+    load_oanda_settings,
+    load_site_url,
+    load_telegram_settings,
+)
+from fxlens.debrief import oanda_prepare
 from fxlens.paper import oanda_quotes
 from fxlens.price_alerts import market_minutes
 from fxlens.sources.coinbase import CoinbaseClient
@@ -54,6 +60,8 @@ def add_jobs(app: FastAPI) -> None:
             oanda_quotes(client),
             market_minutes(CoinbaseClient(), client),
             now,
+            oanda_prepare(request.app.state.engine, client),
+            load_site_url(),
         )
         return JSONResponse(
             status_code=500 if result.errors else 200,

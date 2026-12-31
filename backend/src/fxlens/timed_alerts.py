@@ -25,6 +25,7 @@ from sqlalchemy import Engine, func, select, text
 from fxlens.alerts import REFETCH_GAP, STALE_CALENDAR, check
 from fxlens.db.models import CalendarSnapshot, IngestRun
 from fxlens.db.runs import record_latest_run, record_run
+from fxlens.debrief import Prepare
 from fxlens.ingest_calendar import ingest_calendar
 from fxlens.paper import FetchQuotes, run_paper
 from fxlens.price_alerts import FetchMinutes, run_price_alerts
@@ -115,6 +116,8 @@ def run_pass(
     fetch_quotes: FetchQuotes,
     fetch_minutes: FetchMinutes,
     now: datetime,
+    prepare: Prepare | None = None,
+    site_url: str | None = None,
 ) -> PassResult:
     """One pass. send=None is silent mode: record everything, send nothing."""
     deliver = send or (lambda _text: None)
@@ -138,13 +141,19 @@ def run_pass(
             result.errors.append("calendar: no successful fetch in the last 24 hours")
         return []
 
+    def ready(release_at: datetime, at: datetime) -> None:
+        part("debrief", lambda: prepare(release_at, at) or [])  # type: ignore[misc]
+
     with _only_one(engine) as mine:
         if not mine:
             result.busy = True
             return result
         part("calendar", calendar)
         result.alerts = part("alerts", lambda: check(engine, deliver, now, LEAD))
-        result.summaries = part("summaries", lambda: summarise(engine, deliver, fetch_bars, now))
+        result.summaries = part(
+            "summaries",
+            lambda: summarise(engine, deliver, fetch_bars, now, prepare and ready, site_url),
+        )
         result.paper = part("paper", lambda: run_paper(engine, deliver, fetch_quotes, now))
         if send is not None:
             result.prices = part(

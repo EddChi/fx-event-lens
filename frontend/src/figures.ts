@@ -34,3 +34,9 @@ export function surpriseWord(value: number, unit: string | null): string {
   if (unit === "%" || unit === "claims") return value > 0 ? "Above" : "Below";
   return value > 0 ? "Beat" : "Missed";
 }
+
+/** What a move is worth on an amount of the pair's first currency, in dollars: $4.37. */
+export function dollars(pips: number, amount: number): string {
+  const value = Math.abs(pips * amount) / 10_000;
+  return `$${value.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
