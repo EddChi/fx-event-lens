@@ -340,6 +340,30 @@ class PaperSaved(BaseModel):
     rule: PaperRuleOut
 
 
+class SpikeOrder(BaseModel):
+    set_at: datetime
+    normal: float
+    price: float
+
+
+class SpikeTradeOut(BaseModel):
+    bought_at: datetime  # start of the minute
+    buy_price: float
+    target: float  # the normal price it waits to sell at
+    sold_at: datetime | None  # None: still open
+    sell_price: float | None
+    reached: bool | None  # False: sold after 24 hours, not back at normal
+    profit: float | None  # pounds on the stake, after fees
+
+
+class Spikes(BaseModel):
+    since: datetime
+    stake: float  # pounds in each trade
+    checked_to: datetime | None  # None: no pass has run yet
+    order: SpikeOrder | None  # the order waiting to buy; None while a trade is open
+    trades: list[SpikeTradeOut]  # newest first
+
+
 class OutlookSide(BaseModel):
     month: date  # its first day
     inflation: float

@@ -28,11 +28,17 @@ const rule: PaperRule = {
 };
 
 function mockApi(rules: PaperRule[]) {
-  const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(
-    async () => new Response(JSON.stringify(rules), { status: 200 }),
+  const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(async (path) =>
+    path === "/api/paper/spikes"
+      ? new Response("{}", { status: 503 }) // has its own tests
+      : new Response(JSON.stringify(rules), { status: 200 }),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+function lists(fetchMock: ReturnType<typeof mockApi>): number {
+  return fetchMock.mock.calls.filter(([p]) => p === "/api/paper").length;
 }
 
 function renderPage() {
@@ -81,7 +87,7 @@ describe("Paper trading", () => {
     );
     const stop = fetchMock.mock.calls.find(([p]) => p === "/api/paper/rules/1/stop")!;
     expect(stop[1]?.method).toBe("POST");
-    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(3)); // list reloaded
+    await waitFor(() => expect(lists(fetchMock)).toBe(2)); // list reloaded
   });
 
   it("deletes a stopped rule after asking", async () => {
@@ -99,7 +105,7 @@ describe("Paper trading", () => {
         ),
       ).toBe(true),
     );
-    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(3)); // list reloaded
+    await waitFor(() => expect(lists(fetchMock)).toBe(2)); // list reloaded
   });
 
   it("explains how to add a rule when there are none", async () => {
