@@ -74,11 +74,11 @@
     width: 100%;
   }
 
-  /* Five pages just fit on a 375 px phone. On a narrower one the last goes to a second line. */
+  /* On a phone the last pages go to a second line. */
   .nav {
     flex-wrap: wrap;
-    justify-content: space-between;
-    column-gap: var(--space-2);
+    justify-content: flex-start;
+    column-gap: var(--space-4);
     row-gap: 0;
   }
 

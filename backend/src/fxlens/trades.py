@@ -1,4 +1,4 @@
-"""Eddy's own Coinbase trades (spec section 37): storing an export, adding the market's rate at
+"""Eddy's own Coinbase trades (spec section 39): storing an export, adding the market's rate at
 each trade, and the record shown on the site. The trades are private: they live in the database
 only, never in the repo, a log line or a test."""
 

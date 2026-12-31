@@ -1,4 +1,4 @@
-"""Eddy's Coinbase record (spec section 37). Every trade here is made up."""
+"""Eddy's Coinbase record (spec section 39). Every trade here is made up."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D

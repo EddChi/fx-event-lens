@@ -1,9 +1,10 @@
 """Response models. Prices, values and pips are floats in JSON; times are UTC ISO strings."""
 
-from datetime import datetime, time
+from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class UpcomingEvent(BaseModel):
@@ -339,6 +340,84 @@ class PaperSaved(BaseModel):
     rule: PaperRuleOut
 
 
+class OutlookSide(BaseModel):
+    month: date  # its first day
+    inflation: float
+    jobless: float
+    pull: float  # 1.5 x inflation, minus unemployment above its 5 year average
+
+
+class OutlookCheck(BaseModel):
+    weeks: int
+    due: date
+    dollar: float | None  # the dollar's gain against the pound by then, as a fraction
+    right: bool | None  # None: not known yet
+
+
+class OutlookCallOut(BaseModel):
+    week: date
+    decided_at: datetime
+    view: str  # dollars, pounds or neither
+    us: OutlookSide
+    uk: OutlookSide
+    checks: list[OutlookCheck]
+
+
+class OutlookHitRate(BaseModel):
+    weeks: int
+    right: float  # in the study, 2017 to 2026
+    usual: float
+    chance: float
+    live_right: int  # calls stored as they were made
+    live_of: int
+
+
+class OutlookPast(BaseModel):
+    start: date
+    view: str
+    dollar: float | None  # None: still running when the study was made
+
+
+class Outlook(BaseModel):
+    since: date | None  # when the newest call's view began
+    calls: list[OutlookCallOut]  # newest first
+    hit_rates: list[OutlookHitRate]
+    history: list[OutlookPast]  # newest first, worked out afterwards
+
+
+class PriceAlertIn(BaseModel):
+    """A level (price) or a fast move (percent and minutes), never both."""
+
+    market: str = "USDC-GBP"
+    direction: Literal["up", "down", "either"]
+    price: Decimal | None = Field(None, gt=0, lt=1000, decimal_places=6)
+    percent: Decimal | None = Field(None, gt=0, lt=100, decimal_places=2)
+    minutes: int | None = None
+
+    @model_validator(mode="after")
+    def one_kind(self) -> "PriceAlertIn":
+        move = (self.percent, self.minutes)
+        if self.price is not None and move != (None, None):
+            raise ValueError("send a price, or percent and minutes, not both")
+        if self.price is None and None in move:
+            raise ValueError("send a price, or both percent and minutes")
+        return self
+
+
+class PriceAlertOut(BaseModel):
+    id: int
+    market: str
+    direction: str
+    price: float | None  # set for a level
+    percent: float | None  # set, with minutes, for a fast move
+    minutes: int | None
+    created_at: datetime
+    done: bool  # a level that has gone off; a move alert stays on
+    last_hit_at: datetime | None  # the minute the price was there
+    last_price: float | None
+    last_sent_at: datetime | None
+
+
 class TradesIn(BaseModel):
     text: str = Field(max_length=4_000_000)  # one CSV; the host takes at most 4.5 MB
 
@@ -383,7 +462,7 @@ class TradeHolding(BaseModel):
 
 
 class TradesOut(BaseModel):
-    """Eddy's own Coinbase trades (spec section 37)."""
+    """Eddy's own Coinbase trades (spec section 39)."""
 
     first: datetime | None
     last: datetime | None

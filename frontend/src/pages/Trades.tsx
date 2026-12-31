@@ -25,7 +25,7 @@ function usdc(value: number): string {
   return value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
 }
 
-/** The user's own Coinbase trades: pounds into USDC and back (spec section 37). */
+/** The user's own Coinbase trades: pounds into USDC and back (spec section 39). */
 export default function TradesPage() {
   usePageTitle("My trades");
   const result = useApi<Trades>("/api/trades");

@@ -1,15 +1,17 @@
 """REST API (spec section 6.3). It reads the database and never calls a vendor. The only
-writes are paper trading rules (spec section 23) and Eddy's own Coinbase trades (section 37); every
-other data change is a CLI command. Run it with `fxlens serve`, then open http://127.0.0.1:8000/docs.
+writes are paper trading rules (spec section 23), price alerts (section 38) and Eddy's own
+Coinbase trades (section 39); every other data change is a CLI command. Run it with
+`fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
 import secrets
 import statistics
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from itertools import takewhile
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -39,11 +41,19 @@ from fxlens.api.schemas import (
     Health,
     Metrics,
     NewsOut,
+    Outlook,
+    OutlookCallOut,
+    OutlookCheck,
+    OutlookHitRate,
+    OutlookPast,
+    OutlookSide,
     PaperRuleIn,
     PaperRuleOut,
     PaperSaved,
     PaperTradeOut,
     PastRelease,
+    PriceAlertIn,
+    PriceAlertOut,
     ReleasePath,
     RunOut,
     SpreadMinute,
@@ -68,11 +78,13 @@ from fxlens.db.models import (
     EventOccurrence,
     NewsItem,
     NewsSentiment,
+    OutlookCall,
     PaperTrade,
     ReactionMetric,
 )
 from fxlens.db.runs import last_runs
 from fxlens.db.session import make_engine
+from fxlens.domain import outlook as lean
 from fxlens.domain.backtest import (
     FIXED_MODES,
     MAX_EXIT_MINUTES,
@@ -85,6 +97,7 @@ from fxlens.domain.coinbase import Group, UnknownFile, tally
 from fxlens.domain.expect import Size, Tally
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.paths import PATH_MINUTES
+from fxlens.domain.price_alerts import Level, Move
 from fxlens.domain.transforms import published, surprise
 from fxlens.expect import run_expect
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
@@ -99,6 +112,7 @@ from fxlens.paper import (
     trades_for,
 )
 from fxlens.paths import event_paths
+from fxlens.price_alerts import SavedAlert, add_alert, delete_alert, list_alerts
 from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.shared import shared_minutes
@@ -154,7 +168,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
     app = FastAPI(
         title="FX Event Lens",
         description="GBP/USD and EUR/USD price reactions around economic releases. Reads only, "
-        "except for paper trading rules and imported Coinbase trades.",
+        "except saving and deleting paper trading rules, price alerts and trades.",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -773,9 +787,40 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
             raise HTTPException(404, f"No rule {rule_id}")
         return Response(status_code=204)
 
+    @app.get("/api/outlook", response_model=Outlook)
+    def outlook(conn: Conn) -> Outlook:
+        """This week's lean towards dollars or pounds, the live record of every call and the
+        study's hit rates (spec section 37)."""
+        rows = conn.scalars(select(OutlookCall).order_by(OutlookCall.week.desc())).all()
+        return _outlook_out(rows)
+
+    @app.get("/api/price-alerts", response_model=list[PriceAlertOut])
+    def price_alerts(conn: Conn) -> list[PriceAlertOut]:
+        """Price alerts, newest first (spec section 38)."""
+        return [_alert_out(a) for a in list_alerts(conn)]  # type: ignore[arg-type]
+
+    @app.post("/api/price-alerts", response_model=PriceAlertOut, status_code=201)
+    def price_alert_add(body: PriceAlertIn, request: Request, now: Now) -> PriceAlertOut:
+        """Save a price alert. Only prices from now on count."""
+        try:
+            rule = (
+                Level(body.direction, body.price)
+                if body.price is not None
+                else Move(body.direction, body.percent, body.minutes)  # type: ignore[arg-type]
+            )
+            return _alert_out(add_alert(request.app.state.engine, body.market, rule, now))
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+
+    @app.delete("/api/price-alerts/{alert_id}", status_code=204)
+    def price_alert_delete(alert_id: int, request: Request) -> Response:
+        if not delete_alert(request.app.state.engine, alert_id):
+            raise HTTPException(404, f"No price alert {alert_id}")
+        return Response(status_code=204)
+
     @app.get("/api/trades", response_model=TradesOut)
     def trades(conn: Conn) -> TradesOut:
-        """Eddy's own Coinbase round trips from pounds to USDC and back (spec section 37)."""
+        """Eddy's own Coinbase round trips from pounds to USDC and back (spec section 39)."""
         return _trades_out(conn)
 
     @app.post("/api/trades/import", response_model=TradesImported)
@@ -811,6 +856,50 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         return Health(database="ok", last_runs=runs)
 
     return app
+
+
+def _outlook_out(rows: Sequence[OutlookCall]) -> Outlook:
+    """`rows` newest first."""
+    calls = []
+    for r in rows:
+        first = lean.priced_from(_utc(r.decided_at))
+        checks = []
+        for weeks in lean.CHECKS:
+            start, end = _num(r.price), _num(getattr(r, f"price_{weeks}w"))
+            known = start is not None and end is not None
+            checks.append(
+                OutlookCheck(
+                    weeks=weeks,
+                    due=first + timedelta(weeks=weeks),
+                    dollar=start / end - 1 if known else None,
+                    right=lean.right(r.view, start, end),
+                )
+            )
+        sides = {
+            c: OutlookSide(
+                month=getattr(r, f"{c}_month"),
+                **{k: float(getattr(r, f"{c}_{k}")) for k in ("inflation", "jobless", "pull")},
+            )
+            for c in ("us", "uk")
+        }
+        calls.append(
+            OutlookCallOut(
+                week=r.week, decided_at=_utc(r.decided_at), view=r.view, checks=checks, **sides
+            )
+        )
+    since = None
+    if rows:
+        same = list(takewhile(lambda r: r.view == rows[0].view, rows))
+        since = same[-1].week
+        newest = lean.HISTORY[-1]
+        if len(same) == len(rows) and newest.view == rows[0].view:
+            since = newest.start  # the record is younger than the call
+    rates = []
+    for i, h in enumerate(lean.STUDY):
+        judged = [c.checks[i].right for c in calls if c.checks[i].right is not None]
+        rates.append(OutlookHitRate(**asdict(h), live_right=sum(judged), live_of=len(judged)))
+    history = [OutlookPast(**asdict(p)) for p in reversed(lean.HISTORY)]
+    return Outlook(since=since, calls=calls, hit_rates=rates, history=history)
 
 
 def _group_out(heading: str, name: str, g: Group) -> TradeGroup:
@@ -887,6 +976,23 @@ def _summary_out(s: Summary) -> BacktestSummary:
                 "t_score",
             )
         },
+    )
+
+
+def _alert_out(a: SavedAlert) -> PriceAlertOut:
+    level = isinstance(a.rule, Level)
+    return PriceAlertOut(
+        id=a.id,
+        market=a.market,
+        direction=a.rule.direction,
+        price=_num(a.rule.price) if level else None,
+        percent=None if level else _num(a.rule.percent),
+        minutes=None if level else a.rule.minutes,
+        created_at=a.created_at,
+        done=a.done,
+        last_hit_at=a.last_hit_at,
+        last_price=_num(a.last_price),
+        last_sent_at=a.last_sent_at,
     )
 
 

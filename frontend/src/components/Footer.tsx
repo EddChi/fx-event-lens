@@ -4,7 +4,8 @@ export default function Footer() {
   return (
     <footer className={styles.footer}>
       <p>
-        Prices: OANDA mid candles. Calendar: Forex Factory. Actuals: FRED, ONS. Headlines: Finnhub.
+        Prices: OANDA mid candles, Bank of England rates on Outlook. Calendar: Forex Factory.
+        Actuals: FRED, ONS. Headlines: Finnhub.
       </p>
       <p>
         Charts by TradingView Lightweight Charts&trade;, copyright (c) 2025 TradingView, Inc.{" "}

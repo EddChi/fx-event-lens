@@ -1,5 +1,5 @@
 """Coinbase's CSV exports, and the round trips in them: pounds into USDC and back (spec
-section 37). Pure functions, no I/O.
+section 39). Pure functions, no I/O.
 
 Only rows that move USDC are read. Names, addresses and other coins are never returned.
 """

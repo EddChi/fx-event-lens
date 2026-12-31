@@ -2,12 +2,16 @@
 
 export type Route = "api" | "assets" | "not-allowed";
 
-// The only changes the site can make: paper trading rules (spec section 28) and Eddy's own
-// Coinbase trades (section 37). The alerts job is not here: only the timer calls it, straight at the API.
+// The only changes the site can make: saving, stopping and deleting paper trading rules
+// (spec section 28), saving and deleting price alerts (section 38), and importing and deleting
+// Eddy's own Coinbase trades (section 39). The alerts job is not here: only the timer calls it,
+// straight at the API.
 const WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/paper\/rules$/],
   ["POST", /^\/api\/paper\/rules\/\d+\/stop$/],
   ["DELETE", /^\/api\/paper\/rules\/\d+$/],
+  ["POST", /^\/api\/price-alerts$/],
+  ["DELETE", /^\/api\/price-alerts\/\d+$/],
   ["POST", /^\/api\/trades\/import$/],
   ["DELETE", /^\/api\/trades$/],
 ];
@@ -24,7 +28,7 @@ export function route(method: string, pathname: string): Route {
 }
 
 /** A change must come from a page of this site. Browsers send Origin with every POST and
- * DELETE, so another site cannot use a signed-in browser to change the rules. */
+ * DELETE, so another site cannot use a signed-in browser to change the rules or alerts. */
 export function fromThisSite(request: Request): boolean {
   return request.headers.get("origin") === new URL(request.url).origin;
 }

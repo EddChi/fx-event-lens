@@ -1,5 +1,6 @@
 // Types and fetch helpers for the API (spec section 6.3). It only reads, except for
-// paper trading rules (spec section 23) and imported Coinbase trades (section 37).
+// paper trading rules (spec section 23), price alerts (section 38) and imported Coinbase
+// trades (section 39).
 
 export interface UpcomingEvent {
   release_at_utc: string;
@@ -366,7 +367,60 @@ export interface PaperSaved {
   rule: PaperRule;
 }
 
-/** One sale of USDC for pounds, with the purchases it used up (spec section 37). */
+export interface OutlookSide {
+  month: string; // its first day, "2026-10-01"
+  inflation: number;
+  jobless: number;
+  pull: number;
+}
+
+export interface OutlookCheck {
+  weeks: number;
+  due: string;
+  dollar: number | null; // the dollar's gain against the pound by then, 0.01 is 1%
+  right: boolean | null; // null: not known yet
+}
+
+export type Lean = "dollars" | "pounds" | "neither";
+
+/** GET /api/outlook (spec section 37) */
+export interface Outlook {
+  since: string | null; // when the newest call's view began
+  calls: {
+    week: string;
+    decided_at: string;
+    view: Lean;
+    us: OutlookSide;
+    uk: OutlookSide;
+    checks: OutlookCheck[];
+  }[]; // newest first
+  hit_rates: {
+    weeks: number;
+    right: number;
+    usual: number;
+    chance: number;
+    live_right: number;
+    live_of: number;
+  }[];
+  history: { start: string; view: Lean; dollar: number | null }[]; // newest first
+}
+
+/** One alert from GET /api/price-alerts (spec section 38). */
+export interface PriceAlert {
+  id: number;
+  market: string;
+  direction: "up" | "down" | "either";
+  price: number | null; // set for a level
+  percent: number | null; // set, with minutes, for a fast move
+  minutes: number | null;
+  created_at: string;
+  done: boolean; // a level that has gone off; a move alert stays on
+  last_hit_at: string | null; // the minute the price was there
+  last_price: number | null;
+  last_sent_at: string | null;
+}
+
+/** One sale of USDC for pounds, with the purchases it used up (spec section 39). */
 export interface TradeTrip {
   opened: string; // the first of those purchases
   closed: string;

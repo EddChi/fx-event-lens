@@ -90,6 +90,7 @@ fxlens ingest calendar                        # snapshot this week's Forex Facto
 fxlens ingest news                            # latest Finnhub forex and general headlines
 fxlens compute reactions --event US_CPI       # pip moves after each past release, from stored candles
 fxlens compute forecasts                      # copy forecasts from stored calendar snapshots onto releases
+fxlens ingest outlook                         # this week's lean towards dollars or pounds, stored once
 fxlens update                                 # everything above that is due, in order
 fxlens serve                                  # the API, docs at http://127.0.0.1:8000/docs
 fxlens alerts check --dry-run                 # Telegram alerts due in the next 15 minutes (see below)
@@ -131,7 +132,7 @@ It runs at the same times, opens Docker Desktop if needed and logs to `data/logs
 
 ## Alerts on your phone (optional)
 
-`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too). If you paper trade any rules (the Paper trading page), it also sends each rule's result about 2 minutes after its exit. Save those rules on the computer that runs the alerts. The hosted copy can do all of this instead: see [Online alerts](docs/hosting.md#online-alerts-optional).
+`fxlens alerts` sends a Telegram message about 15 minutes before each high-impact USD or GBP release, with the forecast, the previous value and how GBP/USD moved after past releases of the same event. About an hour after the release it sends a second message with how GBP/USD actually moved, whether the first move held, and how that compares with past releases (needs the OANDA token too). If you paper trade any rules (the Paper trading page), it also sends each rule's result about 2 minutes after its exit. Save those rules on the computer that runs the alerts. The Price alerts page adds messages for a price you choose, or a fast move, in USDC-GBP on Coinbase or GBP/USD. The hosted copy can do all of this instead: see [Online alerts](docs/hosting.md#online-alerts-optional).
 
 1. In Telegram, message @BotFather, send `/newbot` and follow the steps. Put the token it gives you into `.env` as `TELEGRAM_BOT_TOKEN`.
 2. Send your new bot any message, then find your chat id and put it into `.env` as `TELEGRAM_CHAT_ID`:

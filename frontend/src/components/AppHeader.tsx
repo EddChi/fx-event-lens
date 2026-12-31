@@ -17,6 +17,8 @@ export default function AppHeader() {
           <NavLink to="/events">Events</NavLink>
           <NavLink to="/backtest">Backtest</NavLink>
           <NavLink to="/paper">Paper trading</NavLink>
+          <NavLink to="/outlook">Outlook</NavLink>
+          <NavLink to="/alerts">Alerts</NavLink>
           <NavLink to="/trades">My trades</NavLink>
         </nav>
         <div className={styles.switches}>

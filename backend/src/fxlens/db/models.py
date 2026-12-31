@@ -4,12 +4,13 @@ Every time column is stored in UTC. Types stay portable (no Postgres-only types)
 tests can also run on SQLite.
 """
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -219,9 +220,50 @@ class PaperTrade(Base):
     message_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
+class OutlookCall(Base):
+    """One week's "dollars or pounds" call (spec section 37), stored once with the figures
+    behind it. Only the prices are filled in later: the Bank of England's GBP/USD rate at the
+    call, and 4 and 13 weeks after it."""
+
+    __tablename__ = "outlook_calls"
+
+    week: Mapped[date] = mapped_column(Date, primary_key=True)  # its Wednesday
+    decided_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    view: Mapped[str] = mapped_column(String(8))  # dollars, pounds or neither
+    us_month: Mapped[date] = mapped_column(Date)
+    us_inflation: Mapped[Decimal] = mapped_column(Value)
+    us_jobless: Mapped[Decimal] = mapped_column(Value)
+    us_pull: Mapped[Decimal] = mapped_column(Value)
+    uk_month: Mapped[date] = mapped_column(Date)
+    uk_inflation: Mapped[Decimal] = mapped_column(Value)
+    uk_jobless: Mapped[Decimal] = mapped_column(Value)
+    uk_pull: Mapped[Decimal] = mapped_column(Value)
+    price: Mapped[Decimal | None] = mapped_column(Price)
+    price_4w: Mapped[Decimal | None] = mapped_column(Price)
+    price_13w: Mapped[Decimal | None] = mapped_column(Price)
+
+
+class PriceAlert(Base):
+    """A price to watch for (spec section 38). Either `price` is set (a level, done after one
+    message) or `percent` and `window_minutes` are (a fast move, which stays on)."""
+
+    __tablename__ = "price_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    market: Mapped[str] = mapped_column(String(16))
+    direction: Mapped[str] = mapped_column(String(8))  # up, down, or either (moves only)
+    price: Mapped[Decimal | None] = mapped_column(Price)
+    percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    window_minutes: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    last_hit_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # when the price was there
+    last_price: Mapped[Decimal | None] = mapped_column(Price)
+    last_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
 class CoinbaseMove(Base):
     """USDC bought or sold for pounds in Eddy's own Coinbase exports, or moved in or out
-    another way (spec section 37). Nothing else in an export is stored."""
+    another way (spec section 39). Nothing else in an export is stored."""
 
     __tablename__ = "coinbase_moves"
 

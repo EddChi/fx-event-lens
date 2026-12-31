@@ -22,7 +22,10 @@ export default {
       case "assets":
         return env.ASSETS.fetch(request);
       case "not-allowed":
-        return problem(403, "The site can only change paper trading rules and imported trades.");
+        return problem(
+          403,
+          "The site can only change paper trading rules, price alerts and imported trades.",
+        );
       case "api": {
         if (!isRead(request.method) && !fromThisSite(request)) {
           return problem(403, "Changes are only accepted from this site's own pages.");
