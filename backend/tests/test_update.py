@@ -132,6 +132,7 @@ def run(engine, tmp_path, now=NOW, **clients):
         oanda=FakeOanda(),
         ons=FakeOns(),
         outlook=FakeOutlook(),
+        minutes=lambda _market, _start, _end: [],
     )
     args.update(clients)
     return run_update(engine, tmp_path, now=now, **args)
@@ -144,7 +145,8 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     assert [(r.step, r.ok) for r in results] == [
         ("calendar", True), ("news", True), ("history", True), ("uk history", True),
         ("forecasts", True), ("schedule", True), ("prices", True), ("reactions", True),
-        ("sentiment", True), ("paper", True), ("outlook", True), ("trade rates", True),
+        ("sentiment", True), ("paper", True), ("outlook", True),
+        ("spikes", True), ("trade rates", True),
     ]  # fmt: skip
     assert results[9].message == "0 release(s) recorded"
     assert results[8].message == "skipped: optional install not present"
@@ -191,7 +193,7 @@ def test_full_update_then_nothing_new(engine, seeds_dir, tmp_path):
     assert commands == {
         "ingest calendar", "ingest news", "ingest history", "ingest prices",
         "ingest ons", "ingest schedule", "compute forecasts", "compute reactions",
-        "paper trading", "ingest outlook", "trade rates", "update",
+        "paper trading", "ingest outlook", "spike trades", "trade rates", "update",
     }  # fmt: skip
 
 
@@ -217,7 +219,8 @@ def test_failed_steps_do_not_stop_the_rest(engine, seeds_dir, tmp_path):
         summary == "calendar FAILED; news FAILED; history FAILED; uk history ok; forecasts ok; "
         "schedule ok; prices ok; "
         "reactions ok; "
-        "sentiment ok; paper ok; outlook ok; trade rates ok"
+        "sentiment ok; paper ok; outlook ok; spikes ok; "
+        "trade rates ok"
     )
 
 

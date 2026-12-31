@@ -1,8 +1,8 @@
 """The alerts pass as it runs online (docs/hosting.md, spec section 28).
 
 Supabase Cron calls POST /api/jobs/alerts every 5 minutes. Each call does what one pass of
-`fxlens alerts watch` does: alerts, summaries, paper trading, then price alerts. What differs
-online:
+`fxlens alerts watch` does: alerts, summaries, paper trading, price alerts, then the pretend
+spike trades. What differs online:
 
 - Nothing is kept on disk between calls, so the calendar guard reads the database.
 - A call can overlap a slow earlier one, so a database lock lets only one work at a time.
@@ -30,6 +30,7 @@ from fxlens.paper import FetchQuotes, run_paper
 from fxlens.price_alerts import FetchMinutes, run_price_alerts
 from fxlens.sources.forexfactory import FeedBlocked
 from fxlens.sources.telegram import TelegramError
+from fxlens.spikes import run_spikes
 from fxlens.summaries import FetchBars, summarise
 
 COMMAND = "timed alerts"  # in ingest_runs, one row, replaced by each pass
@@ -48,6 +49,7 @@ class PassResult:
     summaries: int = 0
     paper: int = 0
     prices: int = 0
+    spikes: int = 0
     notes: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     busy: bool = False  # an earlier call was still working, so this one did nothing
@@ -148,6 +150,7 @@ def run_pass(
             result.prices = part(
                 "prices", lambda: run_price_alerts(engine, send, fetch_minutes, now)
             )
+        result.spikes = part("spikes", lambda: run_spikes(engine, deliver, fetch_minutes, now))
         if not result.errors:
             record_latest_run(engine, COMMAND, "silent" if send is None else "live", now)
     return result

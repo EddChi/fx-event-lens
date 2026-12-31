@@ -78,6 +78,7 @@ from fxlens.sources.fred import FredClient
 from fxlens.sources.oanda import GRANULARITY_SECONDS, CandleRequest, OandaClient
 from fxlens.sources.ons import ONS_EVENTS, OnsClient
 from fxlens.sources.telegram import TelegramClient, TelegramError
+from fxlens.spikes import run_spikes
 from fxlens.summaries import oanda_bars, summarise
 from fxlens.surprise_study import STUDY_EVENTS, run_study
 from fxlens.timed_alerts import COMMAND as TIMED_ALERTS
@@ -757,6 +758,7 @@ def update() -> None:
         sentiment=finbert_scorer,
         ons=OnsClient(),
         outlook=OutlookSources(),
+        minutes=market_minutes(CoinbaseClient(), None),
     )
     for r in results:
         status = "ok    " if r.ok else "FAILED"
@@ -786,7 +788,8 @@ def update_status(
 
 alerts_app = typer.Typer(
     help="Telegram alerts shortly before high-impact USD and GBP releases, a summary "
-    "of the GBP/USD move about an hour after each, paper trading results and price alerts.",
+    "of the GBP/USD move about an hour after each, paper trading results, price alerts "
+    "and pretend spike trades.",
     no_args_is_help=True,
 )
 app.add_typer(alerts_app, name="alerts")
@@ -890,7 +893,8 @@ def alerts_check(
 ) -> None:
     """One pass: send an alert for each release due within the lead time, a summary for
     each alerted release whose hour has finished, the result of each paper trading rule
-    whose exit has passed, and each price alert whose price has been reached."""
+    whose exit has passed, each price alert whose price has been reached, and the pretend
+    trades on USDC-GBP price spikes."""
     engine = make_engine(load_settings().database_url)
     now = datetime.now(UTC)
     note = refresh_calendar_if_stale(engine, fetch_this_week, raw_data_dir(), now)
@@ -934,6 +938,13 @@ def alerts_check(
         raise typer.Exit(1) from None
     for text in prices:
         typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
+    try:
+        spikes = run_spikes(engine, send, _price_minutes(), now, dry_run=dry_run)
+    except (TelegramError, requests.RequestException) as err:
+        typer.echo(f"Spike trades failed: {type(err).__name__}: {err}")
+        raise typer.Exit(1) from None
+    for text in spikes:
+        typer.echo(("Would send:\n" if dry_run else "Sent:\n") + text + "\n")
 
 
 @alerts_app.command("watch")
@@ -970,6 +981,8 @@ def alerts_watch(
                 typer.echo(f"{_stamp()} paper trading:\n{text}")
             for text in run_price_alerts(engine, client.send, minutes, now):
                 typer.echo(f"{_stamp()} sent price alert:\n{text}")
+            for text in run_spikes(engine, client.send, minutes, now):
+                typer.echo(f"{_stamp()} spike trades:\n{text}")
         except Exception as err:  # keep watching whatever went wrong
             typer.echo(f"{_stamp()} error, will retry: {type(err).__name__}: {err}")
         time.sleep(every)

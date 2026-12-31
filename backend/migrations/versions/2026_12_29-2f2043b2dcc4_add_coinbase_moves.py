@@ -1,7 +1,7 @@
 """add coinbase moves
 
 Revision ID: 2f2043b2dcc4
-Revises: 5e1c7a90b3d4
+Revises: 7d2b94e6f1a8
 Create Date: 2026-12-29 14:29:10.004076
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "2f2043b2dcc4"
-down_revision: str | Sequence[str] | None = "5e1c7a90b3d4"
+down_revision: str | Sequence[str] | None = "7d2b94e6f1a8"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -1,6 +1,6 @@
 """REST API (spec section 6.3). It reads the database and never calls a vendor. The only
 writes are paper trading rules (spec section 23), price alerts (section 38) and Eddy's own
-Coinbase trades (section 39); every other data change is a CLI command. Run it with
+Coinbase trades (section 40); every other data change is a CLI command. Run it with
 `fxlens serve`, then open http://127.0.0.1:8000/docs.
 """
 
@@ -56,6 +56,9 @@ from fxlens.api.schemas import (
     PriceAlertOut,
     ReleasePath,
     RunOut,
+    SpikeOrder,
+    Spikes,
+    SpikeTradeOut,
     SpreadMinute,
     SpreadRelease,
     SurpriseGroup,
@@ -98,6 +101,7 @@ from fxlens.domain.expect import Size, Tally
 from fxlens.domain.news_filter import mentions, region
 from fxlens.domain.paths import PATH_MINUTES
 from fxlens.domain.price_alerts import Level, Move
+from fxlens.domain.spikes import STAKE
 from fxlens.domain.transforms import published, surprise
 from fxlens.expect import run_expect
 from fxlens.pairs import DEFAULT_PAIR, PAIRS
@@ -117,6 +121,8 @@ from fxlens.recent import RECENT_FROM
 from fxlens.sentiment import MODEL as SENTIMENT_MODEL
 from fxlens.shared import shared_minutes
 from fxlens.sources.oanda import GRANULARITY_SECONDS
+from fxlens.spikes import START as SPIKES_START
+from fxlens.spikes import load_record
 from fxlens.spread import event_spreads
 from fxlens.surprise_study import STUDY_EVENTS, run_study
 from fxlens.trades import delete_all, import_export, trade_record
@@ -750,6 +756,31 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
         rules = sorted(list_rules(conn), key=lambda r: (r.stopped_at is not None, -r.id))
         return [_rule_out(conn, r) for r in rules]
 
+    @app.get("/api/paper/spikes", response_model=Spikes)
+    def paper_spikes(conn: Conn) -> Spikes:
+        """Pretend trades on Coinbase's USDC-GBP price spikes (spec section 39)."""
+        record = load_record(conn)
+        held = any(t.sold_at is None for t in record.trades)
+        o = None if held else record.order
+        return Spikes(
+            since=SPIKES_START,
+            stake=float(STAKE),
+            checked_to=record.checked_to,
+            order=o and SpikeOrder(set_at=o.set_at, normal=float(o.normal), price=float(o.price)),
+            trades=[
+                SpikeTradeOut(
+                    bought_at=t.bought_at,
+                    buy_price=float(t.buy_price),
+                    target=float(t.target),
+                    sold_at=t.sold_at,
+                    sell_price=_num(t.sell_price),
+                    reached=t.reached,
+                    profit=_num(t.profit),
+                )
+                for t in reversed(record.trades)
+            ],
+        )
+
     @app.post("/api/paper/rules", response_model=PaperSaved)
     def paper_add(body: PaperRuleIn, request: Request, now: Now, response: Response) -> PaperSaved:
         """Save a rule for paper trading. Only releases from now on count. Answers 201 for a
@@ -820,7 +851,7 @@ def create_app(engine: Engine | None = None, api_key: str | None = None) -> Fast
 
     @app.get("/api/trades", response_model=TradesOut)
     def trades(conn: Conn) -> TradesOut:
-        """Eddy's own Coinbase round trips from pounds to USDC and back (spec section 39)."""
+        """Eddy's own Coinbase round trips from pounds to USDC and back (spec section 40)."""
         return _trades_out(conn)
 
     @app.post("/api/trades/import", response_model=TradesImported)

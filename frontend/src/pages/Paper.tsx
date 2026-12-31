@@ -7,6 +7,7 @@ import ConfirmButton from "../components/ConfirmButton";
 import DataState from "../components/DataState";
 import Panel from "../components/Panel";
 import RunningTotal from "../components/RunningTotal";
+import SpikeTrades from "../components/SpikeTrades";
 import TradeSummary, { Luck } from "../components/TradeSummary";
 import TradeTable from "../components/TradeTable";
 import { formatPips } from "../chartData";
@@ -79,7 +80,8 @@ export default function Paper() {
         {rules.map((r) => (
           <RulePanel key={r.id} rule={r} onChange={result.reload} />
         ))}
-        <Panel title="How the results are worked out">
+        <SpikeTrades />
+        <Panel title="How the rules' results are worked out">
           <p className={styles.note}>
             A few minutes after each exit, the alerts job works out the trade the rule would have
             taken, stores it here and sends it to Telegram. Save rules where the alerts run: on the

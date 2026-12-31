@@ -1,4 +1,4 @@
-// Coinbase exports in the browser, and pounds as text (spec section 39).
+// Coinbase exports in the browser, and pounds as text (spec section 40).
 
 const HISTORY = "Quantity Transacted";
 const PRO = "amount/balance unit";

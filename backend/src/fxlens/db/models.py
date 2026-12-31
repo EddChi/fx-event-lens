@@ -261,9 +261,35 @@ class PriceAlert(Base):
     last_sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
+class SpikeCheck(Base):
+    """How far the pretend spike trades have been worked out, and the order waiting now (spec
+    section 39). One row."""
+
+    __tablename__ = "spike_check"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    checked_to: Mapped[datetime] = mapped_column(UtcDateTime)
+    set_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    normal: Mapped[Decimal | None] = mapped_column(Price)
+    order_price: Mapped[Decimal | None] = mapped_column(Price)
+
+
+class SpikeTradeRow(Base):
+    """One pretend trade on a Coinbase price spike. sold_at is empty while it is open."""
+
+    __tablename__ = "spike_trades"
+
+    bought_at: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True)
+    buy_price: Mapped[Decimal] = mapped_column(Price)
+    target: Mapped[Decimal] = mapped_column(Price)
+    sold_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    sell_price: Mapped[Decimal | None] = mapped_column(Price)
+    reached: Mapped[bool | None] = mapped_column(Boolean)
+
+
 class CoinbaseMove(Base):
     """USDC bought or sold for pounds in Eddy's own Coinbase exports, or moved in or out
-    another way (spec section 39). Nothing else in an export is stored."""
+    another way (spec section 40). Nothing else in an export is stored."""
 
     __tablename__ = "coinbase_moves"
 

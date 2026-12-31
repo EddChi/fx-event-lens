@@ -4,7 +4,7 @@ export type Route = "api" | "assets" | "not-allowed";
 
 // The only changes the site can make: saving, stopping and deleting paper trading rules
 // (spec section 28), saving and deleting price alerts (section 38), and importing and deleting
-// Eddy's own Coinbase trades (section 39). The alerts job is not here: only the timer calls it,
+// Eddy's own Coinbase trades (section 40). The alerts job is not here: only the timer calls it,
 // straight at the API.
 const WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/paper\/rules$/],
